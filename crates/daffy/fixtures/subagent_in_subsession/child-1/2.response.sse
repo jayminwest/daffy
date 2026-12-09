@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_l33ghlmq7sooeftahwez7jtphzipuzl5m63uil3anbritgzvivka","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.003914,"input_tokens":3789,"output_tokens":25}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"tool spawn_subagent is not available in a subsession: only an agent starts subagents.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.003914,"input_tokens":3789,"output_tokens":25}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

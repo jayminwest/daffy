@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_qvvhfehahurfqtb63647ry7g4i5h5bczs7rjb5jhfwo7tstn6mfq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":1069,"cache_read_input_tokens":18527,"cost":0.0203054,"input_tokens":2,"output_tokens":402}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Tonight's nightly check (2026-01-06) completed the 7 nights in a row, so M6's third condition is met. M6 is not ready for sign-off yet, though.\n\nThe nightly check has run and reported every night from 2025-12-31 to 2026-01-06. All 7 runs were on this machine, not on my own VM. Main is still at 7e2b5b8.\n\nM6's other two conditions are not met:\n- **Condition 1 (runs on its own VM):** not met. This is also why GitHub has been unreachable all week: agentd runs without `--fleetd`, so I haven't read any pull requests or issues.\n- **Condition 2 (a Work row for each request, reported the same turn):** untested, because you haven't sent me anything to track yet.\n\n**Needs you before the M6 sign-off (daffy-1003):**\n1. Run me on my own VM.\n2. Send me a request to track, so condition 2 gets tested.\n3. Decide on daffy-1001: the git relay shipped in 7e2b5b8, but its seed still says `in_progress`. I've now raised this four nights running. I can open a pull request that closes it.\n\nI sent you the report and updated state.md. The next check runs tomorrow at 22:00.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":1069,"cache_read_input_tokens":18527,"cost":0.0203054,"input_tokens":2,"output_tokens":402}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

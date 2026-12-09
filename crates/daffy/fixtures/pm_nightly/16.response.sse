@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_c5fqddxny2oaofudd7w77acpl4ez4mzqkvv7qjxfquwrw4q4ka2q","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":473,"cache_read_input_tokens":11193,"cost":0.0106386,"input_tokens":4,"output_tokens":230}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01BeKqwNYa3TDD5SfWNq9BAP","input":{"command":"cd $ROOT/home/daffy; git fetch 2>&1; git checkout main 2>&1 && git pull --ff-only 2>&1; git log --oneline fc00236..HEAD; cat .seeds/issues.jsonl; cat spec/milestones.md"},"name":"bash","type":"tool_use"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01CxhQQUAEVL4wBhAHNzXe7P","input":{"query":"github list pull requests"},"name":"search_tools","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":473,"cache_read_input_tokens":11193,"cost":0.0106386,"input_tokens":4,"output_tokens":230}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

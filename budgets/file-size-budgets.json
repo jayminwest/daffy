@@ -1,0 +1,7 @@
+{
+  "$comment": "check:size. A production .rs file counts non-blank, non-comment code lines outside its inline `#[cfg(test)] mod` blocks (SLOC) against `limit`, with an absolute ceiling of `hard_cap`, and the lines of those blocks against `test_limit`. A test file counts all its lines against `test_limit`: a crate's `tests/` directory, the file of a `#[cfg(test)] mod name;` declaration and the modules below it. A name like tests.rs alone decides nothing. Files over their default need a `{ \"limit\": N, \"reason\": \"...\" }` entry in `budgets` (human-reviewed only; agents never add entries). Lower an entry when its file shrinks; delete it once within the default. Stale entries fail.",
+  "limit": 450,
+  "hard_cap": 750,
+  "test_limit": 600,
+  "budgets": {}
+}

@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_t567htyofozklorhvlhjofosisqzz4i5rms3kyfqnmr7zsazg6lq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":657,"cache_read_input_tokens":4272,"cost":0.0075784,"input_tokens":2,"output_tokens":73}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"signature":"CAQSqwUKEggTEAEYAjgBQgh0aGlua2luZxIMtx/LvaSanKmwH2KGGgwyNKc7DWkp3Gj9wzkiMG53apFE1so2uA2CPM5VV7w89ySCq+QuASQebVF0pJH3tni34LWB5CbjET/aYuZn8irGBENb5fMDl9o5Numy7kOaZO6ePPEh4rtWRyQVaTDV3TDXFpfzer/CyA+rPKRrw2pYnzwaBIx5L4DCt8Bz4WDEMl9wdeNvb6Tn86ekI3BmPvLyo18TSbhXRG5E8d0+KGNGd0+iXYfA1Wh2ws23ISMPADr0UzQYpXySUxHAPDaZFWjgg5JgJYbOlIAICBuz+/uVkFpwiIFttcTrl9D3zwGG1O0yyLBuRzF/ZT7DGED7dpMEuevHCW6hPLWnW+3W5yqtBpBuMaiHfvJ7q/lellLBUZ6c0vaglIj0IK3s3bFylg62nD+iFSN/KPPIY8611lgmBYhM3SLVDoHkATysyCYTFGxaKyY/O6X7qY7pzRM/9XFQUGgAD4/iUofI1r42QbgZvfrNiWb/Q3wmvCCRGiFYiQIQo8ysrCjs4TZYvDa/hb9ooSl1HipfL6UjFYR91QIrlt6viGcAcMR0ttdFntXsNQTcj3hf36g8dRO+i9zQo8+r8XZt9UcppMBNMb1XdTPNenAFAX3g5QadEoYKHbPjSWHPeIQbWtdpQSxRaYZb/jl19Wfc+tnVUGik8phg1diTZNDQnyt4gRbVqLML+3ByWJsQOl5k/NtfnuYD2tyMaiACagSxjfOg7rRIqO4Yd8staaAJ+7lP8bsjklhRV4VMukgrEi95QVhvdLeF3mrV5Ra539ABRCB7pu0IMGtNh9/35ox9fW/yrGxoj++07lvX+bb/kIDePc5szk6ZzzDYfCJEP8VEKcqUmBvDvRN+zOEjbw1r/THGOxgB.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1vcHVzLTUuNS0yMDI2MDkyMXxhbWF6b24tYmVkcm9jayJ9","thinking":"I should check state.md first, since it exists but is currently empty, before writing to it.\n\n","type":"thinking"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01TvxDLXUV4J3hGLynAh6weH","input":{"path":"state.md"},"name":"read","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":657,"cache_read_input_tokens":4272,"cost":0.0075784,"input_tokens":2,"output_tokens":73}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

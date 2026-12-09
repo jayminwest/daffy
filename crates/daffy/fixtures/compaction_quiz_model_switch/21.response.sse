@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_011CgRSucxGB12y2MiQwxxpi","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":965,"cache_read_input_tokens":1747,"cost":0.0072081,"input_tokens":3,"output_tokens":59}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'm ready to continue from the handoff. All 20 facts from 5 batches have been stored in state.md and I'm awaiting quiz questions from the operator. When questions arrive, I'll answer each with the exact value from the stored facts.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":965,"cache_read_input_tokens":1747,"cost":0.0072081,"input_tokens":3,"output_tokens":59}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

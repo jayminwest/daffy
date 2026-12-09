@@ -1,0 +1,264 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-10-27T17:00:00Z"
+  },
+  "title": "daffy dashboard mocks",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1100,
+      "title": "Fleet overview",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Agent.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1260,
+      "title": "Agent: log",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "AgentInbox.dc.html": {
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1200,
+      "title": "Agent: inbox (M4; the Trigger page from M9)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "FleetInbox.dc.html": {
+      "x": 0,
+      "y": 1380,
+      "w": 1440,
+      "h": 1000,
+      "title": "Fleet inbox",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Definition.dc.html": {
+      "x": 1520,
+      "y": 1380,
+      "w": 1440,
+      "h": 1240,
+      "title": "Agent: definition (M4; the Harness page and /definitions from M9)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Files.dc.html": {
+      "x": 3040,
+      "y": 1380,
+      "w": 1440,
+      "h": 1060,
+      "title": "Agent: files (read only)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Alerts.dc.html": {
+      "x": 0,
+      "y": 2740,
+      "w": 1440,
+      "h": 1060,
+      "title": "Alerts and fleet events",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Login.dc.html": {
+      "x": 1520,
+      "y": 2740,
+      "w": 1440,
+      "h": 640,
+      "title": "Login gate",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "PhoneFleet.dc.html": {
+      "x": 3040,
+      "y": 2740,
+      "w": 390,
+      "h": 844,
+      "title": "Phone: fleet",
+      "is_interactive": true
+    },
+    "PhoneAgent.dc.html": {
+      "x": 3510,
+      "y": 2740,
+      "w": 390,
+      "h": 844,
+      "title": "Phone: agent overview (M9)",
+      "is_interactive": true
+    },
+    "MainLight.dc.html": {
+      "x": 0,
+      "y": 3920,
+      "w": 1440,
+      "h": 1100,
+      "title": "Fleet overview (light)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "AgentLight.dc.html": {
+      "x": 1520,
+      "y": 3920,
+      "w": 1440,
+      "h": 1260,
+      "title": "Agent: log (light)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "PhoneFleetLight.dc.html": {
+      "x": 3040,
+      "y": 3920,
+      "w": 390,
+      "h": 844,
+      "title": "Phone: fleet (light)",
+      "is_interactive": true
+    },
+    "PhoneAgentLight.dc.html": {
+      "x": 3510,
+      "y": 3920,
+      "w": 390,
+      "h": 844,
+      "title": "Phone: agent overview (M9, light)",
+      "is_interactive": true
+    },
+    "Children.dc.html": {
+      "x": 0,
+      "y": 5300,
+      "w": 1440,
+      "h": 720,
+      "title": "Agent: children",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Child.dc.html": {
+      "x": 1520,
+      "y": 5300,
+      "w": 1440,
+      "h": 900,
+      "title": "Child: log (lost subsession)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Overview.dc.html": {
+      "x": 0,
+      "y": 6320,
+      "w": 1440,
+      "h": 1180,
+      "title": "Agent: overview (M9)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Context.dc.html": {
+      "x": 1520,
+      "y": 6320,
+      "w": 1440,
+      "h": 1240,
+      "title": "Agent: context (M9)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Model.dc.html": {
+      "x": 3040,
+      "y": 6320,
+      "w": 1440,
+      "h": 1000,
+      "title": "Agent: model (M9)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Trigger.dc.html": {
+      "x": 0,
+      "y": 7680,
+      "w": 1440,
+      "h": 1240,
+      "title": "Agent: trigger (M9)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "AgentTools.dc.html": {
+      "x": 1520,
+      "y": 7680,
+      "w": 1440,
+      "h": 1200,
+      "title": "Agent: tools (M9)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Harness.dc.html": {
+      "x": 3040,
+      "y": 7680,
+      "w": 1440,
+      "h": 1240,
+      "title": "Agent: harness (M9)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "OverviewLight.dc.html": {
+      "x": 0,
+      "y": 9040,
+      "w": 1440,
+      "h": 1180,
+      "title": "Agent: overview (light, M9)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "ChildOverview.dc.html": {
+      "x": 1520,
+      "y": 9040,
+      "w": 1440,
+      "h": 1000,
+      "title": "Child: overview (lost subsession, M9)",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "ChildHarness.dc.html": {
+      "x": 3040,
+      "y": 9040,
+      "w": 1440,
+      "h": 1000,
+      "title": "Child: harness (subsession, M9)",
+      "expand": "fill",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Agent.dc.html",
+    "AgentInbox.dc.html",
+    "FleetInbox.dc.html",
+    "Definition.dc.html",
+    "Files.dc.html",
+    "Alerts.dc.html",
+    "Login.dc.html",
+    "PhoneFleet.dc.html",
+    "PhoneAgent.dc.html",
+    "MainLight.dc.html",
+    "AgentLight.dc.html",
+    "PhoneFleetLight.dc.html",
+    "PhoneAgentLight.dc.html",
+    "Children.dc.html",
+    "Child.dc.html",
+    "Overview.dc.html",
+    "Context.dc.html",
+    "Model.dc.html",
+    "Trigger.dc.html",
+    "AgentTools.dc.html",
+    "Harness.dc.html",
+    "OverviewLight.dc.html",
+    "ChildOverview.dc.html",
+    "ChildHarness.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}

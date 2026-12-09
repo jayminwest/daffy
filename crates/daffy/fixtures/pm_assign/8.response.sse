@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_pwjfahijygvhyhnvy43plwelt3feex3xihnopt7yhvkqd26aogiq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":244,"cache_read_input_tokens":6245,"cost":0.007789,"input_tokens":2,"output_tokens":229}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'm tracking your request as row w1, \"write the M6 sign-off notes\". It's open and linked to the existing tracker item daffy-1003 (\"M6 sign-off\"). I've also sent you this update.\n\nThe notes can't be finished yet. M6 is only done when the nightly check has run 7 nights in a row with a report each night, and none have run so far. I set the nightly check timer (timer 19) to fire at 22:00 every day, starting tonight. If all seven run, the 7th is on Jan 6, and I'll open a pull request with the draft notes after that. Tell me if you want a draft sooner.\n\nI also started my working notes file, state.md, with this row, the M6 status and the check schedule.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":244,"cache_read_input_tokens":6245,"cost":0.007789,"input_tokens":2,"output_tokens":229}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

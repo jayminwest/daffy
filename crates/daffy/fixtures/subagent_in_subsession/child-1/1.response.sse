@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_sw4j7depkah27bwo6ybqnib73dqbwyjm3td2vn425xe6uqa4mzlq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.004184,"input_tokens":3639,"output_tokens":109}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll call spawn_subagent with the specified parameters.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_019YtthczuTZHug2ieFL7JbJ","input":{"definition":"identity = \"You help.\"","name":"helper","state":"# helper"},"name":"spawn_subagent","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.004184,"input_tokens":3639,"output_tokens":109}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

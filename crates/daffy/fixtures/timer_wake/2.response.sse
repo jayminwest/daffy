@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_vkf75evm6qmtwwbs3ve67e7wov5faddi7h2hkuyazjo6gneec3qa","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.00201,"input_tokens":1905,"output_tokens":21}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Done. Timer set for 2 minutes with reason 'check the oven'.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.00201,"input_tokens":1905,"output_tokens":21}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

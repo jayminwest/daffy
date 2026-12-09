@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_armmnsd5tngkldllotv6nzbnvj6qxa5avit5otpku64p56kr5h3a","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":5222,"cache_read_input_tokens":0,"cost":0.010592,"input_tokens":3,"output_tokens":29}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Batch 2 received: backup generator serial number, ferry name, night guard badge, and paper supplier vendor id noted.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":5222,"cache_read_input_tokens":0,"cost":0.010592,"input_tokens":3,"output_tokens":29}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

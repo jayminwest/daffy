@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm/sub-48290 harness</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Fri 4 Dec 2026 17:42:08 UTC</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; <a href="Overview.dc.html">pm</a> &gt; <a href="Children.dc.html">Children</a> &gt; </span>sub-48290 <span class="st">LOST</span> <span class="gray">&#8212; subsession, fork</span></h1>
+<nav class="tabs"><a class="tab" href="ChildOverview.dc.html">Overview</a><a class="tab" href="#context">Context</a><a class="tab" href="#model">Model</a><a class="tab" href="#trigger">Trigger</a><a class="tab" href="#tools">Tools</a><span class="tab cur" aria-current="page">Harness</span><a class="tab" href="Child.dc.html">Log</a></nav>
+<div class="box note" id="harness-note">A subsession has no definition of its own. It runs on <b>pm v14</b>, pm's running version at spawn step <a href="#pm-e48290">48290</a>, narrowed by the spawn's input. <p class="small gray">Read only: act through <a href="Harness.dc.html">pm</a>. pm's Harness edits pm's definition.</p>
+</div>
+<h2>Runtime</h2>
+<dl class="kv" id="harness-runtime" data-label="12">
+<dt>Status</dt><dd class="prose">lost, 11 steps; daffy-sub-48290 gone</dd>
+<dt>Replication</dt><dd class="id">48305 of 48305</dd>
+<dt>Definition</dt><dd class="id">pm v14 (its parent's)</dd>
+</dl>
+<h2>Narrowed by the spawn</h2>
+<div class="tbox"><table class="g full"><thead><tr><th class="id">Field</th><th class="code wide">pm v14</th><th class="code">this subsession</th></tr></thead><tbody>
+<tr><td class="id">tools.enabled</td><td class="code wide">["read", "write", "edit", "bash", "send", "set_timer", "codemode", "spawn_subsession", "spawn_subagent"]</td><td class="code">["read", "edit", "bash", "codemode"]</td></tr>
+<tr><td class="id">channels.enabled</td><td class="code wide">["cli", "slack", "agent", "dashboard"]</td><td class="code">[]</td></tr>
+</tbody></table></div>
+<h2>Permit in a subsession</h2>
+<div class="tbox"><table class="g full zebra stack" id="permit"><thead><tr><th class="code">Tool</th><th class="prose">Here</th></tr></thead><tbody>
+<tr><td class="code">spawn_subagent</td><td class="prose" data-head="Here"><span class="red">refused: tool spawn_subagent is not available in a subsession: only an agent starts subagents.</span></td></tr>
+<tr><td class="code">spawn_subsession, end_child, list_children</td><td class="prose" data-head="Here"><span class="red">refused: tool spawn_subsession is not available in a subsession: a subsession starts nothing.</span></td></tr>
+<tr><td class="code">set_timer, cancel_timer</td><td class="prose" data-head="Here"><span class="red">refused: tool set_timer is not available in a subsession: it ends with its task.</span></td></tr>
+<tr><td class="code">send</td><td class="prose" data-head="Here"><span class="red">refused: a subsession reports through its result. End your turn with the result.</span></td></tr>
+<tr><td class="code">codemode</td><td class="prose" data-head="Here"><span class="amb">gateway reads only (A19)</span></td></tr>
+</tbody></table></div>
+<h2>Effective definition (read only)</h2>
+<pre class="code">cache_ttl = &quot;1h&quot;
+identity = &quot;&quot;&quot;
+You are pm, the project manager for Daffy. You keep the roadmap,
+track milestones and seeds, and report to the operator.
+You are subsession 48290 of pm. Your only task: make the NixOS agent test cover a lost subsession. You are not pm. End your turn when the task is done: your last message is your result. Your parent reads at most 8000 tokens of it: put details in files and name them.&quot;&quot;&quot;
+model = &quot;anthropic/claude-opus-5.5&quot;
+name = &quot;pm&quot;
+role = &quot;project manager for Daffy&quot;
+timezone = &quot;America/Los_Angeles&quot;
+version = 14
+[channels]
+enabled = []
+[provider]
+upstream = &quot;anthropic&quot;
+[tools]
+enabled = [&quot;read&quot;, &quot;edit&quot;, &quot;bash&quot;, &quot;codemode&quot;]
+workdir = &quot;/home/agent/work&quot;
+</pre>
+<h2>Loop</h2>
+<dl class="kv" id="harness-loop" data-label="12">
+<dt>Status</dt><dd class="prose">LOST, not paused</dd>
+<dt>This turn</dt><dd class="prose">step 11 of turn_steps 200</dd>
+<dt>max_parallel</dt><dd class="prose">4</dd>
+<dt>Poisoned</dt><dd class="prose">none</dd>
+</dl>
+<h2>Hooks (3)</h2>
+<div class="tbox"><table class="g full"><thead><tr><th class="id">Point</th><th class="id">Name</th><th class="code wide">cmd</th><th class="code">match</th><th class="num">timeout</th><th class="st">on_error</th><th class="prose">Last verdict</th><th class="prose wide">24 h</th></tr></thead><tbody>
+<tr><td class="id">pre_step</td><td class="id">no-rm-rf</td><td class="code wide">/nix/store/...-no-rm-rf</td><td class="code">tools = ["bash"]</td><td class="num">5s</td><td class="st">block</td><td class="prose"><a href="#e48299">allow</a>, 52 m ago</td><td class="prose wide">allow 6</td></tr>
+<tr><td class="id">pre_step</td><td class="id">secrets</td><td class="code wide">/nix/store/...-scan-secrets</td><td class="code"><span class="gray">all</span></td><td class="num">5s</td><td class="st">block</td><td class="prose"><a href="#e48304">allow</a>, 49 m ago</td><td class="prose wide">allow 11</td></tr>
+<tr><td class="id">on_idle</td><td class="id">tests-pass</td><td class="code wide">/nix/store/...-tests-pass</td><td class="code"><span class="gray">all</span></td><td class="num">60s</td><td class="st">allow</td><td class="prose"><span class="gray">-</span></td><td class="prose wide"><span class="gray">-</span></td></tr>
+</tbody></table></div>
+<h2>Plug-ins</h2>
+<dl class="kv" id="harness-plugins" data-label="20">
+<dt>context.js</dt><dd class="prose"><span class="gray">none: the default blocks</span></dd>
+<dt>context.timeout</dt><dd class="prose">5s</dd>
+<dt>plugins.memory_max</dt><dd class="prose">64 MB</dd>
+</dl>
+<h2>Definition fields</h2>
+<details class="more"><summary>show the 24 fields</summary>
+<dl class="kv" id="fields" data-label="24">
+<dt>version</dt><dd class="code">14</dd><dd class="note">fleetd/definitions.md</dd>
+<dt>hooks.pre_step</dt><dd class="code">2 hooks: no-rm-rf, secrets</dd><dd class="note">core/hooks.md</dd>
+<dt>hooks.on_idle</dt><dd class="code">1 hook: tests-pass</dd><dd class="note">core/hooks.md</dd>
+<dt>hooks.timeout</dt><dd class="code">&quot;5s&quot;</dd><dd class="note">core/hooks.md</dd><dd class="note">default</dd>
+<dt>hooks.idle_max_continues</dt><dd class="code">3</dd><dd class="note">core/hooks.md</dd><dd class="note">default</dd>
+<dt>hooks.path</dt><dd class="code">&quot;/run/current-system/sw/bin:/usr/bin:/bin&quot;</dd><dd class="note">core/hooks.md</dd><dd class="note">default</dd>
+<dt>plugins.memory_max</dt><dd class="code">67108864</dd><dd class="note">core/harness.md</dd><dd class="note">default</dd>
+<dt>loop.max_parallel</dt><dd class="code">4</dd><dd class="note">agentd/loop.md</dd>
+<dt>loop.stop_grace</dt><dd class="code">&quot;10s&quot;</dd><dd class="note">agentd/loop.md</dd><dd class="note">default</dd>
+<dt>limits.blob_threshold</dt><dd class="code">4096</dd><dd class="note">core/log.md</dd><dd class="note">default</dd>
+<dt>limits.disk_alert</dt><dd class="code">&quot;10%&quot;</dd><dd class="note">core/log.md</dd><dd class="note">default</dd>
+<dt>limits.poison</dt><dd class="code">3</dd><dd class="note">core/step.md</dd><dd class="note">default</dd>
+<dt>limits.fleetd_wait</dt><dd class="code">&quot;10m&quot;</dd><dd class="note">core/step.md</dd><dd class="note">default</dd>
+<dt>limits.turn_steps</dt><dd class="code">200</dd><dd class="note">agentd/loop.md</dd>
+<dt>definition.sync_wait</dt><dd class="code">&quot;1m&quot;</dd><dd class="note">fleetd/definitions.md</dd><dd class="note">default</dd>
+<dt>definition.retry</dt><dd class="code">&quot;10s&quot;</dd><dd class="note">fleetd/definitions.md</dd><dd class="note">default</dd>
+<dt>definition.check_every</dt><dd class="code">&quot;1m&quot;</dd><dd class="note">fleetd/definitions.md</dd><dd class="note">default</dd>
+<dt>replication.heartbeat</dt><dd class="code">&quot;30s&quot;</dd><dd class="note">agentd/replication.md</dd><dd class="note">default</dd>
+<dt>replication.batch_bytes</dt><dd class="code">1048576</dd><dd class="note">agentd/replication.md</dd><dd class="note">default</dd>
+<dt>replication.lag_alert</dt><dd class="code">&quot;2m&quot;</dd><dd class="note">agentd/replication.md</dd><dd class="note">default</dd>
+<dt>children.max_subsessions</dt><dd class="code">4</dd><dd class="note">core/children.md</dd><dd class="note">default</dd>
+<dt>children.max_subagents</dt><dd class="code">3</dd><dd class="note">core/children.md</dd><dd class="note">default</dd>
+<dt>children.result_max</dt><dd class="code">8000</dd><dd class="note">core/children.md</dd><dd class="note">default</dd>
+<dt>children.worktree</dt><dd class="code">true</dd><dd class="note">core/children.md</dd><dd class="note">default</dd>
+</dl>
+</details>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

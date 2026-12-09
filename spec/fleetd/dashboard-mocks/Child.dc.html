@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm/sub-48290</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Tue 27 Oct 2026 17:42:08 PDT</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; <a href="Overview.dc.html">pm</a> &gt; <a href="Children.dc.html">Children</a> &gt; </span>sub-48290 <span class="st">LOST</span> <span class="gray">&#8212; subsession, fork</span></h1>
+<nav class="tabs"><a class="tab" href="ChildOverview.dc.html">Overview</a><a class="tab" href="#context">Context</a><a class="tab" href="#model">Model</a><a class="tab" href="#trigger">Trigger</a><a class="tab" href="#tools">Tools</a><a class="tab" href="ChildHarness.dc.html">Harness</a><span class="tab cur" aria-current="page">Log</span></nav>
+<div class="box alert" role="alert"><b class="red">LOST</b>: it ended with no result. Its last committed step, what it did before it was lost, is step <a href="#s48301">48301</a>:<div class="log">
+<div class="ln gray"><span class="time">TIME</span><span class="num">SEQ</span><span class="id">KIND</span><span class="code">DETAIL</span></div>
+<div class="ln"><span class="time">17:10:44</span><span class="num"><a href="#raw">48304</a></span><span class="id">step_completed</span><span class="code">ok 1.2s: 610 lines</span></div>
+<div class="ln"><span class="time">17:10:43</span><span class="num"><a href="#raw">48301</a></span><span class="id">step_started</span><span class="code">read nix/tests/agent.nix</span></div>
+</div>
+</div>
+<dl class="kv" data-label="12">
+<dt>Kind</dt><dd class="st">subsession, fork</dd>
+<dt>Status</dt><dd class="st">LOST</dd>
+<dt>Model</dt><dd class="id">anthropic/claude-opus-5.5</dd>
+<dt>Steps</dt><dd class="st">11</dd>
+<dt>Started</dt><dd class="time">38m ago</dd>
+<dt>Ended</dt><dd class="time">31m ago</dd>
+<dt>Cost, 24 h</dt><dd class="st">$0.38</dd>
+<dt>Worktree</dt><dd class="code"><span class="gray">-</span></dd>
+</dl>
+<h2>Log</h2>
+<div class="log">
+<div class="ln gray"><span class="time">TIME</span><span class="num">SEQ</span><span class="id">KIND</span><span class="code">DETAIL</span></div>
+<sc-for list="{{log}}" as="e" hint-placeholder-count="10">
+<div class="ln {{e.cls}}"><span class="time">{{e.t}}</span><span class="num"><a href="#raw">{{e.seq}}</a></span><span class="id">{{e.kind}}</span><span class="code">{{e.text}}</span></div>
+</sc-for>
+</div>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const E = (t, seq, kind, text, cls) => ({ t, seq, kind, text, cls: cls || '' });
+    const log = [
+      E('17:10:45', '48305', 'step_started', 'bash `nix build .#checks.x86_64-linux.agent`'),
+      E('17:10:44', '48304', 'step_completed', 'ok 1.2s: 610 lines'),
+      E('17:10:43', '48301', 'step_started', 'read nix/tests/agent.nix'),
+      E('17:10:40', '48300', 'step_completed', 'model: 812 out, cache read 61.0k (98%), $0.022, 3.0s'),
+      E('17:10:37', '48299', 'step_started', 'model anthropic/claude-opus-5.5, ctx 61.4k, attempt 1'),
+      E('17:04:12', '48280', 'step_completed', 'ok 2.4s: 3 files'),
+      E('17:04:10', '48279', 'step_started', 'bash `git status --short`'),
+      E('17:04:02', '48272', 'wake_decided', 'item 48271: wake, inbox not empty', 'gray'),
+      E('17:04:02', '48271', 'inbox_received', 'task: "make the NixOS agent test cover a lost subsession"'),
+      E('17:04:01', '48270', 'subsession_seeded', '48290 of pm: make the NixOS agent test cover a lost subsession')
+    ];
+
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { log, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

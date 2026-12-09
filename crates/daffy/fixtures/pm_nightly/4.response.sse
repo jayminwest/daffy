@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_enioenrsw7qsic2ccyxnna5zsozt7ywft2oouhwh4zb22c3abrqq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":160,"cache_read_input_tokens":4929,"cost":0.0084538,"input_tokens":2,"output_tokens":309}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01LMThKrPDjsX72cbWnGdq2o","input":{"content":"# daffy-pm\n\n## Work\n| id | what | from | status | updated | link |\n|----|------|------|--------|---------|------|\n\n## Roadmap\n- M6: PM agent live — in progress. Seeds: daffy-1001 git relay (in_progress), daffy-1002 agents/pm.toml (closed), daffy-1003 M6 sign-off (open). Done-when 3 needs 7 nightly checks in a row, each with a report. Next: first nightly check 2025-12-31 22:00.\n\n## Checks\n- nightly check: timer 19, last run none, last report none\n\n## Notes\n- First context started 2025-12-31 16:00. Clone at home/daffy, main at fc00236.\n- Next work row id: w1.\n","path":"state.md"},"name":"write","type":"tool_use"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":160,"cache_read_input_tokens":4929,"cost":0.0084538,"input_tokens":2,"output_tokens":309}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

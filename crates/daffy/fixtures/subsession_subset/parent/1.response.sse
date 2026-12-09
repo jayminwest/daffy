@@ -1,0 +1,33 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_dfjr2ju34k35lhfi5pbmbcoioyb5q6aq63uumtgq2rstw5soxeda","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.004413,"input_tokens":3068,"output_tokens":269}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll spawn three subsessions in parallel with the exact inputs you specified.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01XpK8Msksy43aVdrPmTLqRA","input":{"context":"fork","task":"a","tools":["read","codemode"]},"name":"spawn_subsession","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01JARPv1iNTziZywfieK7awe","input":{"context":"fork","model":"anthropic/claude-sonnet-4.5","task":"b"},"name":"spawn_subsession","type":"tool_use"},"index":2,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":2,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01MCM3p2oevCxvzk9LukLub5","input":{"context":"fresh","model":"openai/gpt-5","task":"c"},"name":"spawn_subsession","type":"tool_use"},"index":3,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":3,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.004413,"input_tokens":3068,"output_tokens":269}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

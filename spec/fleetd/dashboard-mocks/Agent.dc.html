@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm log</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Tue 27 Oct 2026 17:42:08 PDT</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; </span>pm <span class="st blu">WORKING</span> <span class="gray">&#8212; project manager for Daffy</span></h1>
+<nav class="tabs"><a class="tab" href="Overview.dc.html">Overview</a><a class="tab" href="Context.dc.html">Context</a><a class="tab" href="Model.dc.html">Model</a><a class="tab" href="Trigger.dc.html">Trigger<span class="count">1</span></a><a class="tab" href="AgentTools.dc.html">Tools</a><a class="tab" href="Harness.dc.html">Harness<span class="gray">v14</span></a><span class="tab cur" aria-current="page">Log</span><a class="tab" href="Children.dc.html">Children<span class="count">3</span></a></nav>
+<div class="box alert" role="alert"><b class="red">poisoned</b> step <a href="#s48172">48172</a> (bash: <code>cargo xtask kill --runs 200</code>) crashed agentd 3 times and will not run again. The model saw it as failed. <span class="gray">Raised 2h ago, limits.poison = 3.</span><div class="small">bash: attempts 3, last error: agentd exited (signal 9)</div><div class="bar"><a href="#s48172">View step</a><form class="action"><button type="button">Clear poisoned step 48172</button></form></div></div>
+<p class="status">Status: <span class="blu"><b>WORKING</b></span>, seq 48211 (replicated 48211), lag 0</p>
+<form class="filters"><label title="agentd_started, agentd_stopping, definition_loaded, agent_paused, agent_resumed, alert_raised, events_purged"><input type="checkbox" name="group" value="lifecycle" checked> Lifecycle</label><label title="step_started, step_completed, step_poisoned, hook_verdict"><input type="checkbox" name="group" value="steps" checked> Steps</label><label title="gateway_call_started, gateway_call_completed"><input type="checkbox" name="group" value="gateway"> Gateway</label><label title="inbox_received, wake_decided, inbox_delivered, timer_set, timer_cancelled"><input type="checkbox" name="group" value="trigger" checked> Trigger</label><label title="compaction_started, compaction_completed, compaction_failed, state_changed, archive_added, file_changed"><input type="checkbox" name="group" value="context" checked> Context</label><label title="subsession_started, subsession_seeded, subagent_started, subagent_ended"><input type="checkbox" name="group" value="children"> Children</label><label for="q">Find:</label><input id="q" type="search" name="q" value="" size="22"><button type="button">Search</button><button type="button">Stop following</button><span class="gray">Newest first, all kinds when none is checked. Click a seq for the raw event.</span><details><summary>single kinds</summary><div><b>Lifecycle</b><label><input type="checkbox" name="kind" value="agentd_started"> agentd_started</label><label><input type="checkbox" name="kind" value="agentd_stopping"> agentd_stopping</label><label><input type="checkbox" name="kind" value="definition_loaded"> definition_loaded</label><label><input type="checkbox" name="kind" value="agent_paused"> agent_paused</label><label><input type="checkbox" name="kind" value="agent_resumed"> agent_resumed</label><label><input type="checkbox" name="kind" value="alert_raised"> alert_raised</label><label><input type="checkbox" name="kind" value="events_purged"> events_purged</label></div><div><b>Steps</b><label><input type="checkbox" name="kind" value="step_started"> step_started</label><label><input type="checkbox" name="kind" value="step_completed"> step_completed</label><label><input type="checkbox" name="kind" value="step_poisoned"> step_poisoned</label><label><input type="checkbox" name="kind" value="hook_verdict"> hook_verdict</label></div><div><b>Gateway</b><label><input type="checkbox" name="kind" value="gateway_call_started"> gateway_call_started</label><label><input type="checkbox" name="kind" value="gateway_call_completed"> gateway_call_completed</label></div><div><b>Trigger</b><label><input type="checkbox" name="kind" value="inbox_received"> inbox_received</label><label><input type="checkbox" name="kind" value="wake_decided"> wake_decided</label><label><input type="checkbox" name="kind" value="inbox_delivered"> inbox_delivered</label><label><input type="checkbox" name="kind" value="timer_set"> timer_set</label><label><input type="checkbox" name="kind" value="timer_cancelled"> timer_cancelled</label></div><div><b>Context</b><label><input type="checkbox" name="kind" value="compaction_started"> compaction_started</label><label><input type="checkbox" name="kind" value="compaction_completed"> compaction_completed</label><label><input type="checkbox" name="kind" value="compaction_failed"> compaction_failed</label><label><input type="checkbox" name="kind" value="state_changed"> state_changed</label><label><input type="checkbox" name="kind" value="archive_added"> archive_added</label><label><input type="checkbox" name="kind" value="file_changed"> file_changed</label></div><div><b>Children</b><label><input type="checkbox" name="kind" value="subsession_started"> subsession_started</label><label><input type="checkbox" name="kind" value="subsession_seeded"> subsession_seeded</label><label><input type="checkbox" name="kind" value="subagent_started"> subagent_started</label><label><input type="checkbox" name="kind" value="subagent_ended"> subagent_ended</label></div></details></form>
+<div class="log">
+<div class="ln gray"><span class="time">TIME</span><span class="num">SEQ</span><span class="id">KIND</span><span class="code">DETAIL</span></div>
+<sc-for list="{{log}}" as="e" hint-placeholder-count="21">
+<sc-if value="{{e.day}}" hint-placeholder-val="{{false}}">
+<div class="day"><span class="time">{{e.day}}</span></div>
+</sc-if>
+<div class="ln {{e.cls}}"><span class="time">{{e.t}}</span><span class="num"><a href="#raw">{{e.seq}}</a></span><span class="id">{{e.kind}}</span><span class="code">{{e.text}}</span></div>
+<sc-if value="{{e.raw}}" hint-placeholder-val="{{false}}">
+<div class="raw">{{e.raw}}</div>
+</sc-if>
+</sc-for>
+</div>
+<p class="pager">21 of 48,211 events. <a href="#before-48101">older</a></p>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1260}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const E = (t, seq, kind, text, cls, raw) => ({ t, seq, kind, text, cls: cls || '', raw: raw || '', day: '' });
+    const log = [
+      E('17:42:07', '48211', 'step_started', 'model anthropic/claude-opus-5.5, ctx 61.2k, attempt 1'),
+      E('17:42:07', '48210', 'step_completed', 'read spec/milestones.md: 340 lines, sha256:9f1c0e...'),
+      E('17:42:05', '48209', 'step_started', 'read spec/milestones.md'),
+      E('17:42:01', '48208', 'step_started', 'bash `cargo test -p daffy-core` (Surface, timeout 10m)'),
+      E('17:41:58', '48207', 'step_completed', 'model: 1,204 out, cache read 58.9k (96%), $0.031, 4.1s', '',
+        '{"seq":48207,"kind":"step_completed","v":1,"at":"2026-10-27T17:41:58.204-07:00",\n "step_id":48205,"outcome":"ok","duration_ms":4102,\n "output":{"stop":"tool_use","tool_calls":2,\n   "usage":{"input":2311,"cache_read":58904,"output":1204},\n   "cost_micros":31040,"upstream":"anthropic"}}'),
+      E('17:41:54', '48206', 'inbox_delivered', '1 item, envelope 1.2 KB, more 0'),
+      E('17:41:54', '48205', 'wake_decided', 'item 9031: wake (inbox not empty)', 'gray'),
+      E('17:41:53', '48204', 'inbox_received', 'dashboard from operator: "can you draft the M4 dashboard spec outline?"'),
+      E('17:38:12', '48203', 'state_changed', 'state.md v212, cause edit (step 48199), +2 -1 lines'),
+      E('17:38:11', '48202', 'step_completed', 'edit state.md: 1 replacement'),
+      E('17:38:10', '48199', 'step_started', 'edit state.md'),
+      E('17:37:40', '48198', 'step_completed', 'send slack:#daffy/1730.44: "soak hour 19/24, all green"'),
+      E('17:37:39', '48197', 'step_started', 'send slack:#daffy/1730.44'),
+      E('17:37:31', '48196', 'timer_set', '18:30 once: "re-check CI on build-24c1df0"', 'gray'),
+      E('17:30:00', '48195', 'timer_fired', 'hourly soak check, late 0s', 'gray'),
+      E('15:44:20', '48188', 'step_poisoned', 'step 48172 bash: attempts 3, last error: agentd exited (signal 9)', 'bad'),
+      E('15:44:20', '48187', 'alert_raised', 'poisoned: step 48172 (bash) crashed agentd 3 times', 'bad'),
+      E('15:43:51', '48186', 'agentd_started', '0.4.2, def v14, recovery: 1 step in flight -> attempt 3'),
+      E('15:21:02', '48140', 'compaction_completed', 'threshold: 101.4k -> 18.7k, fork on warm cache, handoff 2.9 KB'),
+      E('15:20:33', '48139', 'compaction_started', 'threshold: head 48138, compact_at 100k'),
+      E('14:02:10', '48101', 'definition_loaded', 'v14 sha256:3be1..., saved by operator (dashboard)')
+    ];
+    // Days are UTC: 17:00 PDT is 00:00 UTC, so the lines before it are the day before's.
+    log[0].day = '2026-10-28';
+    log[log.findIndex((e) => e.t < '17:00:00')].day = '2026-10-27';
+
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { log, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_gq22nhjnqpb2qysn5tut2pp4lj52qomdwypc6mh4sbmzo2mmnjsa","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.003326,"input_tokens":3191,"output_tokens":27}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll compute 4+4 and reply with the result.\n\n4+4 = 8\n\n8","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.003326,"input_tokens":3191,"output_tokens":27}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

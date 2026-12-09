@@ -1,0 +1,53 @@
+# cargo xtask dash-audit: the pages of the stress fixture fleet
+# (crates/fleetd/src/tests/dash_stress.rs, spec/fleetd/dashboard-design.md,
+# "Stress fixture") that the audit measures. One page a line: its path,
+# then its tags: `file` for a file's own page (invariant 7 does not apply),
+# `killed` for a page the fixture renders after the others with the kill
+# switch on (the Fleet kill-switch tile's form open; `--url` skips it).
+# {workdir} is the fixture agent pm's tools.workdir. `--pages <file>`
+# names another list in this form, as for `--url`. A page with charts is
+# listed again with ?days=all: the fixture's 44 days, the widest range.
+/
+/agents/pm
+/agents/pm/context
+/agents/pm/context/files
+/agents/pm/context/files?path={workdir}/state.md file
+/agents/pm/model
+/agents/pm/trigger
+/agents/pm/tools
+/agents/pm/harness
+/agents/pm/log
+/agents/pm/children
+/agents/pm/children/sub-1001
+/agents/pm/children/sub-1001/log
+/agents/pm/events/5
+/agents/pm/events/6
+/inbox
+/alerts
+/events
+/definitions
+/tools
+/agents/pm/children/sub-1001/context
+/agents/pm/children/sub-1001/model
+/agents/pm/children/sub-1001/trigger
+/agents/pm/children/sub-1001/tools
+/agents/pm/children/sub-1001/harness
+/procedures
+/procedures/nightly-review-of-merged-pull-requests
+/procedures/nightly-review-of-merged-pull-requests/runs
+/runs/1
+/runs/2
+/runs/1/calls/c13-1
+/runs/1/calls/e2-c13-1
+/runs/1/calls/e2-c13-1/events/3
+/runs/1/calls/e2-c13-1/context
+/runs/1/calls/e2-c13-1/model
+/runs/1/calls/e2-c13-1/tools
+/?days=all
+/agents/pm?days=all
+/agents/pm/model?days=all
+/agents/pm/trigger?days=all
+/inbox?days=all
+/alerts?days=all
+/events?days=all
+/ killed

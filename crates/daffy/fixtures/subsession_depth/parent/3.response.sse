@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_7oe7dm3evnzx6tjysrkkns52tdc2h3zamapwtnpx6ifmkzhknu3a","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.003446,"input_tokens":3346,"output_tokens":20}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"The subsession has completed with its result. Ending my turn as instructed.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.003446,"input_tokens":3346,"output_tokens":20}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

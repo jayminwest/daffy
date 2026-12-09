@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_l35qu4uhbde3ogfpgfow75jajkeqqdlx7xpwilvac55tuu2e64ua","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":3593,"cache_read_input_tokens":5090,"cost":0.008063,"input_tokens":3,"output_tokens":73}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll update state.md with the Batch 5 facts and acknowledge receiving them.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_011BGUB6G7X24nerUL8G6xju","input":{"path":"state.md"},"name":"read","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":3593,"cache_read_input_tokens":5090,"cost":0.008063,"input_tokens":3,"output_tokens":73}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

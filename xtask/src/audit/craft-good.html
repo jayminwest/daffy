@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- dash-audit's own fixture (xtask/src/audit/craft.rs): markup and a
+     stylesheet written to invariants 17 to 24 of fleetd/dashboard-design.md;
+     the audit finds nothing here. craft-bad.html breaches each. -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>craft: conforming</title>
+<style>
+:root { --s2: 4px; --s3: 8px; --s4: 12px; --s5: 20px; --cell: #444; --rule: #555;
+  --alt: #222; --field: #0a0a0a; --bg: #111; }
+body { margin: 0; padding: 12px; background: var(--bg); color: #ddd; font: 12px/1.4 sans-serif; }
+h2 { font-size: 13px; margin: var(--s5) 0 var(--s3); }
+h2:first-child { margin-top: 0; }
+.row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s4); }
+.row > .chart { grid-column: span 6; min-width: 0; }
+.row > figure.chart { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 5; row-gap: 0; }
+.row > figure.chart > figcaption { grid-row: 1; }
+.row > figure.chart > .legend { grid-row: 2; }
+.row > figure.chart > :not(figcaption, .legend, details) { grid-row: 3 / -1; }
+.row > figure.chart > :not(figcaption, .legend, details):has(~ *) { grid-row: 3; }
+.row > figure.chart > :not(figcaption, .legend, details) ~ :not(details) { grid-row: 4 / -1; }
+.row > figure.chart > :not(figcaption, .legend, details) ~ :not(details):has(~ *) { grid-row: 4; }
+.row > figure.chart > details.more { grid-row: 5; }
+.legend { display: flex; gap: var(--s3); font-size: 11px; }
+figure { margin: 0; }
+figure.chart { border: 1px solid var(--cell); background: var(--alt); padding: var(--s3); }
+.cells { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
+.cells > * { border: 1px solid var(--cell); background: var(--bg); padding: var(--s3); min-width: 0; }
+.cells figure.chart.mini { border: 0; background: none; padding: 0; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
+.tile { border: 1px solid var(--cell); padding: var(--s3); }
+.plot svg { display: block; width: 100%; height: 80px; }
+.plot > svg:first-of-type { border: 1px solid var(--rule); background: var(--field); }
+.plot.tl > svg:first-of-type, .plot.hbars > svg:first-of-type { border: 0; background: none; }
+.plot svg svg { border: 0; }
+rect { fill: #38c; }
+.tl rect { stroke: #38c; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.xax { display: flex; }
+.xax > span { flex: 1; text-align: center; white-space: nowrap; overflow: hidden; }
+nav.tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; width: 120px; }
+nav.tabs > .tab { padding: var(--s2) var(--s3); white-space: nowrap; }
+dl.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--s3); }
+dl.kv > dd { margin: 0; }
+table.heat { width: 100%; border-collapse: separate; border-spacing: 1px; }
+table.heat th { padding: 0 var(--s2) 0 0; font-weight: normal; text-align: left; }
+table.heat thead th { font-size: 11px; white-space: nowrap; overflow: hidden; text-align: center; max-width: 0; padding: 0; }
+table.heat tbody th { width: 1%; white-space: nowrap; }
+table.heat td { padding: 0; height: 14px; min-width: 2px; background: #38c; }
+</style>
+</head><body>
+<h2>Charts</h2>
+<div class="row">
+<figure class="chart"><figcaption>Tokens per day</figcaption>
+<div class="legend"><span>cache read</span><span>output</span></div>
+<div class="plot vbars cat"><svg><svg x="10%" width="80%" height="100%">
+<rect x="0" width="100%" y="10%" height="81%"><title>1d+: cache read 900</title></rect>
+<rect x="0" width="100%" y="91%" height="9%"><title>1d+: output 100</title></rect>
+</svg></svg>
+<div class="xax"><span class="time">1d+</span><span class="time wide">1h-6h</span></div></div>
+<details class="more"><summary>Tokens per day: show table (2 rows)</summary><p>table</p></details>
+</figure>
+<figure class="chart"><figcaption>Spans</figcaption>
+<div class="plot tl"><svg><rect x="10%" width="0.01%" y="10%" height="80%"><title>working 30 s</title></rect></svg></div>
+<div class="plot hbars"><svg><rect class="track" x="0" width="100%" height="100%"></rect>
+<rect x="0" width="2%" height="100%"><title>pm: 1</title></rect></svg></div>
+</figure>
+</div>
+<h2>Cells</h2>
+<div class="cells"><div><figure class="chart mini"><figcaption>Steps</figcaption>
+<div class="plot line"><svg><line x1="0" x2="100%" y1="50%" y2="50%"></line></svg></div></figure></div>
+<div><p>cell</p></div></div>
+<h2>Tiles</h2>
+<div class="tiles"><div class="tile">Cost <b>$1.20</b></div><div class="tile">Steps <b>12</b></div></div>
+<nav class="tabs"><a class="tab cur">Overview</a><a class="tab">Context</a><a class="tab">Model</a><a class="tab">Log</a></nav>
+<dl class="kv"><dt>Steps</dt><dd class="num">1,234</dd><dt>Model</dt><dd class="id">claude</dd></dl>
+<h2>Heatmap</h2>
+<div class="plot"><table class="heat"><thead><tr><th></th><th class="time">12-01</th><th colspan="2"></th><th class="time" colspan="3">12-05</th><th colspan="2"></th><th class="time">12-09</th></tr></thead>
+<tbody><tr><th class="id">pm</th><td title="pm, 12-01: 1"></td><td title="pm, 12-02: 2"></td><td title="pm, 12-03: 3"></td><td title="pm, 12-04: 4"></td><td title="pm, 12-05: 5"></td><td title="pm, 12-06: 6"></td><td title="pm, 12-07: 7"></td><td title="pm, 12-08: 8"></td><td title="pm, 12-09: 9"></td></tr></tbody></table></div>
+</body></html>

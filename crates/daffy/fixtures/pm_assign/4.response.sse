@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_htl52v4y76txapphhoabiheuag6mzaynoqfsayeirskfl2g6echq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":308,"cache_read_input_tokens":4814,"cost":0.0117748,"input_tokens":2,"output_tokens":417}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_019tWf9c7koSeSQdP3NCgURC","input":{"content":"# daffy-pm\n\n## Work\n| id | what | from | status | updated | link |\n|----|------|------|--------|---------|------|\n| w1 | write the M6 sign-off notes | operator | open | 2025-12-31 | daffy-1003 |\n\n## Roadmap\n- M6: PM agent live — in progress. Done when: (1) daffy-pm on its own VM, (2) a ## Work row per request + report same turn, (3) nightly check fires 7 nights in a row with a report. Next: run nightly checks from 2025-12-31; sign-off notes (w1, daffy-1003) after 7 nights.\n\n## Checks\n- nightly check: timer 19 (22:00 daily, from 2025-12-31), last run none, last report none\n\n## Notes\n- Clone: ./daffy (main at fc00236 on 2025-12-31).\n- Seeds 2025-12-31: daffy-1001 git relay for agent VMs (in_progress), daffy-1002 agents/pm.toml (closed), daffy-1003 M6 sign-off (open).\n","path":"state.md"},"name":"write","type":"tool_use"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":308,"cache_read_input_tokens":4814,"cost":0.0117748,"input_tokens":2,"output_tokens":417}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

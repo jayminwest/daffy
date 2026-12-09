@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_7ux7okzg5xwckny7noczhdny5y4aohuepsij64iy5wvpum2zed3q","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.008835,"input_tokens":1835,"output_tokens":1400}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"signature":"Eo8ECpwBCBMQARgCKkCX6Wz3gNknAu5mwXYoF1BlZVYNX1IfqyoLkcbe0h9OSZKY2+TaW5M9SmuWCrRemlaUZfet2bkL8ihcPsvnn7Y2MhljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxOABCCHRoaW5raW5nWgw1MzY2OTcyNDk3MjhyEJM0wY2HpJcezZPf6YX3kAOIAQGoAeqn/tYGsAECEgziwwtI/rUu5DRBhCsaDCU3dkQ3brybmJlWMSIwLK3tCv2ucIhdpAhhN0pNx1Rj+UPGt6D88/ICLNzTof5nJaxIpcHdfhnHFx7BVG7PKp8C23KnIVvMPK/BnWC/cI7WaEx6Uq6EaMfFIGgn3n5nQDj6FBNLSceZ9z/lucBKP8jZfUwPNbA8mYQM5f/0ZkjQKyXWo4ngv51soSd+ZwBbYk8Rz/Umr4DztV1ANPzCPXmgn7guiTGeD3Xp24WR5H8jvvp04mN5pS+gK4vQ82vKh0aW329xEl2rCQB1yooqpUOk9R1df3tvCfQexbgP9Qr5x3jDKoJeIAbjluebPnCjfEzSOtiiQLkbo6upRaBEEeuES23F80kOXlBdwXBNH3oK8sGrsjH9mnmJkhUV5de2aITez6EwbIQrikE9OFMYUt9gJ8WiW43pCS+oM1wPHaxBCyfWjCPxv85fs7ecXckp9V1N6T2cU7keSBXhYp6O074YAQ==.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS00LjUtaGFpa3UtMjAyNTEwMDF8YW1hem9uLWJlZHJvY2svZ2xvYmFsIn0","thinking":"The user wants me to write a story of at least 1500 words about a lighthouse keeper to story.txt. They ask me to think for one sentence at most, then call the tool.\n\nLet me write a substantial story about a lighthouse keeper. I'll aim for well over 1500 words to be safe.","type":"thinking"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll write a 1500+ word story about a lighthouse keeper now.","type":"text"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"max_tokens"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.008835,"input_tokens":1835,"output_tokens":1400}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_fkz55wvfvrk4gvkznj62hpf67rl3xg7chabrqb2auinu3nexvtwa","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":3105,"cache_read_input_tokens":5790,"cost":0.006857,"input_tokens":3,"output_tokens":13}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Batch 4 received. Stored.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":3105,"cache_read_input_tokens":5790,"cost":0.006857,"input_tokens":3,"output_tokens":13}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

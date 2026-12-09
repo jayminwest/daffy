@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_011CgRSuozXz2q1ERmSgoWqL","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":528,"cache_read_input_tokens":2712,"cost":0.0075606,"input_tokens":3,"output_tokens":238}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Looking at state.md, I can see all 20 facts. Let me answer each question with the exact values:\n\n1. cobalt-heron-4417\n2. maple-quartz-2093\n3. copper-lantern-5581\n4. velvet-glacier-7302\n5. tundra-sparrow-1846\n6. saffron-meadow-6620\n7. onyx-willow-3958\n8. pewter-falcon-8174\n9. indigo-harbor-2731\n10. russet-comet-9065\n11. linen-badger-4382\n12. amber-thistle-5129\n13. granite-otter-7746\n14. juniper-cascade-3301\n15. scarlet-pylon-6458\n16. hazel-orbit-2217\n17. silver-mantis-8890\n18. olive-tempest-1573\n19. coral-zephyr-4064\n20. ivory-gondola-9712","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":528,"cache_read_input_tokens":2712,"cost":0.0075606,"input_tokens":3,"output_tokens":238}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

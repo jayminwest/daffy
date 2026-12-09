@@ -1,0 +1,11 @@
+{
+  "$comment": "check:dash-ui (spec/fleetd/dashboard-design.md, invariants 8 to 10 and 16): what the dashboard code does not meet yet. It only falls. `markup`: per file outside features/dashboard/ui/, the string literals that write an element (<table, <td, <th, <pre, <dl, <p, <a, <h1, …) or a class attribute; `trusted`: the places it makes an Html (Html::trusted(, Html(). The lists: classes with no row in the spec's Class vocabulary, ui classes with no daffy.css rule, daffy.css classes no code writes, rules keyed by a page's id, spacing off the tokens, white-space or overflow-wrap set by a rule that is not a component's. A finding not here fails; an entry with nothing left passes, and `cargo xtask dash-ui --tighten` lowers the file. Never raise an entry: move the page onto the ui builders.",
+  "dead_css_classes": [],
+  "id_rules": [],
+  "markup": {},
+  "off_spec_classes": [],
+  "off_token_spacing": [],
+  "page_wrap_rules": [],
+  "trusted": {},
+  "unstyled_ui_classes": []
+}

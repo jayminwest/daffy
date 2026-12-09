@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_skzth6onrnltjc5fjmkyp6zdgplupctu5e7fly6peqdaamakc7zq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.002279,"input_tokens":1894,"output_tokens":77}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Let me send it to cli instead:","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_014MnsFc7nkZBjJSzSHcmGpR","input":{"text":"ok","to":"cli"},"name":"send","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.002279,"input_tokens":1894,"output_tokens":77}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

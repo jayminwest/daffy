@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm harness</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Fri 4 Dec 2026 17:42:08 UTC</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; </span>pm <span class="st blu">WORKING</span> <span class="gray">&#8212; project manager for Daffy</span></h1>
+<nav class="tabs"><a class="tab" href="Overview.dc.html">Overview</a><a class="tab" href="Context.dc.html">Context</a><a class="tab" href="Model.dc.html">Model</a><a class="tab" href="Trigger.dc.html">Trigger<span class="count">1</span></a><a class="tab" href="AgentTools.dc.html">Tools</a><span class="tab cur" aria-current="page">Harness<span class="gray">v14</span></span><a class="tab" href="Agent.dc.html">Log</a><a class="tab" href="Children.dc.html">Children<span class="count">3</span></a></nav>
+<p class="status">pm runs <b>v14</b>. The latest is <b>v14</b> (sha256:3be1c0a2e9f4), saved 2 Dec 14:02 by dashboard:operator. Save writes <b>v15</b> to fleet.db; agentd picks it up at its next definition sync and logs <code>definition_loaded</code> with the new version.</p>
+<p class="range">Charts: <b>last 14 d</b> | <a href="#days-all">all</a></p>
+<div class="row">
+<figure class="chart" data-span="12"><figcaption>Timeline</figcaption><div class="plot tl"><div class="lane"><span class="id">working</span><svg><line x1="7.14%" x2="7.14%" y1="0" y2="100%"/><line x1="14.29%" x2="14.29%" y1="0" y2="100%"/><line x1="21.43%" x2="21.43%" y1="0" y2="100%"/><line x1="28.57%" x2="28.57%" y1="0" y2="100%"/><line x1="35.71%" x2="35.71%" y1="0" y2="100%"/><line x1="42.86%" x2="42.86%" y1="0" y2="100%"/><line x1="50.00%" x2="50.00%" y1="0" y2="100%"/><line x1="57.14%" x2="57.14%" y1="0" y2="100%"/><line x1="64.29%" x2="64.29%" y1="0" y2="100%"/><line x1="71.43%" x2="71.43%" y1="0" y2="100%"/><line x1="78.57%" x2="78.57%" y1="0" y2="100%"/><line x1="85.71%" x2="85.71%" y1="0" y2="100%"/><line x1="92.86%" x2="92.86%" y1="0" y2="100%"/><rect class="blu" x="4.76%" width="1.79%" y="25%" height="50%"><title>working 11-21 16:00 to 11-21 22:00</title></rect><rect class="blu" x="12.20%" width="0.74%" y="25%" height="50%"><title>working 11-22 17:00 to 11-22 19:30</title></rect><rect class="blu" x="25.89%" width="2.98%" y="25%" height="50%"><title>working 11-24 15:00 to 11-25 01:00</title></rect><rect class="blu" x="33.33%" width="2.98%" y="25%" height="50%"><title>working 11-25 16:00 to 11-26 02:00</title></rect><rect class="blu" x="40.33%" width="2.23%" y="25%" height="50%"><title>working 11-26 15:30 to 11-26 23:00</title></rect><rect class="blu" x="54.76%" width="1.49%" y="25%" height="50%"><title>working 11-28 16:00 to 11-28 21:00</title></rect><rect class="blu" x="61.61%" width="2.83%" y="25%" height="50%"><title>working 11-29 15:00 to 11-30 00:30</title></rect><rect class="blu" x="69.05%" width="2.23%" y="25%" height="50%"><title>working 11-30 16:00 to 11-30 23:30</title></rect><rect class="blu" x="75.89%" width="2.98%" y="25%" height="50%"><title>working 12-01 15:00 to 12-02 01:00</title></rect><rect class="blu" x="82.74%" width="2.38%" y="25%" height="50%"><title>working 12-02 14:00 to 12-02 22:00</title></rect><rect class="blu" x="90.18%" width="3.27%" y="25%" height="50%"><title>working 12-03 15:00 to 12-04 02:00</title></rect><rect class="blu" x="97.53%" width="0.60%" y="25%" height="50%"><title>working 12-04 15:42 to 12-04 17:42</title></rect></svg></div><div class="lane"><span class="id">paused</span><svg><line x1="7.14%" x2="7.14%" y1="0" y2="100%"/><line x1="14.29%" x2="14.29%" y1="0" y2="100%"/><line x1="21.43%" x2="21.43%" y1="0" y2="100%"/><line x1="28.57%" x2="28.57%" y1="0" y2="100%"/><line x1="35.71%" x2="35.71%" y1="0" y2="100%"/><line x1="42.86%" x2="42.86%" y1="0" y2="100%"/><line x1="50.00%" x2="50.00%" y1="0" y2="100%"/><line x1="57.14%" x2="57.14%" y1="0" y2="100%"/><line x1="64.29%" x2="64.29%" y1="0" y2="100%"/><line x1="71.43%" x2="71.43%" y1="0" y2="100%"/><line x1="78.57%" x2="78.57%" y1="0" y2="100%"/><line x1="85.71%" x2="85.71%" y1="0" y2="100%"/><line x1="92.86%" x2="92.86%" y1="0" y2="100%"/><rect class="amb" x="45.54%" width="3.57%" y="40%" height="20%"><title>paused 11-27 09:00 to 21:00 by operator</title></rect><rect class="amb" x="88.54%" width="0.27%" y="40%" height="20%"><title>paused 12-03 09:30 to 10:24 by cli:operator</title></rect></svg></div><div class="lane"><span class="id">agentd down</span><svg><line x1="7.14%" x2="7.14%" y1="0" y2="100%"/><line x1="14.29%" x2="14.29%" y1="0" y2="100%"/><line x1="21.43%" x2="21.43%" y1="0" y2="100%"/><line x1="28.57%" x2="28.57%" y1="0" y2="100%"/><line x1="35.71%" x2="35.71%" y1="0" y2="100%"/><line x1="42.86%" x2="42.86%" y1="0" y2="100%"/><line x1="50.00%" x2="50.00%" y1="0" y2="100%"/><line x1="57.14%" x2="57.14%" y1="0" y2="100%"/><line x1="64.29%" x2="64.29%" y1="0" y2="100%"/><line x1="71.43%" x2="71.43%" y1="0" y2="100%"/><line x1="78.57%" x2="78.57%" y1="0" y2="100%"/><line x1="85.71%" x2="85.71%" y1="0" y2="100%"/><line x1="92.86%" x2="92.86%" y1="0" y2="100%"/><rect class="gray" x="97.51%" width="0.15%" y="25%" height="50%"><title>agentd down 12-04 15:39 to 15:43</title></rect><rect class="gray" x="15.18%" width="0.15%" y="25%" height="50%"><title>agentd down 11-23 03:00 to 03:24</title></rect></svg></div><div class="lane"><span class="id">agentd start</span><svg><line x1="7.14%" x2="7.14%" y1="0" y2="100%"/><line x1="14.29%" x2="14.29%" y1="0" y2="100%"/><line x1="21.43%" x2="21.43%" y1="0" y2="100%"/><line x1="28.57%" x2="28.57%" y1="0" y2="100%"/><line x1="35.71%" x2="35.71%" y1="0" y2="100%"/><line x1="42.86%" x2="42.86%" y1="0" y2="100%"/><line x1="50.00%" x2="50.00%" y1="0" y2="100%"/><line x1="57.14%" x2="57.14%" y1="0" y2="100%"/><line x1="64.29%" x2="64.29%" y1="0" y2="100%"/><line x1="71.43%" x2="71.43%" y1="0" y2="100%"/><line x1="78.57%" x2="78.57%" y1="0" y2="100%"/><line x1="85.71%" x2="85.71%" y1="0" y2="100%"/><line x1="92.86%" x2="92.86%" y1="0" y2="100%"/><line class="gray" x1="15.30%" x2="15.30%" y1="10%" y2="90%"><title>agentd_started 11-23 03:24</title></line><line class="gray" x1="97.54%" x2="97.54%" y1="10%" y2="90%"><title>agentd_started 12-04 15:43, NRestarts 2</title></line></svg></div><div class="lane"><span class="id">definition load</span><svg><line x1="7.14%" x2="7.14%" y1="0" y2="100%"/><line x1="14.29%" x2="14.29%" y1="0" y2="100%"/><line x1="21.43%" x2="21.43%" y1="0" y2="100%"/><line x1="28.57%" x2="28.57%" y1="0" y2="100%"/><line x1="35.71%" x2="35.71%" y1="0" y2="100%"/><line x1="42.86%" x2="42.86%" y1="0" y2="100%"/><line x1="50.00%" x2="50.00%" y1="0" y2="100%"/><line x1="57.14%" x2="57.14%" y1="0" y2="100%"/><line x1="64.29%" x2="64.29%" y1="0" y2="100%"/><line x1="71.43%" x2="71.43%" y1="0" y2="100%"/><line x1="78.57%" x2="78.57%" y1="0" y2="100%"/><line x1="85.71%" x2="85.71%" y1="0" y2="100%"/><line x1="92.86%" x2="92.86%" y1="0" y2="100%"/><a href="#e47012"><circle class="blu" cx="25.62%" cy="50%" r="3"><title>definition_loaded v12 11-24 14:06</title></circle></a><a href="#e47511"><circle class="blu" cx="53.07%" cy="50%" r="3"><title>definition_loaded v13 11-28 10:18</title></circle></a><a href="#e48004"><circle class="blu" cx="82.77%" cy="50%" r="3"><title>definition_loaded v14 12-02 14:06</title></circle></a></svg></div><div class="lane"><span class="id">compaction</span><svg><line x1="7.14%" x2="7.14%" y1="0" y2="100%"/><line x1="14.29%" x2="14.29%" y1="0" y2="100%"/><line x1="21.43%" x2="21.43%" y1="0" y2="100%"/><line x1="28.57%" x2="28.57%" y1="0" y2="100%"/><line x1="35.71%" x2="35.71%" y1="0" y2="100%"/><line x1="42.86%" x2="42.86%" y1="0" y2="100%"/><line x1="50.00%" x2="50.00%" y1="0" y2="100%"/><line x1="57.14%" x2="57.14%" y1="0" y2="100%"/><line x1="64.29%" x2="64.29%" y1="0" y2="100%"/><line x1="71.43%" x2="71.43%" y1="0" y2="100%"/><line x1="78.57%" x2="78.57%" y1="0" y2="100%"/><line x1="85.71%" x2="85.71%" y1="0" y2="100%"/><line x1="92.86%" x2="92.86%" y1="0" y2="100%"/><circle class="gray" cx="41.67%" cy="50%" r="3"><title>compaction 11-26 20:00, 100412 to 19876 tokens</title></circle><circle class="gray" cx="70.60%" cy="50%" r="3"><title>compaction 11-30 21:12, 100918 to 20110 tokens</title></circle><circle class="gray" cx="92.71%" cy="50%" r="3"><title>compaction 12-03 23:30, 101204 to 19944 tokens</title></circle></svg></div><div class="lane"><span class="id">alert</span><svg><line x1="7.14%" x2="7.14%" y1="0" y2="100%"/><line x1="14.29%" x2="14.29%" y1="0" y2="100%"/><line x1="21.43%" x2="21.43%" y1="0" y2="100%"/><line x1="28.57%" x2="28.57%" y1="0" y2="100%"/><line x1="35.71%" x2="35.71%" y1="0" y2="100%"/><line x1="42.86%" x2="42.86%" y1="0" y2="100%"/><line x1="50.00%" x2="50.00%" y1="0" y2="100%"/><line x1="57.14%" x2="57.14%" y1="0" y2="100%"/><line x1="64.29%" x2="64.29%" y1="0" y2="100%"/><line x1="71.43%" x2="71.43%" y1="0" y2="100%"/><line x1="78.57%" x2="78.57%" y1="0" y2="100%"/><line x1="85.71%" x2="85.71%" y1="0" y2="100%"/><line x1="92.86%" x2="92.86%" y1="0" y2="100%"/><a href="#e48172"><rect class="red" x="97.54%" width="6" height="6" transform="translate(-3 -3)" y="50%"><title>alert poisoned_step 12-04 15:44, step 48172</title></rect></a><rect class="red" x="45.51%" width="6" height="6" transform="translate(-3 -3)" y="50%"><title>alert daily_cost 11-27 08:54, $10.00 reached</title></rect></svg></div><div class="lane"><span class="id">child start</span><svg><line x1="7.14%" x2="7.14%" y1="0" y2="100%"/><line x1="14.29%" x2="14.29%" y1="0" y2="100%"/><line x1="21.43%" x2="21.43%" y1="0" y2="100%"/><line x1="28.57%" x2="28.57%" y1="0" y2="100%"/><line x1="35.71%" x2="35.71%" y1="0" y2="100%"/><line x1="42.86%" x2="42.86%" y1="0" y2="100%"/><line x1="50.00%" x2="50.00%" y1="0" y2="100%"/><line x1="57.14%" x2="57.14%" y1="0" y2="100%"/><line x1="64.29%" x2="64.29%" y1="0" y2="100%"/><line x1="71.43%" x2="71.43%" y1="0" y2="100%"/><line x1="78.57%" x2="78.57%" y1="0" y2="100%"/><line x1="85.71%" x2="85.71%" y1="0" y2="100%"/><line x1="92.86%" x2="92.86%" y1="0" y2="100%"/><line class="blu" x1="89.32%" x2="89.32%" y1="10%" y2="90%"><title>child start reviewer 12-03 12:06</title></line><line class="blu" x1="97.44%" x2="97.44%" y1="10%" y2="90%"><title>child start lead 12-04 15:24</title></line><line class="blu" x1="97.89%" x2="97.89%" y1="10%" y2="90%"><title>child start sub-48290 12-04 16:54</title></line><line class="blu" x1="98.10%" x2="98.10%" y1="10%" y2="90%"><title>child start sub-48310 12-04 17:38</title></line></svg></div><div class="xax"><span class="time">11-21</span><span class="time wide">11-23</span><span class="time">11-25</span><span class="time wide">11-27</span><span class="time">11-29</span><span class="time wide">12-01</span><span class="time">12-03</span></div></div></figure>
+</div>
+<h2>Runtime</h2>
+<dl class="kv" id="harness-runtime" data-label="12">
+<dt>agentd</dt><dd class="prose">0.4.2, build 24c1df0a9e11, started 15:43:51, NRestarts 2</dd>
+<dt>VM</dt><dd class="id">daffy-agent-1, <span class="grn">running</span></dd>
+<dt>Replication</dt><dd class="prose">agent_seq 48211, replicated 48211, lag 0</dd>
+<dt>Definition</dt><dd class="prose">v14 (latest v14), loaded 2 d ago</dd>
+</dl>
+<h2>Loop</h2>
+<dl class="kv" id="harness-loop" data-label="12">
+<dt>Status</dt><dd class="prose"><span class="blu"><b>WORKING</b>, not paused</span></dd>
+<dt>This turn</dt><dd class="prose">step 7 of turn_steps 200</dd>
+<dt>max_parallel</dt><dd class="prose">4</dd>
+<dt>Poisoned</dt><dd class="prose"><span class="red">step <a href="#e48172">48172</a> (bash), 3 attempts <form class="action" method="post" action="#clear"><button>Clear poisoned step 48172</button></form></span></dd>
+</dl>
+<h2>Hooks (3)</h2>
+<div class="tbox"><table class="g full"><thead><tr><th class="id">Point</th><th class="id">Name</th><th class="code wide">cmd</th><th class="code">match</th><th class="num">timeout</th><th class="st">on_error</th><th class="prose">Last verdict</th><th class="prose wide">24 h</th></tr></thead><tbody>
+<tr class="warn"><td class="id">pre_step</td><td class="id">no-rm-rf</td><td class="code wide">/nix/store/...-no-rm-rf</td><td class="code">tools = ["bash"]</td><td class="num">5s</td><td class="st">block</td><td class="prose"><a href="#e48091">block</a>: rm -rf outside workdir, 3 h ago</td><td class="prose wide">allow 41, block 1</td></tr>
+<tr><td class="id">pre_step</td><td class="id">secrets</td><td class="code wide">/nix/store/...-scan-secrets</td><td class="code"><span class="gray">all</span></td><td class="num">5s</td><td class="st">block</td><td class="prose"><a href="#e48209">allow</a>, 3 s ago</td><td class="prose wide">allow 312</td></tr>
+<tr><td class="id">on_idle</td><td class="id">tests-pass</td><td class="code wide">/nix/store/...-tests-pass</td><td class="code"><span class="gray">all</span></td><td class="num">60s</td><td class="st">allow</td><td class="prose"><a href="#e47990">allow</a>, 1 h ago</td><td class="prose wide">allow 9, continue 2</td></tr>
+</tbody></table></div>
+<h2>Plug-ins</h2>
+<dl class="kv" id="harness-plugins" data-label="20">
+<dt>context.js</dt><dd class="prose"><span class="gray">none: the default blocks</span></dd>
+<dt>context.timeout</dt><dd class="prose">5s</dd>
+<dt>plugins.memory_max</dt><dd class="prose">64 MB</dd>
+</dl>
+<h2>Definition fields</h2>
+<details class="more"><summary>show the 24 fields</summary>
+<dl class="kv" id="fields" data-label="24">
+<dt>version</dt><dd class="code">14</dd><dd class="note">fleetd/definitions.md</dd>
+<dt>hooks.pre_step</dt><dd class="code">2 hooks: no-rm-rf, secrets</dd><dd class="note">core/hooks.md</dd>
+<dt>hooks.on_idle</dt><dd class="code">1 hook: tests-pass</dd><dd class="note">core/hooks.md</dd>
+<dt>hooks.timeout</dt><dd class="code">&quot;5s&quot;</dd><dd class="note">core/hooks.md</dd><dd class="note">default</dd>
+<dt>hooks.idle_max_continues</dt><dd class="code">3</dd><dd class="note">core/hooks.md</dd><dd class="note">default</dd>
+<dt>hooks.path</dt><dd class="code">&quot;/run/current-system/sw/bin:/usr/bin:/bin&quot;</dd><dd class="note">core/hooks.md</dd><dd class="note">default</dd>
+<dt>plugins.memory_max</dt><dd class="code">67108864</dd><dd class="note">core/harness.md</dd><dd class="note">default</dd>
+<dt>loop.max_parallel</dt><dd class="code">4</dd><dd class="note">agentd/loop.md</dd>
+<dt>loop.stop_grace</dt><dd class="code">&quot;10s&quot;</dd><dd class="note">agentd/loop.md</dd><dd class="note">default</dd>
+<dt>limits.blob_threshold</dt><dd class="code">4096</dd><dd class="note">core/log.md</dd><dd class="note">default</dd>
+<dt>limits.disk_alert</dt><dd class="code">&quot;10%&quot;</dd><dd class="note">core/log.md</dd><dd class="note">default</dd>
+<dt>limits.poison</dt><dd class="code">3</dd><dd class="note">core/step.md</dd><dd class="note">default</dd>
+<dt>limits.fleetd_wait</dt><dd class="code">&quot;10m&quot;</dd><dd class="note">core/step.md</dd><dd class="note">default</dd>
+<dt>limits.turn_steps</dt><dd class="code">200</dd><dd class="note">agentd/loop.md</dd>
+<dt>definition.sync_wait</dt><dd class="code">&quot;1m&quot;</dd><dd class="note">fleetd/definitions.md</dd><dd class="note">default</dd>
+<dt>definition.retry</dt><dd class="code">&quot;10s&quot;</dd><dd class="note">fleetd/definitions.md</dd><dd class="note">default</dd>
+<dt>definition.check_every</dt><dd class="code">&quot;1m&quot;</dd><dd class="note">fleetd/definitions.md</dd><dd class="note">default</dd>
+<dt>replication.heartbeat</dt><dd class="code">&quot;30s&quot;</dd><dd class="note">agentd/replication.md</dd><dd class="note">default</dd>
+<dt>replication.batch_bytes</dt><dd class="code">1048576</dd><dd class="note">agentd/replication.md</dd><dd class="note">default</dd>
+<dt>replication.lag_alert</dt><dd class="code">&quot;2m&quot;</dd><dd class="note">agentd/replication.md</dd><dd class="note">default</dd>
+<dt>children.max_subsessions</dt><dd class="code">4</dd><dd class="note">core/children.md</dd><dd class="note">default</dd>
+<dt>children.max_subagents</dt><dd class="code">3</dd><dd class="note">core/children.md</dd><dd class="note">default</dd>
+<dt>children.result_max</dt><dd class="code">8000</dd><dd class="note">core/children.md</dd><dd class="note">default</dd>
+<dt>children.worktree</dt><dd class="code">true</dd><dd class="note">core/children.md</dd><dd class="note">default</dd>
+</dl>
+</details>
+
+<h2>Other agents</h2>
+<div class="tbox"><table class="g full zebra stack" id="def-others"><thead><tr><th class="id">Agent</th><th class="st">Running</th><th class="prose">Latest</th></tr></thead><tbody>
+<tr class="warn"><td class="id"><a href="Harness.dc.html">code-3</a></td><td class="st" data-head="Running">v5</td><td class="prose" data-head="Latest"><span class="amb">v6 (saved 4m ago)</span></td></tr>
+<tr class="warn"><td class="id"><a href="Harness.dc.html">reviewer</a></td><td class="st" data-head="Running">v4</td><td class="prose" data-head="Latest"><span class="amb">v5 (saved 2m ago)</span></td></tr>
+<tr><td class="id"><a href="Harness.dc.html">triage</a></td><td class="st" data-head="Running">v10</td><td class="prose" data-head="Latest">v10</td></tr>
+<tr><td class="id"><a href="Harness.dc.html">release</a></td><td class="st" data-head="Running">v11</td><td class="prose" data-head="Latest">v11</td></tr>
+<tr><td class="id"><a href="Definition.dc.html">all 24 agents&#8230;</a></td><td class="st" data-head="Running"></td><td class="prose" data-head="Latest"></td></tr>
+</tbody></table></div>
+<h2>definition.toml (draft of v15)</h2>
+<form id="editor" method="post" action="#save">
+<label for="toml" class="small gray">Checked on Validate and on Save. <code>version</code> is written by fleetd.</label>
+<textarea id="toml" class="editor" name="text" rows="26" spellcheck="false">
+name = &quot;pm&quot;
+version = 14
+role = &quot;project manager for Daffy&quot;
+model = &quot;anthropic/claude-opus-5.5&quot;
+timezone = &quot;America/Los_Angeles&quot;
+cache_ttl = &quot;1h&quot;
+identity = &quot;&quot;&quot;
+You are pm, the project manager for Daffy. You keep the roadmap,
+track milestones and seeds, and report to the operator.
+&quot;&quot;&quot;
+[provider]
+upstream = &quot;anthropic&quot;
+[channels]
+enabled = [&quot;cli&quot;, &quot;slack&quot;, &quot;agent&quot;, &quot;dashboard&quot;]
+[[hooks.pre_step]]
+name = &quot;no-rm-rf&quot;
+cmd = [&quot;/nix/store/...-no-rm-rf&quot;]
+match = { tools = [&quot;bash&quot;] }
+[limits]
+daily_cost = &quot;$12.00&quot;
+turn_steps = 200
+</textarea>
+<div class="bar">
+<label>Comment <input name="comment" value=""></label>
+<button type="submit">Validate</button>
+<button type="submit"><b>Save as v15</b></button>
+</div>
+</form>
+<h2>Changes v13 &#8594; v14</h2>
+<p class="small gray">Fields: channels.enabled, channels.send_to, limits.daily_cost</p>
+<div class="log" id="def-diff" aria-label="Diff">
+<sc-for list="{{diff}}" as="d" hint-placeholder-count="12">
+<div class="ln {{d.cls}}">{{d.text}}</div>
+</sc-for>
+</div>
+<h2>Versions</h2>
+<div class="tbox"><table class="g full stack"><thead><tr><th class="id">Ver</th><th class="time">Saved</th><th class="id">By</th><th class="prose">Comment</th><th class="id wide">sha256</th><th class="st"></th></tr></thead><tbody>
+<sc-for list="{{versions}}" as="v" hint-placeholder-count="7">
+<tr><td class="id">{{v.ver}}<span class="gray">{{v.tag}}</span></td><td class="time" data-head="Saved">{{v.when}}</td><td class="id" data-head="By">{{v.by}}</td><td class="prose" data-head="Comment">{{v.comment}}</td><td class="id wide" data-head="sha256">{{v.sha}}</td><td class="st"><sc-if value="{{v.revert}}"><form class="action" method="post" action="#revert"><button type="submit" title="Revert to {{v.ver}}">revert</button></form></sc-if></td></tr>
+</sc-for>
+</tbody></table></div>
+<p class="pager">7 of 14 versions. <a href="#older">older</a></p>
+<p class="small gray">Revert saves a copy of that version as the next version. Nothing is deleted.</p>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const D = (text, cls) => ({ text, cls: cls || 'gray' });
+    const diff = [
+      D('  [channels]'),
+      D('- enabled = ["cli", "slack", "agent"]', 'del'),
+      D('+ enabled = ["cli", "slack", "agent", "dashboard"]', 'add'),
+      D('- send_to = ["slack:#daffy", "agent:*"]', 'del'),
+      D('+ send_to = ["slack:#daffy", "dashboard", "agent:*"]', 'add'),
+      D('  '),
+      D('@@'),
+      D('  [limits]'),
+      D('- daily_cost = "$10.00"', 'del'),
+      D('+ daily_cost = "$12.00"', 'add'),
+      D('  turn_steps = 200')
+    ];
+    const V = (ver, tag, when, by, comment, sha, revert) => ({ ver, tag, when, by, comment, sha, revert });
+    const versions = [
+      V('v14', ' latest, running', '2026-12-02 14:02', 'dashboard:operator', 'dashboard address; daily cost to $12', '3be1c0a2e9f4', false),
+      V('v13', '', '2026-11-28 10:15', 'dashboard:operator', 'no-rm-rf hook on bash', '91aa7e1077c2', true),
+      V('v12', '', '2026-11-24 09:40', 'cli:operator', 'revert of v10', 'c4d20f8b1e03', true),
+      V('v11', '', '2026-11-20 18:31', 'cli:operator', 'tests-pass on idle', '7f3e9b21aa90', true),
+      V('v10', '', '2026-11-18 11:02', 'cli:operator', 'turn_steps 200', 'c4d20f8b1e03', true),
+      V('v9', '', '2026-11-16 08:47', 'cli:operator', 'slack allow_from', '0e8812d45b6f', true),
+      V('v8', '', '2026-11-14 20:13', 'cli:operator', 'cache_ttl 1h', '5a17c3e9d2b8', true)
+    ];
+    const data = { diff, versions };
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { ...data, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

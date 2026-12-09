@@ -1,0 +1,33 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_ztgi2gch37xg4rwetszgj5is7ncflo3qludnjhlx7gph6dtb54ua","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.004376,"input_tokens":3191,"output_tokens":237}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll spawn three subsessions in parallel to compute the three sums, then wait for their results.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_014oHV7t3ghRBL3GHBWHxNE8","input":{"context":"fork","task":"Compute 2+2 and reply with just the number."},"name":"spawn_subsession","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_0129aVcY5PVVq7Rqcei4GAkf","input":{"context":"fork","task":"Compute 3+3 and reply with just the number."},"name":"spawn_subsession","type":"tool_use"},"index":2,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":2,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01RoTQoEUUBRFMt5Xqrbg2Yx","input":{"context":"fork","task":"Compute 4+4 and reply with just the number."},"name":"spawn_subsession","type":"tool_use"},"index":3,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":3,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.004376,"input_tokens":3191,"output_tokens":237}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

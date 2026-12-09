@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_ce7egdqglyyqpbvwedi7gogvmw2e3rrlsscueu4x6wwioemnxfnq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":278,"cache_read_input_tokens":6016,"cost":0.0020336,"input_tokens":6,"output_tokens":174}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"<handoff>\nReceived Batch 3 of 5 quiz facts:\n1. Room booked for March offsite: indigo-harbor-2731\n2. Drawing software licence key: russet-comet-9065\n3. Delivery drone call sign: linen-badger-4382\n4. Shared calendar password hint: amber-thistle-5129\n\nState.md now contains Batches 1, 2, and 3 (12 facts total). All status messages in Batch 3 were routine courier queue updates (no action needed).\n\nNext: Await Batches 4 and 5, then await quiz questions. Will answer each question with exact values from state.md, searching if needed.\n</handoff>","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":278,"cache_read_input_tokens":6016,"cost":0.0020336,"input_tokens":6,"output_tokens":174}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

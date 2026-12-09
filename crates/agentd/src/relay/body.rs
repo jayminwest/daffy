@@ -1,0 +1,171 @@
+//! The relay's streamed bodies and its journal line. Neither body holds
+//! more than the chunk in hand: each passes frames on as they come and
+//! counts their bytes. The line is written when the response body ends or
+//! git goes away, whichever is first.
+
+use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context, Poll, ready};
+
+use axum::body::{Body, Bytes, HttpBody};
+use axum::http::StatusCode;
+use daffy_core::hooks::Sink;
+use daffy_core::source_chain;
+use http_body::{Frame, SizeHint};
+use tokio::time::Instant;
+
+/// A byte count shared by a body and its journal line.
+type Counter = Arc<AtomicU64>;
+
+fn bytes(len: usize) -> u64 {
+    u64::try_from(len).unwrap_or(u64::MAX)
+}
+
+/// One request's journal line: `git-relay <head> <status> <bytes up>
+/// <bytes down> <ms><tail>` (`agentd/git.md`, "Relay").
+pub(super) struct Journal {
+    sink: Sink,
+    /// `<method> <owner>/<repo> <service>`.
+    head: String,
+    started: Instant,
+    up: Counter,
+}
+
+impl Journal {
+    pub(super) fn new(sink: &Sink, head: String, started: Instant) -> Self {
+        Self { sink: sink.clone(), head, started, up: Arc::default() }
+    }
+
+    /// The count of request body bytes, for the [`Upload`].
+    pub(super) fn up(&self) -> Counter {
+        self.up.clone()
+    }
+
+    /// The request body bytes counted so far.
+    pub(super) fn sent(&self) -> u64 {
+        self.up.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn write(&self, status: StatusCode, down: u64, tail: &str) {
+        let up = self.up.load(Ordering::Relaxed);
+        let ms = self.started.elapsed().as_millis();
+        let status = status.as_u16();
+        (self.sink)(&format!("git-relay {} {status} {up} {down} {ms}{tail}", self.head));
+    }
+}
+
+/// git's request body on its way to the upstream, at most `cap` bytes: the
+/// frame that goes over fails the body. reqwest wants a `Sync` body and
+/// axum's is not: the mutex makes it one, and is never contended
+/// (`poll_frame` has the body by `&mut`).
+pub(super) struct Upload {
+    body: Mutex<Body>,
+    bytes: Counter,
+    cap: u64,
+}
+
+impl Upload {
+    pub(super) fn new(body: Body, bytes: Counter, cap: u64) -> Self {
+        Self { body: Mutex::new(body), bytes, cap }
+    }
+}
+
+impl HttpBody for Upload {
+    type Data = Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+        let this = self.get_mut();
+        let body = this.body.get_mut().unwrap_or_else(PoisonError::into_inner);
+        let frame = ready!(Pin::new(body).poll_frame(cx));
+        if let Some(data) = frame.as_ref().and_then(|f| f.as_ref().ok()?.data_ref()) {
+            let sent = this.bytes.fetch_add(bytes(data.len()), Ordering::Relaxed);
+            if sent.saturating_add(bytes(data.len())) > this.cap {
+                let e = std::io::Error::other(format!("request body over {} bytes", this.cap));
+                return Poll::Ready(Some(Err(axum::Error::new(e))));
+            }
+        }
+        Poll::Ready(frame)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.body.lock().unwrap_or_else(PoisonError::into_inner).is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.body.lock().unwrap_or_else(PoisonError::into_inner).size_hint()
+    }
+}
+
+/// The upstream's response body on its way to git. Dropping it (at the
+/// end, or when git closes the connection) drops the upstream request and
+/// writes the journal line.
+pub(super) struct Download {
+    body: reqwest::Body,
+    journal: Journal,
+    status: StatusCode,
+    bytes: u64,
+    /// The hint of an upstream 403 or 404, then a broken stream's error.
+    tail: String,
+    /// The stream ended or broke: a drop before that is git going away.
+    ended: bool,
+}
+
+impl Download {
+    pub(super) fn new(
+        body: reqwest::Body,
+        journal: Journal,
+        status: StatusCode,
+        tail: String,
+    ) -> Self {
+        Self { body, journal, status, bytes: 0, tail, ended: false }
+    }
+}
+
+impl HttpBody for Download {
+    type Data = Bytes;
+    type Error = reqwest::Error;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, reqwest::Error>>> {
+        let this = self.get_mut();
+        let frame = ready!(Pin::new(&mut this.body).poll_frame(cx));
+        match &frame {
+            Some(Ok(f)) => {
+                if let Some(data) = f.data_ref() {
+                    this.bytes += bytes(data.len());
+                }
+            }
+            Some(Err(e)) => {
+                this.tail.push_str(" error: ");
+                this.tail.push_str(&source_chain(e));
+            }
+            None => {}
+        }
+        this.ended = !matches!(frame, Some(Ok(_))) || this.body.is_end_stream();
+        Poll::Ready(frame)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.body.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.body.size_hint()
+    }
+}
+
+impl Drop for Download {
+    fn drop(&mut self) {
+        if !self.ended {
+            self.tail.push_str(" error: git closed the connection");
+        }
+        self.journal.write(self.status, self.bytes, &self.tail);
+    }
+}

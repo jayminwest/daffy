@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm inbox</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Tue 27 Oct 2026 17:42:08 PDT</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; </span>pm <span class="st blu">WORKING</span> <span class="gray">&#8212; project manager for Daffy</span></h1>
+<nav class="tabs"><a class="tab" href="Overview.dc.html">Overview</a><a class="tab" href="Context.dc.html">Context</a><a class="tab" href="Model.dc.html">Model</a><span class="tab cur" aria-current="page">Trigger<span class="count">1</span></span><a class="tab" href="AgentTools.dc.html">Tools</a><a class="tab" href="Harness.dc.html">Harness<span class="gray">v14</span></a><a class="tab" href="Agent.dc.html">Log</a><a class="tab" href="Children.dc.html">Children<span class="count">3</span></a></nav>
+<h2>Messages from this dashboard</h2>
+<p class="gray small">Only items with source <code>dashboard</code> and the agent's <code>send</code> to <code>dashboard</code>. Slack and agent traffic is in the inbox items below.</p>
+<div id="transcript"><div class="tbox"><table class="g full"><thead><tr><th class="time wide">Time</th><th class="id wide">From</th><th class="prose">Message</th><th class="id wide">Seq</th></tr></thead><tbody>
+<sc-for list="{{thread}}" as="m" hint-placeholder-count="6">
+<tr><td class="time wide">{{m.t}}</td><td class="id wide">{{m.from}}</td><td class="prose"><span class="narrow gray">{{m.from}}, {{m.t}}</span>{{m.text}}</td><td class="id wide"><a href="#e{{m.seq}}">{{m.seq}}</a></td></tr>
+</sc-for>
+</tbody></table></div>
+<p class="pager">6 of 41 messages. <a href="#older">Older</a></p>
+</div>
+<form id="send" method="post" action="#send"><fieldset>
+<legend>Send a message to pm</legend>
+<label for="msg" class="small gray">Arrives in pm's inbox with source <code>dashboard</code>, from you. The agent replies with <code>send</code> to <code>dashboard</code>.</label>
+<textarea id="msg" name="text" rows="4">Also list which M4 done-when items need fleetd changes vs agentd changes.</textarea>
+<div class="bar"><button type="button">Send</button><span class="small gray">pm is WORKING: the item is delivered at the next step boundary.</span></div>
+</fieldset></form>
+<h2>Inbox summary</h2>
+<dl class="kv" id="inbox-summary" data-label="20">
+<dt>Pending</dt><dd class="st">1 item</dd>
+<dt>Received, 24 h</dt><dd class="st">63 items</dd>
+<dt>By source, 24 h</dt><dd class="prose">slack 31, timer 18, agent 9, dashboard 4, system 1</dd>
+<dt>Dropped (wake), 24 h</dt><dd class="st">0 items</dd>
+<dt>Last delivery</dt><dd class="st"><span title="2026-10-27 17:41">17:41:54</span>, seq <a href="#e48206">48206</a></dd>
+</dl>
+<h2>Last envelope delivered</h2>
+<div id="envelope"><pre class="code">&lt;envelope now="2026-10-27 17:41 -07:00 (Tue)" last_activity="4m ago"&gt;
+&lt;item id="9031" source="dashboard" from="operator"
+      sent="2026-10-27 17:41 -07:00 (1s ago)"&gt;
+can you draft the M4 dashboard spec outline?
+&lt;/item&gt;
+&lt;/envelope&gt;</pre>
+</div>
+<h2>Inbox items</h2>
+<div id="items"><div class="tbox"><table class="g full zebra"><thead><tr><th class="id">Id</th><th class="time wide">Received</th><th class="id wide">Source</th><th class="id wide">From</th><th class="st">State</th><th class="prose">Body</th></tr></thead><tbody>
+<sc-for list="{{items}}" as="i" hint-placeholder-count="12">
+<tr class="{{i.cls}}"><td class="id"><a href="#e{{i.id}}">{{i.id}}</a></td><td class="time wide">{{i.t}}</td><td class="id wide">{{i.src}}</td><td class="id wide">{{i.from}}</td><td class="st"><span class="{{i.stCls}}">{{i.st}}</span></td><td class="prose">{{i.body}}</td></tr>
+</sc-for>
+</tbody></table></div>
+<p class="pager">12 of 9,031 items. <a href="#more">Older items</a></p>
+</div>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const thread = [
+      { t: 'Mon 16:02', from: 'operator', text: 'What is left on M3 sign-off?', seq: '46920' },
+      { t: 'Mon 16:03', from: 'pm', text: 'daffy-29b6: the 24 h soak and the done-when walk. Soak starts after the Slack Allow clicks (daffy-10e1), which need you.', seq: '46934' },
+      { t: 'Mon 21:40', from: 'operator', text: 'Clicked Allow for both bots. Start the soak.', seq: '47512' },
+      { t: 'Mon 21:41', from: 'pm', text: 'Soak started 21:41. I post each hour to #daffy and set a timer for the end at Tue 21:41.', seq: '47530' },
+      { t: 'Tue 17:41', from: 'operator', text: 'can you draft the M4 dashboard spec outline?', seq: '48204' },
+      { t: 'Tue 17:42', from: 'pm', text: '(working on it, step 48211)', seq: '48211' }
+    ];
+    const I = (id, t, src, from, st, body) => ({ id, t, src, from, st, body,
+      stCls: st === 'pending' ? 'amb' : st === 'skipped' ? 'gray' : '',
+      cls: st === 'pending' ? 'warn' : '' });
+    const items = [
+      I('9032', '17:42:06', 'slack:#daffy/1742.10', 'U0123 (Jaymin)', 'pending', '@pm also check the cachix seed when you get a chance'),
+      I('9031', '17:41:53', 'dashboard', 'operator', 'delivered', 'can you draft the M4 dashboard spec outline?'),
+      I('9030', '17:30:00', 'timer', 'pm', 'delivered', 'hourly soak check'),
+      I('9029', '17:12:44', 'agent:ci-watch', 'ci-watch', 'delivered', 'build 24c1df0 green on main. NixOS VM tests 41/41.'),
+      I('9028', '16:58:02', 'slack:#daffy/1658.01', 'U0456 (bot: triage)', 'delivered', 'filed daffy-a287 from the fleetd drain report'),
+      I('9027', '16:30:00', 'timer', 'pm', 'delivered', 'hourly soak check'),
+      I('9026', '15:44:20', 'system', 'agentd', 'delivered', 'step 48172 (bash) was poisoned after 3 crashes. It will not run again.'),
+      I('9025', '15:30:00', 'timer', 'pm', 'delivered', 'hourly soak check'),
+      I('9024', '15:02:31', 'agent:release', 'release', 'delivered', 'no release planned until M3 closes. ping me when it does.'),
+      I('9023', '14:30:00', 'timer', 'pm', 'delivered', 'hourly soak check'),
+      I('9022', '14:05:12', 'slack:#daffy/1405.03', 'U0123 (Jaymin)', 'delivered', '@pm what did the nightly kill harness say?'),
+      I('9021', '13:30:00', 'timer', 'pm', 'delivered', 'hourly soak check')
+    ];
+    const theme = (this.state && this.state.theme) || this.props.theme || 'light';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { thread, items, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

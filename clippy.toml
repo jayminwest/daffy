@@ -1,0 +1,17 @@
+cognitive-complexity-threshold = 15
+too-many-lines-threshold = 80
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+
+# The dashboard's work handed to another thread or task keeps the request's
+# ui::limits only through dashboard::blocking and ui::limits::spawn
+# (daffy-d5e88a). The lint is off in the workspace (Cargo.toml) and denied in
+# crates/fleetd/src/features/dashboard/ (#![deny] in its mod.rs).
+disallowed-methods = [
+  { path = "fleetd::fleet::blocking", reason = "the dashboard uses its own blocking: it carries ui::limits" },
+  { path = "tokio::task::spawn_blocking", reason = "the dashboard uses its own blocking: it carries ui::limits" },
+  { path = "tokio::task::spawn", reason = "the dashboard uses ui::limits::spawn: it carries ui::limits" },
+  { path = "std::thread::spawn", reason = "the dashboard uses its own blocking: it carries ui::limits" },
+]

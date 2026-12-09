@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_ck27ummd4wwllva5exrmuidvosu23w2ingl2sh4535j6yfwqwg3q","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":582,"cache_read_input_tokens":8662,"cost":0.0023782,"input_tokens":3,"output_tokens":69}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll read state.md first, then perform the compaction steps.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_018eGk3MSL4TZ61Eh2WMrXDf","input":{"path":"state.md"},"name":"read","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":582,"cache_read_input_tokens":8662,"cost":0.0023782,"input_tokens":3,"output_tokens":69}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

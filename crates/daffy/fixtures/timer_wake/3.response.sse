@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_lb3vt7skw2ywr5sxjxqlfl4kzzai4gn5zczmwktwztz4thchhhuq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.002119,"input_tokens":2034,"output_tokens":17}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Timer fired with reason 'check the oven'. Turn ended.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.002119,"input_tokens":2034,"output_tokens":17}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

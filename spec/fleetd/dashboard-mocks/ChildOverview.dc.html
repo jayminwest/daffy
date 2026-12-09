@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm/sub-48290 overview</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Tue 27 Oct 2026 17:42:08 PDT</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; <a href="Overview.dc.html">pm</a> &gt; <a href="Children.dc.html">Children</a> &gt; </span>sub-48290 <span class="st">LOST</span> <span class="gray">&#8212; subsession, fork</span></h1>
+<nav class="tabs"><span class="tab cur" aria-current="page">Overview</span><a class="tab" href="#context">Context</a><a class="tab" href="#model">Model</a><a class="tab" href="#trigger">Trigger</a><a class="tab" href="#tools">Tools</a><a class="tab" href="ChildHarness.dc.html">Harness</a><a class="tab" href="Child.dc.html">Log</a></nav>
+<div class="box alert" role="alert"><b class="red">LOST</b>: it ended with no result. Its last committed step, what it did before it was lost, is step <a href="#s48301">48301</a>:<div class="log">
+<div class="ln gray"><span class="time">TIME</span><span class="num">SEQ</span><span class="id">KIND</span><span class="code">DETAIL</span></div>
+<div class="ln"><span class="time">17:10:44</span><span class="num"><a href="#raw">48304</a></span><span class="id">step_completed</span><span class="code">ok 1.2s: 610 lines</span></div>
+<div class="ln"><span class="time">17:10:43</span><span class="num"><a href="#raw">48301</a></span><span class="id">step_started</span><span class="code">read nix/tests/agent.nix</span></div>
+</div>
+</div>
+<div class="cols">
+<div class="grow">
+<dl class="kv" id="child-summary" data-label="12">
+<dt>Kind</dt><dd class="st">subsession, fork</dd>
+<dt>Status</dt><dd class="st">LOST</dd>
+<dt>Model</dt><dd class="id">anthropic/claude-opus-5.5</dd>
+<dt>Steps</dt><dd class="st">11</dd>
+<dt>Started</dt><dd class="time"><span title="2026-10-27 17:04 -07:00">38m ago</span></dd>
+<dt>Ended</dt><dd class="time"><span title="2026-10-27 17:11 -07:00">31m ago</span></dd>
+<dt>Cost, 24 h</dt><dd class="st">$0.38</dd>
+<dt>Worktree</dt><dd class="code"><span class="gray">-</span></dd>
+</dl>
+</div>
+<div class="fix">
+<p id="result">Result: item <code>subsession:48290</code>, <b>LOST</b>, at seq <a href="#pm-e48322">48322</a> of pm's log.</p>
+<p class="small gray">Read only: act through <a href="Overview.dc.html">pm</a>. pm's Overview pauses or kills pm and its children.</p>
+</div>
+</div>
+<p class="range">Charts: <b>last 14 d</b> | <a href="#days-all">all</a></p>
+<div class="cells">
+<div>
+<h2><a href="#context">Context</a></h2>
+<figure class="chart mini"><figcaption>Request bytes per step</figcaption><p class="gray">None in range.</p></figure>
+<dl class="kv" data-label="16">
+<dt>Tokens now</dt><dd class="prose">61.9k of compact_at 100k (62%), max 120k</dd>
+<dt>Head</dt><dd class="prose">subsession_seeded <a href="#s48270">48270</a> (fork of pm at step 48290)</dd>
+<dt class="wide">state.md</dt><dd class="prose wide"><span class="gray">none: a subsession has no state.md</span></dd>
+<dt class="wide">Files in view</dt><dd class="prose wide">3</dd>
+<dt class="wide">Next compaction</dt><dd class="prose wide"><span class="gray">none: the prefix is up to date</span></dd>
+</dl>
+</div>
+<div>
+<h2><a href="#model">Model</a></h2>
+<figure class="chart mini"><figcaption>Cost per call, last 50</figcaption><div class="plot vbars"><div class="yax"><span class="num">$0.05</span><span class="num">$0.025</span><span class="num">0</span></div><svg><line x1="0" x2="100%" y1="0" y2="0"/><line x1="0" x2="100%" y1="50%" y2="50%"/><line x1="0" x2="100%" y1="100%" y2="100%"/><svg x="0.91%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="38.00%" height="62.00%"><title>step 48269: $0.031</title></rect></svg><svg x="10.00%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="12.00%" height="88.00%"><title>step 48272: $0.044</title></rect></svg><svg x="19.09%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="56.00%" height="44.00%"><title>step 48275: $0.022</title></rect></svg><svg x="28.18%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="30.00%" height="70.00%"><title>step 48278: $0.035</title></rect></svg><svg x="37.27%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="18.00%" height="82.00%"><title>step 48281: $0.041</title></rect></svg><svg x="46.36%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="44.00%" height="56.00%"><title>step 48284: $0.028</title></rect></svg><svg x="55.45%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="62.00%" height="38.00%"><title>step 48287: $0.019</title></rect></svg><svg x="64.55%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="8.00%" height="92.00%"><title>step 48290: $0.046</title></rect></svg><svg x="73.64%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="34.00%" height="66.00%"><title>step 48293: $0.033</title></rect></svg><svg x="82.73%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="24.00%" height="76.00%"><title>step 48296: $0.038</title></rect></svg><svg x="91.82%" width="7.27%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="56.00%" height="44.00%"><title>step 48299: $0.022</title></rect></svg></svg><div class="xax"><span class="time">step 48272</span><span class="time">step 48299</span></div></div></figure>
+<dl class="kv" data-label="12">
+<dt>Model</dt><dd class="prose"><span class="id">anthropic/claude-opus-5.5</span> (fork: pm's)</dd>
+<dt>Upstream</dt><dd class="prose">anthropic</dd>
+<dt class="wide">Last 24 h</dt><dd class="prose wide">11 calls, cache hit 94%</dd>
+<dt class="wide">Cost, 24 h</dt><dd class="prose wide">$0.38, counted in pm's budget</dd>
+<dt class="wide">Last call</dt><dd class="prose wide">32m ago, 200, 3.0 s</dd>
+</dl>
+</div>
+<div>
+<h2><a href="#trigger">Trigger</a></h2>
+<figure class="chart mini"><figcaption>Inbox items per day</figcaption><p class="gray">None in range.</p></figure>
+<dl class="kv" data-label="12">
+<dt>Woke on</dt><dd class="prose">item 48271, task: "make the NixOS agent test cover a lost subsession", 38m ago</dd>
+<dt>Pending</dt><dd class="prose">0 items (0 deferred)</dd>
+<dt class="wide">Next timer</dt><dd class="prose wide"><span class="gray">none</span></dd>
+<dt class="wide">Channels</dt><dd class="prose wide"><span class="gray">none</span></dd>
+</dl>
+</div>
+<div>
+<h2><a href="#tools">Tools</a></h2>
+<dl class="kv" data-label="12">
+<dt>In flight</dt><dd class="prose">1: bash <code>nix build .#checks.x86_64-linux.agent</code></dd>
+<dt>Background</dt><dd class="prose">0 jobs</dd>
+<dt class="wide">Enabled</dt><dd class="prose wide">4 of pm's 9 (the spawn narrowed them)</dd>
+<dt class="wide">Last 24 h</dt><dd class="prose wide">5 tool steps: 5 ok</dd>
+</dl>
+</div>
+<div>
+<h2><a href="ChildHarness.dc.html">Harness</a></h2>
+<figure class="chart mini"><figcaption>Working, paused, alert</figcaption><p class="gray">None in range.</p></figure>
+<dl class="kv" data-label="12">
+<dt>Definition</dt><dd class="prose">pm v14, narrowed by spawn step <a href="#s48290">48290</a> (1 field)</dd>
+<dt>agentd</dt><dd class="prose">daffy-sub-48290, <span class="gray">gone</span></dd>
+<dt class="wide">Loop</dt><dd class="prose wide">-, step 11 of turn_steps 200</dd>
+<dt class="wide">Hooks</dt><dd class="prose wide">pm's: pre_step 2, on_idle 1</dd>
+<dt class="wide">Poisoned</dt><dd class="prose wide">0</dd>
+<dt class="wide">Replication</dt><dd class="prose wide">complete: 48305 of 48305</dd>
+</dl>
+</div>
+</div>
+<h2 class="wide">Recent log</h2>
+<div class="wide">
+<div class="log">
+<div class="ln gray"><span class="time">TIME</span><span class="num">SEQ</span><span class="id">KIND</span><span class="code">DETAIL</span></div>
+<sc-for list="{{log}}" as="e" hint-placeholder-count="5">
+<div class="ln {{e.cls}}"><span class="time">{{e.t}}</span><span class="num"><a href="#raw">{{e.seq}}</a></span><span class="id">{{e.kind}}</span><span class="code">{{e.text}}</span></div>
+</sc-for>
+</div>
+<p class="small"><a href="Child.dc.html">Log</a>: every event.</p>
+</div>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const E = (t, seq, kind, text, cls) => ({ t, seq, kind, text, cls: cls || '' });
+    const log = [
+      E('17:10:45', '48305', 'step_started', 'bash `nix build .#checks.x86_64-linux.agent`'),
+      E('17:10:44', '48304', 'step_completed', 'ok 1.2s: 610 lines'),
+      E('17:10:43', '48301', 'step_started', 'read nix/tests/agent.nix'),
+      E('17:10:40', '48300', 'step_completed', 'model: 812 out, cache read 61.0k (98%), $0.022, 3.0s'),
+      E('17:10:37', '48299', 'step_started', 'model anthropic/claude-opus-5.5, ctx 61.4k, attempt 1')
+    ];
+
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { log, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,321 @@
+# CI (spec/agentd/vm.md, "Deploy"; P4, P7, P8). On every pull request and
+# every push to main, check-all and vm-tests start together:
+#
+# - check-all: `cargo xtask check-all`, the gates. check:ci-parity holds
+#   this job, and only this job, to that one run step and to the pins.
+# - vm-tests: the NixOS VM tests (`nix flake check`); then, for main only and
+#   once check-all has passed too, the publish steps, in this job so the
+#   workspace and the systems are built once: the build-<sha12> prerelease,
+#   the three images to GHCR (ghcr.io/<owner>/daffy-<role>:<sha12>; proc
+#   is a run VM's, fleetd/procedures.md), the agent and fleet system
+#   closures signed with NIX_SIGNING_KEY, and the oldest build-* prereleases
+#   past KEEP_BUILDS deleted. These are never v* releases (release.yml).
+# - diagnose: on main, when either fails, one curl starts the CI-failure
+#   diagnosis procedure on the fleet (a no-op while its URL or token is unset).
+#
+# The Nix store cache (cache-nix-action, GitHub Actions cache, no secret):
+# keyed on what the Rust dependencies derivation (nix/package.nix) and
+# nixpkgs depend on, so a commit that changes only workspace code restores
+# the built dependencies and rebuilds only the workspace crates. Only main
+# saves it (PR caches are scoped to their ref; a PR restores main's); a
+# saved key is never overwritten, and older keys on main are purged.
+#
+# Cachix instead (opt-in): when the repository variable CACHIX_CACHE (the
+# cache's name) and the secret CACHIX_AUTH_TOKEN are both set, vm-tests
+# substitutes from that Cachix cache and skips the GitHub Actions cache, and
+# pushes what it builds but the images. Unset (or a fork's
+# pull request, which gets no secrets), the workflow uses the cache above.
+#
+# Attic instead (opt-in, daffy-050c): a self-hosted Attic server reached
+# over Tailscale. When the variables ATTIC_CACHE, TS_CLIENT_ID and
+# TS_AUDIENCE and the secrets ATTIC_ENDPOINT (its URL names the tailnet, so
+# it is a secret: masked in logs) and ATTIC_TOKEN are all set (and
+# Cachix is not), vm-tests joins the tailnet as an ephemeral tag:ci node by
+# workload identity federation (GitHub's OIDC token; no Tailscale secret),
+# substitutes from that cache and pushes the build closures of the flake
+# checks. When the server is unreachable, the job warns and
+# uses the GitHub Actions cache.
+name: CI
+
+# A push or pull request that changes only tracker files (.seeds/)
+# starts no run: no gate and no VM test reads them.
+on:
+  push:
+    branches: [main]
+    paths-ignore: [".seeds/**"]
+  pull_request:
+    paths-ignore: [".seeds/**"]
+
+# One run per ref. On a pull request a newer push cancels the older run. On
+# main a started run is never cancelled, since its publish steps cannot be
+# stopped part-way (a build-<sha12> release with some assets missing, or
+# images in GHCR with no release): a newer push waits, and an even newer one
+# replaces it while it waits, so only the newest waiting main commit runs
+# next. A main commit whose waiting run was replaced has no build-<sha12>.
+# check:ci-parity (xtask/src/parity/publish.rs) holds this expression.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The Nix store cache's key prefix. vm-tests appends the hash of what
+  # nix/package.nix's `deps` and nixpkgs depend on.
+  NIX_CACHE_PREFIX: nix-store-
+  # deploy.keep_builds (agentd/vm.md, "Config").
+  KEEP_BUILDS: "30"
+  # Secrets are not allowed in an `if:`; the steps test these instead.
+  CACHIX_CACHE: ${{ vars.CACHIX_CACHE }}
+  CACHIX_ON: ${{ vars.CACHIX_CACHE != '' && secrets.CACHIX_AUTH_TOKEN != '' }}
+  ATTIC_CACHE: ${{ vars.ATTIC_CACHE }}
+  # Cachix wins when both are set.
+  ATTIC_ON: >-
+    ${{ !(vars.CACHIX_CACHE != '' && secrets.CACHIX_AUTH_TOKEN != '') &&
+    secrets.ATTIC_ENDPOINT != '' && vars.ATTIC_CACHE != '' && secrets.ATTIC_TOKEN != '' &&
+    vars.TS_CLIENT_ID != '' && vars.TS_AUDIENCE != '' }}
+
+jobs:
+  check-all:
+    # Every pin here is xtask/src/pins.rs or rust-toolchain.toml; check:ci-parity
+    # fails on drift. `cargo xtask check-all --linux` (pre-push) runs the same
+    # gates in xtask/linux.Dockerfile, FROM this runner's release.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: dtolnay/rust-toolchain@ff7f6a3374ce205788da40198ec918bd5d67aea7 # 1.99.0
+        with:
+          components: clippy, rustfmt, llvm-tools-preview
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@5488ac5a951645ce95062214902ac4b6bc1a1037 # v2.87.32
+        with:
+          tool: cargo-machete@0.9.2,cargo-deny@0.20.2,cargo-llvm-cov@0.9.1,cargo-nextest@0.9.102
+      # check:vm-script: the NixOS test driver's checks of the VM test scripts.
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # 31.11.3
+        with:
+          install_url: https://releases.nixos.org/nix/nix-2.35.3/install
+      # The only run step: check:ci-parity fails on any other.
+      - run: cargo xtask check-all
+
+  vm-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      # The publish steps: the build-<sha12> release and the GHCR images.
+      contents: write
+      packages: write
+      # cache-nix-action purges old caches; Wait for check-all reads the jobs.
+      actions: write
+      # tailscale/github-action: the OIDC token for workload identity federation.
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # 31.11.3
+        with:
+          extra_nix_config: |
+            system-features = nixos-test benchmark big-parallel kvm
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+        if: env.CACHIX_ON == 'true'
+        with:
+          name: ${{ env.CACHIX_CACHE }}
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          # The images are for GHCR; the systems inside them are pushed.
+          pushFilter: docker-image-daffy-
+      - uses: tailscale/github-action@99a8333667fff04fdd6cffb46dfd409f8329a7bf # v4.3.0
+        if: env.ATTIC_ON == 'true'
+        continue-on-error: true
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+      - name: Attic cache
+        id: attic
+        if: env.ATTIC_ON == 'true'
+        env:
+          ATTIC_ENDPOINT: ${{ secrets.ATTIC_ENDPOINT }}
+          ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
+        run: |
+          nix profile install --inputs-from . nixpkgs#attic-client
+          if curl -fsS --max-time 15 -o /dev/null "$ATTIC_ENDPOINT" &&
+            attic login ci "$ATTIC_ENDPOINT" "$ATTIC_TOKEN" && attic use "ci:$ATTIC_CACHE"; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::the Attic cache (ATTIC_ENDPOINT) is unreachable; using the GitHub Actions cache"
+          fi
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        if: env.CACHIX_ON != 'true' && steps.attic.outputs.on != 'true'
+        with:
+          primary-key: ${{ env.NIX_CACHE_PREFIX }}${{ hashFiles('flake.lock', 'rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml', 'nix/package.nix') }}
+          restore-prefixes-first-match: ${{ env.NIX_CACHE_PREFIX }}
+          save: ${{ github.event_name == 'push' }}
+          # The repository's cache is 10 GB in all; the GC keeps the
+          # dependencies (rooted below) and drops what is easy to refetch.
+          gc-max-store-size-linux: 5G
+          purge: ${{ github.event_name == 'push' }}
+          purge-prefixes: ${{ env.NIX_CACHE_PREFIX }}
+          purge-created: 0
+          purge-primary-key: never
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: NixOS VM tests
+        # --keep-going: one failing test does not stop the others, so each
+        # test (agent-vm, fleet-vm, ...) gets its own verdict.
+        run: nix flake check -L --keep-going
+      - name: Root the dependencies for the cache's GC
+        if: github.event_name == 'push' && env.CACHIX_ON != 'true' && steps.attic.outputs.on != 'true'
+        run: nix build ".#daffy.cargoArtifacts" --out-link "$RUNNER_TEMP/daffy-deps"
+      # On main, the publish steps follow in this job, which already built
+      # the workspace and the systems, so CI builds them once. They start
+      # only after check-all has passed too (usually it finished first).
+      # check:ci-parity (xtask/src/parity/publish.rs) fails on a step that
+      # publishes (gh release, ghcr.io, NIX_SIGNING_KEY) before this one, or
+      # with an `if:` that runs it after this one failed.
+      - name: Wait for check-all
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while :; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+              --jq '.jobs[] | select(.name == "check-all") | "\(.status) \(.conclusion)"')
+            case "$state" in
+              "completed success") break ;;
+              "") echo "::error::this run has no check-all job"; exit 1 ;;
+              completed*) echo "::error::check-all ended ${state#completed }; build-${GITHUB_SHA:0:12} is not published"; exit 1 ;;
+            esac
+            sleep 15
+          done
+      - name: Build binaries, systems and images
+        if: github.event_name == 'push'
+        run: |
+          for out in daffy agent-system fleet-system agent-image fleet-image proc-image; do
+            nix build -L ".#$out" --out-link "$RUNNER_TEMP/publish/$out"
+          done
+      - name: Check the build is not superseded
+        # GITHUB_TOKEN never has the `workflows` permission, so GitHub
+        # refuses (HTTP 403) to make the build-<sha12> tag on a commit whose
+        # .github/workflows differ from main's head. That commit is then
+        # superseded: the newer main commit publishes its own build. Skip
+        # the images and the release (no orphan images); the job succeeds.
+        # A tree diff needs no common history, so a depth-1 fetch is enough.
+        id: current
+        if: github.event_name == 'push'
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          if git diff --quiet origin/main "$SHA" -- .github/workflows; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            head=$(git rev-parse origin/main)
+            echo "::warning::.github/workflows differ from main's head ${head:0:12}; build-${SHA:0:12} is superseded and not published (GITHUB_TOKEN cannot tag it)"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Push images
+        if: steps.current.outputs.publish == 'true'
+        env:
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          # proc: fleetd makes each run VM from daffy-proc:<sha12> of its own
+          # build (fleetd/procedures.md, "Run VMs"); it is never deployed to,
+          # so it has no closure in the release.
+          for role in agent fleet proc; do
+            nix run nixpkgs#skopeo -- copy --insecure-policy \
+              --dest-creds "$GITHUB_ACTOR:$GH_TOKEN" \
+              "docker-archive:$RUNNER_TEMP/publish/$role-image" "docker://ghcr.io/$owner/daffy-$role:${SHA:0:12}"
+          done
+      - name: Sign and pack the closures
+        if: steps.current.outputs.publish == 'true'
+        env:
+          SHA: ${{ github.sha }}
+          NIX_SIGNING_KEY: ${{ secrets.NIX_SIGNING_KEY }}
+        run: |
+          key="$RUNNER_TEMP/nix-signing-key"
+          (umask 077; printf '%s' "$NIX_SIGNING_KEY" > "$key")
+          mkdir dist
+          for role in agent fleet; do
+            name="daffy-$role-${SHA:0:12}"
+            path=$(readlink -f "$RUNNER_TEMP/publish/$role-system")
+            cache="$RUNNER_TEMP/$role-cache"
+            nix copy --to "file://$cache?compression=zstd&secret-key=$key" "$path"
+            tar -C "$cache" --zstd -cf "dist/$name.cache.tar.zst" .
+            echo "$path" > "dist/$name.path"
+          done
+          rm -f "$key"
+      - name: Publish build-<sha12>
+        if: steps.current.outputs.publish == 'true'
+        env:
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${SHA:0:12}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --prerelease --title "$tag" --notes "" dist/*
+      - name: Delete old builds
+        if: steps.current.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,createdAt \
+            --jq "[.[] | select(.tagName | startswith(\"build-\"))] | sort_by(.createdAt) | reverse | .[$KEEP_BUILDS:] | .[].tagName" |
+          while read -r tag; do
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          done
+      - name: Push to Attic
+        # Even after a failed test: the dependencies it built are still
+        # worth caching. Attic skips what cache.nixos.org already has.
+        if: ${{ !cancelled() && steps.attic.outputs.on == 'true' }}
+        # A stuck push must not hold a finished job open (daffy-afbe39).
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          nix eval --raw .#checks.x86_64-linux \
+            --apply 'cs: builtins.concatStringsSep "\n" (map (c: c.drvPath) (builtins.attrValues cs))' |
+            xargs nix-store -qR --include-outputs |
+            grep -v '\.drv$' |
+            while read -r p; do if [ -e "$p" ]; then echo "$p"; fi; done |
+            attic push --stdin "ci:$ATTIC_CACHE"
+      - name: Unroot the published builds
+        # Before cache-nix-action's post step: its GC may then drop the
+        # systems and images, and the saved cache keeps to its size.
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/publish"
+
+  # The CI-failure diagnosis (procedures/ci-failure.js; fleetd/procedures.md,
+  # "Trigger URL"): when check-all or vm-tests fails on main, one curl posts
+  # the run's facts to the procedure's trigger URL on the fleet, which reads
+  # the logs and sends a diagnosis to daffy-pm. A no-op until the variable
+  # DAFFY_PROC_URL (https://<fleet vm>.exe.xyz:8001/proc/ci-failure) and the
+  # secret DAFFY_PROC_TOKEN (`daffy proc token add ci-failure`) are both
+  # set, and never a failure of its own: the run has already failed.
+  diagnose:
+    needs: [check-all, vm-tests]
+    if: failure() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Start the CI-failure diagnosis
+        env:
+          DAFFY_PROC_URL: ${{ vars.DAFFY_PROC_URL }}
+          DAFFY_PROC_TOKEN: ${{ secrets.DAFFY_PROC_TOKEN }}
+          CHECK_ALL: ${{ needs.check-all.result }}
+          VM_TESTS: ${{ needs.vm-tests.result }}
+        run: |
+          if [ -z "$DAFFY_PROC_URL" ] || [ -z "$DAFFY_PROC_TOKEN" ]; then
+            echo "DAFFY_PROC_URL or DAFFY_PROC_TOKEN is unset: no diagnosis"
+            exit 0
+          fi
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" \
+            --argjson run_id "$GITHUB_RUN_ID" --argjson run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --arg check_all "$CHECK_ALL" --arg vm_tests "$VM_TESTS" \
+            '{repo: $repo, sha: $sha, ref: $ref, run_id: $run_id, run_attempt: $run_attempt,
+              run_url: $run_url, jobs: {"check-all": $check_all, "vm-tests": $vm_tests}}' > event.json
+          curl -fsS --max-time 30 -X POST "$DAFFY_PROC_URL" \
+            -H "Authorization: Bearer $DAFFY_PROC_TOKEN" \
+            -H "Content-Type: application/json" --data-binary @event.json ||
+            echo "::warning::the CI-failure diagnosis did not start (DAFFY_PROC_URL)"

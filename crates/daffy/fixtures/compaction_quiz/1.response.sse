@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_hqsot4zd52mdgmj7okre5pydwg45icp5vokv7hqogl7tj3eu4giq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":8334,"cost":0.0018414,"input_tokens":3,"output_tokens":201}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Batch 1 received: 4 facts stored (north warehouse locker code, Lisbon office wifi password, Dr. Okafor's tea blend, billing rewrite codename).\n\nI'll save these facts to state.md:","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01KprknEuu3XvBobmQSC8W5f","input":{"content":"# Quiz Facts\n\n## Batch 1\n- North warehouse locker code: cobalt-heron-4417\n- Lisbon office wifi password: maple-quartz-2093\n- Dr. Okafor's favourite tea blend: copper-lantern-5581\n- Billing rewrite codename: velvet-glacier-7302\n","path":"state.md"},"name":"write","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":8334,"cost":0.0018414,"input_tokens":3,"output_tokens":201}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

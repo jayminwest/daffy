@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_dhr6kzr5oanzc7goxtktegrcu2xvzkdx4efy2sxthk4mt2ojeiza","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.004325,"input_tokens":3475,"output_tokens":170}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01BkwJqhCYMoRw8vKLHRiqjz","input":{"definition":"identity = \"You lead. Do what your parent asks with the fewest tool calls.\"\nmodel = \"anthropic/claude-haiku-4.5\"\nprovider.upstream = \"amazon-bedrock\"\ntools.enabled = [\"read\", \"send\", \"spawn_subagent\"]\nlimits.daily_cost = \"1\"","name":"lead","prompt":"Call spawn_subagent once with name 'helper', state '# helper' and definition 'identity = \"You help.\"'. Do not retry. Then end your turn with its error text and no other tool call.","state":"# lead\nDo what your parent sends you."},"name":"spawn_subagent","type":"tool_use"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.004325,"input_tokens":3475,"output_tokens":170}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

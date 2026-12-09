@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_ajmrfrohma5jjsoabolnpoheikw3iaax7a24k4wykkluaxkrsiyq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":440,"cache_read_input_tokens":9293,"cost":0.0025103,"input_tokens":6,"output_tokens":139}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"<handoff>\nBatch 2 received and stored in state.md. Now have 8 facts from Batches 1 and 2 stored. All 4 facts from Batch 2 are: tundra-sparrow-1846 (backup generator serial), saffron-meadow-6620 (ferry name), onyx-willow-3958 (Ilse badge), pewter-falcon-8174 (paper supplier vendor id). Waiting for operator to send batches 3, 4, and 5 before quiz questions begin.\n</handoff>","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":440,"cache_read_input_tokens":9293,"cost":0.0025103,"input_tokens":6,"output_tokens":139}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

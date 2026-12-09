@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm model</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Fri 4 Dec 2026 17:42:08 UTC</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; </span>pm <span class="st blu">WORKING</span> <span class="gray">&#8212; project manager for Daffy</span></h1>
+<nav class="tabs"><a class="tab" href="Overview.dc.html">Overview</a><a class="tab" href="Context.dc.html">Context</a><span class="tab cur" aria-current="page">Model</span><a class="tab" href="Trigger.dc.html">Trigger<span class="count">1</span></a><a class="tab" href="AgentTools.dc.html">Tools</a><a class="tab" href="Harness.dc.html">Harness<span class="gray">v14</span></a><a class="tab" href="Agent.dc.html">Log</a><a class="tab" href="Children.dc.html">Children<span class="count">3</span></a></nav>
+<p class="range">Charts: <b>last 14 d</b> | <a href="#all">all</a></p>
+<div class="row">
+<figure class="chart" data-span="12"><figcaption>Last 50 calls: tokens</figcaption><div class="legend"><span><i class="k1"></i>cache read</span><span><i class="k2"></i>cache write</span><span><i class="k3"></i>input</span><span><i class="k4"></i>output</span></div><div class="plot vbars"><div class="yax"><span class="num">120k</span><span class="num">60k</span><span class="num">0</span></div><svg><line x1="0" x2="100%" y1="0" y2="0"/><line x1="0" x2="100%" y1="50%" y2="50%"/><line x1="0" x2="100%" y1="100%" y2="100%"/><svg x="0.00%" width="11.11%" height="100%"><rect class="k1" x="50%" width="24" transform="translate(-12 0)" y="18.38%" height="81.63%"><title>step 48120: cache read 97,950</title></rect><rect class="k2" x="50%" width="24" transform="translate(-12 0)" y="17.16%" height="1.22%"><title>step 48120: cache write 1,460</title></rect><rect class="k3" x="50%" width="24" transform="translate(-12 0)" y="15.99%" height="1.17%"><title>step 48120: input 1,402</title></rect><rect class="k4" x="50%" width="24" transform="translate(-12 0)" y="15.26%" height="0.73%"><title>step 48120: output 880</title></rect></svg><svg x="11.11%" width="11.11%" height="100%"><rect class="k1" x="50%" width="24" transform="translate(-12 0)" y="17.16%" height="82.84%"><title>step 48139: cache read 99,410</title></rect><rect class="k3" x="50%" width="24" transform="translate(-12 0)" y="15.49%" height="1.67%"><title>step 48139: input 2,005</title></rect><rect class="k4" x="50%" width="24" transform="translate(-12 0)" y="14.98%" height="0.51%"><title>step 48139: output 611</title></rect></svg><svg x="22.22%" width="11.11%" height="100%"><rect class="k2" x="50%" width="24" transform="translate(-12 0)" y="84.42%" height="15.58%"><title>step 48140: cache write 18,700</title></rect><rect class="k3" x="50%" width="24" transform="translate(-12 0)" y="68.83%" height="15.58%"><title>step 48140: input 18,700</title></rect><rect class="k4" x="50%" width="24" transform="translate(-12 0)" y="66.39%" height="2.44%"><title>step 48140: output 2,931</title></rect></svg><svg x="33.33%" width="11.11%" height="100%"><rect class="k1" x="50%" width="24" transform="translate(-12 0)" y="57.50%" height="42.50%"><title>step 48184: cache read 51,002</title></rect><rect class="k3" x="50%" width="24" transform="translate(-12 0)" y="55.93%" height="1.57%"><title>step 48184: input 1,880</title></rect><rect class="k4" x="50%" width="24" transform="translate(-12 0)" y="55.16%" height="0.78%"><title>step 48184: output 930</title></rect></svg><svg x="44.44%" width="11.11%" height="100%"><rect class="k1" x="50%" width="24" transform="translate(-12 0)" y="100.00%" height="0.00%"><title>step 48185: no tokens</title></rect></svg><svg x="55.56%" width="11.11%" height="100%"><rect class="k1" x="50%" width="24" transform="translate(-12 0)" y="56.42%" height="43.58%"><title>step 48196: cache read 52,301</title></rect><rect class="k2" x="50%" width="24" transform="translate(-12 0)" y="52.52%" height="3.89%"><title>step 48196: cache write 4,669</title></rect><rect class="k3" x="50%" width="24" transform="translate(-12 0)" y="49.93%" height="2.59%"><title>step 48196: input 3,112</title></rect><rect class="k4" x="50%" width="24" transform="translate(-12 0)" y="49.35%" height="0.58%"><title>step 48196: output 702</title></rect></svg><svg x="66.67%" width="11.11%" height="100%"><rect class="k1" x="50%" width="24" transform="translate(-12 0)" y="52.52%" height="47.48%"><title>step 48197: cache read 56,970</title></rect><rect class="k3" x="50%" width="24" transform="translate(-12 0)" y="51.99%" height="0.53%"><title>step 48197: input 640</title></rect><rect class="k4" x="50%" width="24" transform="translate(-12 0)" y="51.84%" height="0.16%"><title>step 48197: output 188</title></rect></svg><svg x="77.78%" width="11.11%" height="100%"><rect class="k1" x="50%" width="24" transform="translate(-12 0)" y="51.99%" height="48.01%"><title>step 48199: cache read 57,610</title></rect><rect class="k2" x="50%" width="24" transform="translate(-12 0)" y="50.91%" height="1.08%"><title>step 48199: cache write 1,294</title></rect><rect class="k3" x="50%" width="24" transform="translate(-12 0)" y="50.06%" height="0.85%"><title>step 48199: input 1,020</title></rect><rect class="k4" x="50%" width="24" transform="translate(-12 0)" y="49.72%" height="0.34%"><title>step 48199: output 412</title></rect></svg><svg x="88.89%" width="11.11%" height="100%"><rect class="k1" x="50%" width="24" transform="translate(-12 0)" y="50.91%" height="49.09%"><title>step 48207: cache read 58,904</title></rect><rect class="k3" x="50%" width="24" transform="translate(-12 0)" y="48.99%" height="1.93%"><title>step 48207: input 2,311</title></rect><rect class="k4" x="50%" width="24" transform="translate(-12 0)" y="47.98%" height="1.00%"><title>step 48207: output 1,204</title></rect></svg></svg><div class="xax"><span class="time">48120</span><span class="time wide">48139</span><span class="time">48140</span><span class="time wide">48184</span><span class="time">48185</span><span class="time wide">48196</span><span class="time">48197</span><span class="time wide">48199</span><span class="time">48207</span></div></div></figure>
+<figure class="chart" data-span="12"><figcaption>Last 50 calls: cost</figcaption><div class="plot vbars"><div class="yax"><span class="num">$0.20</span><span class="num">$0.10</span><span class="num">0</span></div><svg><line x1="0" x2="100%" y1="0" y2="0"/><line x1="0" x2="100%" y1="50%" y2="50%"/><line x1="0" x2="100%" y1="100%" y2="100%"/><svg x="0.00%" width="11.11%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="78.00%" height="22.00%"><title>step 48120: $0.044</title></rect></svg><svg x="11.11%" width="11.11%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="69.50%" height="30.50%"><title>step 48139: $0.061</title></rect></svg><svg x="22.22%" width="11.11%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="24.00%" height="76.00%"><title>step 48140: $0.152</title></rect></svg><svg x="33.33%" width="11.11%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="86.50%" height="13.50%"><title>step 48184: $0.027</title></rect></svg><svg x="44.44%" width="11.11%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="100.00%" height="0.00%"><title>step 48185: $0.000</title></rect></svg><svg x="55.56%" width="11.11%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="75.50%" height="24.50%"><title>step 48196: $0.049</title></rect></svg><svg x="66.67%" width="11.11%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="94.00%" height="6.00%"><title>step 48197: $0.012</title></rect></svg><svg x="77.78%" width="11.11%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="88.00%" height="12.00%"><title>step 48199: $0.024</title></rect></svg><svg x="88.89%" width="11.11%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="84.50%" height="15.50%"><title>step 48207: $0.031</title></rect></svg></svg><div class="xax"><span class="time">48120</span><span class="time wide">48139</span><span class="time">48140</span><span class="time wide">48184</span><span class="time">48185</span><span class="time wide">48196</span><span class="time">48197</span><span class="time wide">48199</span><span class="time">48207</span></div></div></figure>
+</div>
+<div class="row">
+<figure class="chart" data-span="12"><figcaption>Seconds against output tokens, per step</figcaption><p class="gray">None in range.</p></figure>
+</div>
+<div class="cols">
+<div class="grow">
+<h2>Running</h2>
+<dl class="kv" id="model-running" data-label="12">
+<dt>Model</dt><dd class="id">anthropic/claude-opus-5.5</dd>
+<dt>Thinking</dt><dd class="id">{type = "adaptive"}</dd>
+<dt>Upstream</dt><dd class="prose">anthropic; answered by anthropic (412 calls in the last 24 h)</dd>
+<dt>max_tokens</dt><dd class="st">16000</dd>
+<dt>cache_ttl</dt><dd class="st">1h</dd>
+</dl>
+</div>
+<div class="fix">
+<h2>Budget</h2>
+<dl class="kv" id="model-budget" data-label="20">
+<dt>daily_cost</dt><dd class="st">$10.00</dd>
+<dt>24 h, with children</dt><dd class="st">$6.96 (70%)</dd>
+<dt>budget_resume</dt><dd class="id">operator</dd>
+<dt>State</dt><dd class="st"><span class="grn">ok</span></dd>
+<dt>Fleet budget</dt><dd class="prose">$41.20 of $80.00, ok</dd>
+</dl>
+</div>
+</div>
+<h2>Last 24 h</h2>
+<div class="tbox"><table class="g full zebra" id="model-usage"><thead><tr><th class="id">Path</th><th class="num">Calls</th><th class="num wide">Input</th><th class="num wide">Cache read</th><th class="num wide">Cache write</th><th class="num wide">Output</th><th class="num">Cache hit</th><th class="num">Cost</th></tr></thead><tbody>
+<tr><td class="id">pm</td><td class="num">412</td><td class="num wide">1.02M</td><td class="num wide">22.9M</td><td class="num wide">1.21M</td><td class="num wide">311k</td><td class="num">91%</td><td class="num">$6.12</td></tr>
+<tr><td class="id"><a href="ChildOverview.dc.html">pm/lead</a></td><td class="num">58</td><td class="num wide">212k</td><td class="num wide">2.4M</td><td class="num wide">190k</td><td class="num wide">41k</td><td class="num">86%</td><td class="num">$0.46</td></tr>
+<tr><td class="id"><a href="ChildOverview.dc.html">pm/sub-48290</a></td><td class="num">11</td><td class="num wide">31k</td><td class="num wide">640k</td><td class="num wide">12k</td><td class="num wide">9k</td><td class="num">94%</td><td class="num">$0.38</td></tr>
+<tr><td class="id">Total (budget)</td><td class="num">481</td><td class="num wide">1.26M</td><td class="num wide">25.9M</td><td class="num wide">1.41M</td><td class="num wide">361k</td><td class="num">90%</td><td class="num">$6.96</td></tr>
+</tbody></table></div>
+<h2>Calls</h2>
+<div class="tbox"><table class="g full" id="model-calls"><thead><tr><th class="time">Time</th><th class="id">Step</th><th class="id wide">Model</th><th class="id wide">Upstream</th><th class="st">Status</th><th class="num wide">In</th><th class="num wide">Cache read</th><th class="num wide">Cache write</th><th class="num">Out</th><th class="num">Cost</th><th class="num wide">Duration</th></tr></thead><tbody>
+<sc-for list="{{calls}}" as="c" hint-placeholder-count="10">
+<tr class="{{c.cls}}"><td class="time"><span title="2026-12-04 {{c.t}} +00:00">12-04 {{c.t}}</span></td><td class="id"><a href="#e{{c.step}}">{{c.step}}</a></td><td class="id wide">{{c.model}}</td><td class="id wide">{{c.up}}</td><td class="st"><span class="{{c.stCls}}">{{c.st}}</span></td><td class="num wide">{{c.inp}}</td><td class="num wide">{{c.cr}}</td><td class="num wide">{{c.cw}}</td><td class="num">{{c.out}}</td><td class="num">{{c.cost}}</td><td class="num wide">{{c.dur}}</td></tr>
+</sc-for>
+</tbody></table></div>
+<p class="pager">10 of 412 calls. <a href="#older">Older</a></p>
+<p class="small gray">pm's own calls, newest first. A child's calls are on its Model page.</p>
+<h2>Definition fields</h2>
+<details class="more" open><summary>show the 16 fields</summary>
+<dl class="kv" id="fields" data-label="24">
+<dt>model</dt><dd class="code">"anthropic/claude-opus-5.5"</dd><dd class="note">core/context.md</dd>
+<dt>thinking</dt><dd class="code">{type = "adaptive"}</dd><dd class="note">core/context.md</dd>
+<dt>max_tokens</dt><dd class="code">16000</dd><dd class="note">core/context.md</dd>
+<dt>cache_ttl</dt><dd class="code">"1h"</dd><dd class="note">core/context.md</dd>
+<dt>provider.upstream</dt><dd class="code">"anthropic"</dd><dd class="note">core/provider.md</dd>
+<dt>provider.base_url</dt><dd class="code">"https://openrouter.ai/api/v1"</dd><dd class="note">core/provider.md</dd><dd class="note">default</dd>
+<dt>provider.session_id</dt><dd class="code">"daffy-pm"</dd><dd class="note">core/provider.md</dd><dd class="note">default</dd>
+<dt>provider.connect_timeout</dt><dd class="code">"10s"</dd><dd class="note">core/provider.md</dd><dd class="note">default</dd>
+<dt>provider.idle_timeout</dt><dd class="code">"120s"</dd><dd class="note">core/provider.md</dd><dd class="note">default</dd>
+<dt>provider.total_timeout</dt><dd class="code">"15m"</dd><dd class="note">core/provider.md</dd><dd class="note">default</dd>
+<dt>provider.bytes_per_token</dt><dd class="code">3</dd><dd class="note">core/provider.md</dd><dd class="note">default</dd>
+<dt>limits.model_retries</dt><dd class="code">5</dd><dd class="note">core/step.md</dd><dd class="note">default</dd>
+<dt>limits.daily_cost</dt><dd class="code">"10"</dd><dd class="note">fleetd/model-proxy.md</dd><dd class="note amb">v15: "12.50"</dd>
+<dt>limits.budget_resume</dt><dd class="code">"operator"</dd><dd class="note">fleetd/model-proxy.md</dd><dd class="note">default</dd>
+<dt>children.models</dt><dd class="code">["anthropic/claude-opus-5.5", "deepseek/deepseek-v4.1-flash"]</dd><dd class="note">core/children.md</dd>
+<dt>children.upstreams</dt><dd class="code">{"deepseek/deepseek-v4.1-flash" = "deepinfra"}</dd><dd class="note">core/children.md</dd>
+</dl>
+</details>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const C = (t, step, inp, cr, cw, out, cost, dur, st, cls) => ({ t, step, model: 'anthropic/claude-opus-5.5', up: 'anthropic', st: st || '200', inp, cr, cw, out, cost, dur,
+      stCls: st === 'running' ? 'blu' : st ? 'red' : '', cls: cls || '' });
+    const calls = [
+      C('17:42:07', '48211', '-', '-', '-', '-', '-', '-', 'running'),
+      C('17:41:54', '48207', '2,311', '58,904', '0', '1,204', '$0.031', '4.1s'),
+      C('17:38:08', '48199', '1,020', '57,610', '1,294', '412', '$0.024', '2.7s'),
+      C('17:37:36', '48197', '640', '56,970', '0', '188', '$0.012', '1.9s'),
+      C('17:30:01', '48196', '3,112', '52,301', '4,669', '702', '$0.049', '5.2s'),
+      C('15:44:00', '48185', '0', '0', '0', '0', '$0.000', '0.1s', '529', 'bad'),
+      C('15:43:58', '48184', '1,880', '51,002', '0', '930', '$0.027', '3.8s'),
+      C('15:21:02', '48140', '18,700', '0', '18,700', '2,931', '$0.152', '21.4s'),
+      C('15:20:33', '48139', '2,005', '99,410', '0', '611', '$0.061', '3.1s'),
+      C('15:02:11', '48120', '1,402', '97,950', '1,460', '880', '$0.044', '3.3s')
+    ];
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { calls, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

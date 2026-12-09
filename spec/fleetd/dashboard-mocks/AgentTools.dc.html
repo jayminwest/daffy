@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm tools</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Fri 4 Dec 2026 17:42:08 UTC</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; </span>pm <span class="st blu">WORKING</span> <span class="gray">&#8212; project manager for Daffy</span></h1>
+<nav class="tabs"><a class="tab" href="Overview.dc.html">Overview</a><a class="tab" href="Context.dc.html">Context</a><a class="tab" href="Model.dc.html">Model</a><a class="tab" href="Trigger.dc.html">Trigger<span class="count">1</span></a><span class="tab cur" aria-current="page">Tools</span><a class="tab" href="Harness.dc.html">Harness<span class="gray">v14</span></a><a class="tab" href="Agent.dc.html">Log</a><a class="tab" href="Children.dc.html">Children<span class="count">3</span></a></nav>
+<p class="range">Charts: <b>last 14 d</b> | <a href="#days-all">all</a></p>
+<div class="row">
+<figure class="chart" data-span="12"><figcaption>Tool steps</figcaption><div class="legend"><span><i class="blu"></i>ok</span><span><i class="red"></i>failed</span></div><div class="plot hbars"><span class="id">read</span><svg><rect class="track" width="100%" height="100%"><title>read: 120</title></rect><rect class="blu" x="0.00%" width="100.00%" height="100%"><title>read, ok: 120</title></rect></svg><span class="num">120</span><span class="id">bash</span><svg><rect class="track" width="100%" height="100%"><title>bash: 43</title></rect><rect class="blu" x="0.00%" width="34.17%" height="100%"><title>bash, ok: 41</title></rect><rect class="red" x="34.17%" width="1.67%" height="100%"><title>bash, failed: 2</title></rect></svg><span class="num">43</span><span class="id">edit</span><svg><rect class="track" width="100%" height="100%"><title>edit: 38</title></rect><rect class="blu" x="0.00%" width="31.67%" height="100%"><title>edit, ok: 38</title></rect></svg><span class="num">38</span><span class="id">send</span><svg><rect class="track" width="100%" height="100%"><title>send: 12</title></rect><rect class="blu" x="0.00%" width="10.00%" height="100%"><title>send, ok: 12</title></rect></svg><span class="num">12</span><span class="id">set_timer</span><svg><rect class="track" width="100%" height="100%"><title>set_timer: 6</title></rect><rect class="blu" x="0.00%" width="5.00%" height="100%"><title>set_timer, ok: 6</title></rect></svg><span class="num">6</span><span class="id">codemode</span><svg><rect class="track" width="100%" height="100%"><title>codemode: 5</title></rect><rect class="blu" x="0.00%" width="3.33%" height="100%"><title>codemode, ok: 4</title></rect><rect class="red" x="3.33%" width="0.83%" height="100%"><title>codemode, failed: 1</title></rect></svg><span class="num">5</span></div><details class="more"><summary>Tool steps: show table (6 rows)</summary><div class="tbox"><table class="g full zebra"><thead><tr><th class="id"></th><th class="num">ok</th><th class="num">failed</th></tr></thead><tbody>
+<tr><td class="id">read</td><td class="num">120</td><td class="num">0</td></tr>
+<tr><td class="id">bash</td><td class="num">41</td><td class="num">2</td></tr>
+<tr><td class="id">edit</td><td class="num">38</td><td class="num">0</td></tr>
+<tr><td class="id">send</td><td class="num">12</td><td class="num">0</td></tr>
+<tr><td class="id">set_timer</td><td class="num">6</td><td class="num">0</td></tr>
+<tr><td class="id">codemode</td><td class="num">4</td><td class="num">1</td></tr>
+</tbody></table></div>
+</details></figure>
+</div>
+<div id="tools-flight">
+<h2>In flight (2)</h2>
+<div class="tbox"><table class="g full"><thead><tr><th class="id">Step</th><th class="id">Tool</th><th class="code">Detail</th><th class="num">Attempt</th><th class="time">Started</th></tr></thead><tbody>
+<tr><td class="id"><a href="#e48209">48209</a></td><td class="id">read</td><td class="code">spec/milestones.md</td><td class="num">1</td><td class="time"><span title="2026-12-04 17:42 +00:00">12-04 17:42:05</span></td></tr>
+<tr><td class="id"><a href="#e48208">48208</a></td><td class="id">bash</td><td class="code">cargo test -p daffy-core (Surface, timeout 10m)</td><td class="num">1</td><td class="time"><span title="2026-12-04 17:42 +00:00">12-04 17:42:01</span></td></tr>
+</tbody></table></div>
+</div>
+<div id="tools-jobs">
+<h2>Background jobs (1)</h2>
+<div class="tbox"><table class="g full"><thead><tr><th class="id">Step</th><th class="code">Command</th><th class="time">Started</th><th class="prose">Runtime</th></tr></thead><tbody>
+<tr><td class="id"><a href="#e48020">48020</a></td><td class="code">cargo xtask kill --runs 200</td><td class="time"><span title="2026-12-04 17:30 +00:00">12-04 17:30:02</span></td><td class="prose">12m of max_runtime 24h</td></tr>
+</tbody></table></div>
+</div>
+<h2>Recent tool steps</h2>
+<div class="tbox"><table class="g full" id="tools-recent"><thead><tr><th class="time">Time</th><th class="id">Step</th><th class="id">Tool</th><th class="st">Outcome</th><th class="num">Duration</th><th class="code wide">Detail</th></tr></thead><tbody>
+<tr><td class="time"><span title="2026-12-04 17:42 +00:00">12-04 17:42:07</span></td><td class="id"><a href="#e48210">48210</a></td><td class="id">read</td><td class="st">ok</td><td class="num">0.2s</td><td class="code wide">read spec/milestones.md</td></tr>
+<tr><td class="time"><span title="2026-12-04 17:38 +00:00">12-04 17:38:11</span></td><td class="id"><a href="#e48202">48202</a></td><td class="id">edit</td><td class="st">ok</td><td class="num">0.1s</td><td class="code wide">edit state.md</td></tr>
+<tr><td class="time"><span title="2026-12-04 17:37 +00:00">12-04 17:37:40</span></td><td class="id"><a href="#e48198">48198</a></td><td class="id">send</td><td class="st">ok</td><td class="num">0.6s</td><td class="code wide">send slack:#daffy/1730.44</td></tr>
+<tr><td class="time"><span title="2026-12-04 17:37 +00:00">12-04 17:37:31</span></td><td class="id"><a href="#e48196">48196</a></td><td class="id">set_timer</td><td class="st">ok</td><td class="num">0.0s</td><td class="code wide">set_timer 18:30 once</td></tr>
+<tr class="bad"><td class="time"><span title="2026-12-04 15:44 +00:00">12-04 15:44:20</span></td><td class="id"><a href="#e48172">48172</a></td><td class="id">bash</td><td class="st red">poisoned</td><td class="num"><span class="gray">-</span></td><td class="code wide">bash cargo xtask kill --runs 200</td></tr>
+<tr class="bad"><td class="time"><span title="2026-12-04 14:12 +00:00">12-04 14:12:03</span></td><td class="id"><a href="#e48090">48090</a></td><td class="id">bash</td><td class="st red">blocked (no-rm-rf)</td><td class="num">0.0s</td><td class="code wide">bash rm -rf target/</td></tr>
+</tbody></table></div>
+<div id="tools-enabled">
+<h2>Enabled (9)</h2>
+<div class="tbox"><table class="g full zebra"><thead><tr><th class="id">Tool</th><th class="prose">Description</th></tr></thead><tbody>
+<tr><td class="id">read</td><td class="prose">Read a file and record a view of it.</td></tr>
+<tr><td class="id">write</td><td class="prose">Write a whole file.</td></tr>
+<tr><td class="id">edit</td><td class="prose">Replace exact text in a file.</td></tr>
+<tr><td class="id">bash</td><td class="prose">Run a command in tools.workdir.</td></tr>
+<tr><td class="id">send</td><td class="prose">Send a message to an address.</td></tr>
+<tr><td class="id">set_timer</td><td class="prose">Wake the agent later.</td></tr>
+<tr><td class="id">codemode</td><td class="prose">Run JS that calls gateway tools.</td></tr>
+<tr><td class="id">spawn_subsession</td><td class="prose">Start a child for one task.</td></tr>
+<tr><td class="id">spawn_subagent</td><td class="prose">Start a durable child.</td></tr>
+</tbody></table></div>
+<p class="small gray">The gateway's grants are under Grants.</p>
+</div>
+<h2>Grants</h2>
+<div class="tbox"><table class="g full stack" id="grants"><thead><tr><th class="id">Pattern</th><th class="st">State</th><th class="id">By</th><th class="time">When</th><th class="prose">Reason</th><th class="prose">Action</th></tr></thead><tbody>
+<tr><td class="id">github.*</td><td class="st" data-head="State"><span class="grn">granted</span></td><td class="id" data-head="By">dashboard:operator</td><td class="time" data-head="When"><span title="2026-11-12 09:20 +00:00">11-12 09:20:11</span></td><td class="prose" data-head="Reason"><span class="gray">-</span></td><td class="prose" data-head="Action"><details><summary>Revoke…</summary><form class="bar" method="post" action="#revoke"><input type="hidden" name="pattern" value="github.*"><input name="reason" placeholder="reason" aria-label="reason" required><button class="danger">Revoke</button></form></details></td></tr>
+<tr><td class="id">github.merge_pull_request</td><td class="st" data-head="State"><span class="grn">granted</span></td><td class="id" data-head="By">dashboard:operator</td><td class="time" data-head="When"><span title="2026-11-04 16:02 +00:00">11-04 16:02:47</span></td><td class="prose" data-head="Reason"><span class="gray">-</span></td><td class="prose" data-head="Action"><details><summary>Revoke…</summary><form class="bar" method="post" action="#revoke"><input type="hidden" name="pattern" value="github.merge_pull_request"><input name="reason" placeholder="reason" aria-label="reason" required><button class="danger">Revoke</button></form></details></td></tr>
+<tr><td class="id">lab.*</td><td class="st" data-head="State"><span class="red">revoked</span></td><td class="id" data-head="By">dashboard:operator</td><td class="time" data-head="When"><span title="2026-11-20 11:47 +00:00">11-20 11:47:03</span></td><td class="prose" data-head="Reason">pilot over</td><td class="prose" data-head="Action"></td></tr>
+</tbody></table></div>
+<form id="grant-form" class="bar" method="post" action="#grant"><label for="grant-pattern">Pattern:</label><input id="grant-pattern" name="pattern" list="picks" size="32" placeholder="backend.tool or backend.*" required><datalist id="picks"><option value="github.*">every tool of github</option><option value="github.create_issue">Create a new issue in a GitHub repository.</option><option value="github.list_pull_requests">List pull requests.</option></datalist><button>Grant</button></form>
+<h2>Gateway calls</h2>
+<div class="tbox"><table class="g full" id="calls"><thead><tr><th class="time">Time</th><th class="id">Step #n</th><th class="id">Tool</th><th class="st">Outcome</th><th class="num">Duration</th></tr></thead><tbody>
+<tr><td class="time"><span title="2026-12-04 17:12 +00:00">12-04 17:12:40</span></td><td class="id"><a href="#e48101">48101</a> #1</td><td class="id">github.list_pull_requests</td><td class="st">ok</td><td class="num">0.4s</td></tr>
+<tr><td class="time"><span title="2026-12-04 17:12 +00:00">12-04 17:12:40</span></td><td class="id"><a href="#e48101">48101</a> #2</td><td class="id">github.get_pull_request</td><td class="st">ok</td><td class="num">0.3s</td></tr>
+</tbody></table></div>
+<h2>Definition fields</h2>
+<details class="more"><summary>show the 13 fields</summary>
+<dl class="kv" id="fields" data-label="32">
+<dt>tools.enabled</dt><dd class="code">[&quot;read&quot;, &quot;write&quot;, &quot;edit&quot;, &quot;bash&quot;, &quot;send&quot;, &quot;set_timer&quot;, &quot;codemode&quot;, &quot;spawn_subsession&quot;, &quot;spawn_subagent&quot;]</dd><dd class="note">core/tools.md</dd>
+<dt>tools.workdir</dt><dd class="code">&quot;/home/agent/work&quot;</dd><dd class="note">core/tools.md</dd>
+<dt>tools.bash.timeout</dt><dd class="code">&quot;120s&quot;</dd><dd class="note">core/tools.md</dd><dd class="note">default</dd>
+<dt>tools.bash.max_timeout</dt><dd class="code">&quot;600s&quot;</dd><dd class="note">core/tools.md</dd><dd class="note">default</dd>
+<dt>tools.background.max_runtime</dt><dd class="code">&quot;24h&quot;</dd><dd class="note">core/step.md</dd><dd class="note">default</dd>
+<dt>tools.background.memory_max</dt><dd class="code">&quot;1GB&quot;</dd><dd class="note">core/step.md</dd><dd class="note">default</dd>
+<dt>tools.background.cpu_quota</dt><dd class="code">&quot;100%&quot;</dd><dd class="note">core/step.md</dd><dd class="note">default</dd>
+<dt>tools.codemode.timeout</dt><dd class="code">&quot;300s&quot;</dd><dd class="note">core/codemode.md</dd><dd class="note">default</dd>
+<dt>tools.codemode.memory_max</dt><dd class="code">&quot;256MB&quot;</dd><dd class="note">core/codemode.md</dd><dd class="note">default</dd>
+<dt>tools.codemode.max_calls</dt><dd class="code">100</dd><dd class="note">core/codemode.md</dd><dd class="note">default</dd>
+<dt>tools.codemode.parallel</dt><dd class="code">4</dd><dd class="note">core/codemode.md</dd><dd class="note">default</dd>
+<dt>limits.tool_output_lines</dt><dd class="code">2000</dd><dd class="note">core/log.md</dd><dd class="note">default</dd>
+<dt>limits.tool_output_bytes</dt><dd class="code">51200</dd><dd class="note">core/log.md</dd><dd class="note">default</dd>
+</dl>
+</details>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1200}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_v5plvlhm4kcvejrxxg2nffawfawitgs6ivvsl5633hsy5li767ra","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.002249,"input_tokens":2009,"output_tokens":48}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"signature":"EpcDCpwBCBMQARgCKkDDx0FjjHyxJe+4qnfiicLoy8FLvK7tXt/iVYSuZor2ZxH88jy6UMC9qnKZz7i8Ecu4w0eoafssO2qUiOC/DVSJMhljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxOABCCHRoaW5raW5nWgw1MzY2OTcyNDk3MjhyEJM0wY2HpJcezZPf6YX3kAOIAQGoAfmn/tYGsAECEgzMRLcoGW0FW8OKxRcaDLmuVIvAMZoWpcAt9iIwWW6/U7Te2n4dIViAnNftWdqxey7j21XgKQSMgAYaYDTxPTbl0SkGqct9erGwwus5KqcBq+t4sD96LwkN9RLxQzKJhWMA/w9/SBdrXGIa90Ieug5WgN7gB/pJkaoCi9BVTQfXVKpPxJa1MhYc5qgXY+yNqsoWPcFtzWg/tfKJT0DIYG5JC5gPzHDV9RIDojs7Lvx84pP4GTszmSkntDfj65XGDGnbm/PCk8AyWR2OhZCt0oexXNC3sqZwr26mKmWN6JrnVaFqLPNYA7U9+aG2zlM8ibiXU0cSGrAYAQ==.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS00LjUtaGFpa3UtMjAyNTEwMDF8YW1hem9uLWJlZHJvY2svZ2xvYmFsIn0","thinking":"The operator is asking me to reply with the word \"ok\" and explicitly says not to call a tool. This is straightforward - I just need to reply with \"ok\".","type":"thinking"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"ok","type":"text"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.002249,"input_tokens":2009,"output_tokens":48}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

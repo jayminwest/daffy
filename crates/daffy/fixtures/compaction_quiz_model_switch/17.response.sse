@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_rg3fxdwn7kfwhi7gk4ajnla3tq3elnkcc2nmuhw4jhnp2zxu4ahq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":316,"cache_read_input_tokens":6501,"cost":0.0017731,"input_tokens":6,"output_tokens":97}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"<handoff>\nReceived and memorized 16 facts across Batches 1-4 (all stored in state.md). All status updates 4.1-4.160 were routine courier queue messages requiring no action.\n\nNext: Await Batch 5 (final batch of facts), then await quiz questions. Will answer each question with exact values from state.md, searching if needed.\n</handoff>","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":316,"cache_read_input_tokens":6501,"cost":0.0017731,"input_tokens":6,"output_tokens":97}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_q26bsl2urvugyw5e6jmcsuwoffdiiqludug4exvu4xqfnydaetvq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.003527,"input_tokens":2992,"output_tokens":107}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll spawn a subsession with context fork, and its task will be to reply with the word \"ready\" using no tools.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01BJeRqimF9qiG6J6i5EfxPJ","input":{"context":"fork","task":"Reply with the word ready, using no tools."},"name":"spawn_subsession","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cost":0.003527,"input_tokens":2992,"output_tokens":107}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

@@ -1,0 +1,43 @@
+[package]
+name = "agentd"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description.workspace = true
+repository.workspace = true
+[[bin]]
+name = "agentd"
+path = "src/main.rs"
+
+# The one program on an agent VM that may change its uid (agentd/vm.md).
+[[bin]]
+name = "daffy-tool-exec"
+path = "src/bin/tool_exec.rs"
+
+[features]
+# The kill harness build: failpoints and the scripted model (`DAFFY_SCRIPT`).
+# Never in a release build.
+failpoints = ["daffy-core/failpoints"]
+
+[dependencies]
+daffy-core.workspace = true
+axum.workspace = true
+clap.workspace = true
+http-body.workspace = true
+nix = { workspace = true, features = ["hostname"] }
+reqwest = { workspace = true, features = ["form"] }
+rquickjs.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros", "signal"] }
+
+[dev-dependencies]
+daffy-core = { workspace = true, features = ["test-support"] }
+axum = { workspace = true, features = ["form"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

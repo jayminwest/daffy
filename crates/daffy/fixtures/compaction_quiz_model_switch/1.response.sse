@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_s5ouk3cd34fclw4okzhdpd5vydmffj2fh7lhojosa5lw7j3gnpma","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":4991,"cache_read_input_tokens":0,"cost":0.01023,"input_tokens":3,"output_tokens":49}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Batch 1 received: 4 facts remembered (north warehouse locker code, Lisbon office wifi password, Dr. Okafor's tea blend, billing rewrite codename). Status updates noted.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":4991,"cache_read_input_tokens":0,"cost":0.01023,"input_tokens":3,"output_tokens":49}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

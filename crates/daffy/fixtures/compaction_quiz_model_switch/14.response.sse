@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_jo4b42qudzkqovufj237su7eupluav2ftejgkwjtpxik7tot2kha","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":5634,"cache_read_input_tokens":0,"cost":0.011711,"input_tokens":3,"output_tokens":88}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Batch 4 of 5 received and memorized:\n- Lost parcel tracking number: granite-otter-7746\n- Office cat name: juniper-cascade-3301\n- Spare keyboards bin label: scarlet-pylon-6458\n- Fire insurance policy number: hazel-orbit-2217\n\nAwaiting Batch 5 and quiz questions.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":5634,"cache_read_input_tokens":0,"cost":0.011711,"input_tokens":3,"output_tokens":88}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

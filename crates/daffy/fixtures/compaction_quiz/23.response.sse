@@ -1,0 +1,87 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_sariaalq2o3ellppmdn5kaqdieatvxpwgs2fukckyzlj22kxdjiq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":766,"cache_read_input_tokens":6034,"cost":0.0046184,"input_tokens":3,"output_tokens":496}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll answer these questions using the facts from state.md and searching for any values not in my context.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_011CU8j5wWyQSVLK6WQkJxzp","input":{"text":"locker code north warehouse"},"name":"search","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01XveDn2JQighLH6qqceTY4Q","input":{"text":"wifi password Lisbon office"},"name":"search","type":"tool_use"},"index":2,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":2,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_011v4nmM1M8PYLAwpyTZ4vpV","input":{"text":"Dr. Okafor favourite tea blend"},"name":"search","type":"tool_use"},"index":3,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":3,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01AyWYia1jB7KkTd8rZVGSQp","input":{"text":"codename billing rewrite"},"name":"search","type":"tool_use"},"index":4,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":4,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01PVLWivBr2BBfKnDtgUY5fg","input":{"text":"serial number backup generator"},"name":"search","type":"tool_use"},"index":5,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":5,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_019vgKdbALzWb285MNoBgC4a","input":{"text":"ferry island depot"},"name":"search","type":"tool_use"},"index":6,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":6,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01GE2jBuw9eCDfswQo6SHV1F","input":{"text":"badge night guard Ilse"},"name":"search","type":"tool_use"},"index":7,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":7,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01TqgJ5ZVMkn6VTN7tXZY2QV","input":{"text":"vendor id paper supplier"},"name":"search","type":"tool_use"},"index":8,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":8,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01Hm1hukk54Lzz2umjpyEpPc","input":{"text":"room booked March offsite"},"name":"search","type":"tool_use"},"index":9,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":9,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01Hu8pWujGu8YXKtDGZbdUt2","input":{"text":"licence key drawing software"},"name":"search","type":"tool_use"},"index":10,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":10,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01G7SoM6egt7nnQhju1x97A9","input":{"text":"call sign delivery drone"},"name":"search","type":"tool_use"},"index":11,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":11,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01YC6KCoHKnSPbagwLDddeMm","input":{"text":"password hint shared calendar"},"name":"search","type":"tool_use"},"index":12,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":12,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":766,"cache_read_input_tokens":6034,"cost":0.0046184,"input_tokens":3,"output_tokens":496}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

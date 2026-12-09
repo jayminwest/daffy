@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_gzpprcdktgq27ko5prdpe5itx6z36dxn6jxlozzviaswzdhe3omq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":579,"cache_read_input_tokens":5090,"cost":0.002395,"input_tokens":3,"output_tokens":145}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll acknowledge that I've received the handoff and am ready to continue with the quiz.\n\nBased on the handoff information, I have Batch 1 of 5 facts stored:\n- North warehouse locker code: cobalt-heron-4417\n- Lisbon office wifi password: maple-quartz-2093\n- Dr. Okafor's favourite tea blend: copper-lantern-5581\n- Billing rewrite codename: velvet-glacier-7302\n\nI'm ready to receive batches 2-5 of the quiz facts, and will wait for the operator to provide them before the quiz questions begin.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":579,"cache_read_input_tokens":5090,"cost":0.002395,"input_tokens":3,"output_tokens":145}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

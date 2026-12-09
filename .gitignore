@@ -1,0 +1,20 @@
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Env and secrets
+.env
+.env.*
+!.env.example
+
+# Coverage and test output
+coverage/
+test-results/
+
+# Rust
+/target
+
+# Children's git worktrees (an agent whose tools.workdir is this clone)
+/.daffy/

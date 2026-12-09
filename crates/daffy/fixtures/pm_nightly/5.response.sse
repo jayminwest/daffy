@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_rigoorseesgoejls5yu2a4btkdd5li2hqv73mq4uuo2bqvtlay5q","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":379,"cache_read_input_tokens":5089,"cost":0.0097578,"input_tokens":2,"output_tokens":285}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01SSomx6WyCysgiEYw2DzPPK","input":{"text":"Hello. I'm daffy-pm, and I'm set up and ready.\n- Nightly check: timer 19, every day at 22:00. The first one runs tonight.\n- Main is at fc00236. The current milestone is M6 (PM agent live):\n  - daffy-1002, agents/pm.toml: closed.\n  - daffy-1001, git relay: in progress.\n  - daffy-1003, M6 sign-off: open.\n- M6 is done when the nightly check has run 7 nights in a row with a report each night. Counting from tonight, the earliest that can happen is 2026-01-06.\nNo work rows yet. Send me anything you want tracked, checked or done.","to":"cli"},"name":"send","type":"tool_use"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":379,"cache_read_input_tokens":5089,"cost":0.0097578,"input_tokens":2,"output_tokens":285}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

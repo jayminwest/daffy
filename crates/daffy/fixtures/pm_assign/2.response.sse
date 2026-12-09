@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_fd2ocvmtvylouxbpvlyib5w2gf4wk2bg4qo6rfyqi4hrwe7l72ua","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":274,"cache_read_input_tokens":3986,"cost":0.0076972,"input_tokens":2,"output_tokens":235}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01QYBk9kpv7t7W2JsgmmMrP7","input":{"at":"2025-12-31 22:00","reason":"nightly check","repeat":"1d"},"name":"set_timer","type":"tool_use"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01L6k9pBXeyeK7DLw4WNEiQP","input":{"command":"cd daffy; git status | head -5; git log --oneline | head -5; ls -a; ls spec; grep -n \"M6\" -A8 spec/milestones.md | head -40; grep -i \"m6\\|sign-off\" .seeds/issues.jsonl | head"},"name":"bash","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":274,"cache_read_input_tokens":3986,"cost":0.0076972,"input_tokens":2,"output_tokens":235}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

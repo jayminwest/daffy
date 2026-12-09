@@ -1,0 +1,74 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "A minimal runtime for running fleets of durable agents, each in its own VM."
+repository = "https://github.com/jayminwest/daffy"
+[workspace.dependencies]
+daffy-core = { path = "crates/core", version = "0.1.0" }
+anyhow = "1"
+base64 = "0.23"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+futures-core = "0.3"
+http-body = "1"
+hyper = { version = "1", default-features = false, features = ["server", "http1"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio", "service"] }
+jiff = "0.2"
+clap = { version = "4", features = ["derive"] }
+nix = { version = "0.31", features = ["fs", "process", "signal", "user"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+tempfile = "3"
+thiserror = "2"
+toml = "1"
+rusqlite = { version = "0.41", features = ["bundled"] }
+rquickjs = "0.14"
+regex-lite = "0.1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+ring = "0.17"
+tokio = { version = "1", features = ["time"] }
+uuid = { version = "1", features = ["v4"] }
+agentd = { path = "crates/agentd" }
+fleetd = { path = "crates/fleetd" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Restriction lints on top of pedantic. Make exceptions with
+# #[expect(lint, reason = "...")], never a bare allow.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+undocumented_unsafe_blocks = "warn"
+allow_attributes_without_reason = "warn"
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+# Scoped, not global: clippy.toml's disallowed-methods hold only where a
+# module denies the lint (the dashboard: crates/fleetd/src/features/dashboard).
+disallowed_methods = "allow"
+
+# One profile for what CI's VM tests run and what the images and releases
+# ship (nix/package.nix). Thin LTO: on Linux (4 CPUs) a workspace rebuild
+# links in 26s, not fat's 30s, for binaries about 6% larger (daffy-2463).
+# One codegen unit: on 4 CPUs, 16 units for every crate gave the same
+# workspace rebuild time for binaries 15% larger, and 16 for the workspace
+# crates only was about 15% faster for 9% larger, not the halving that
+# would pay for it (daffy-a87b).
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

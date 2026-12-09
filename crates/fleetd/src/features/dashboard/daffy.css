@@ -1,0 +1,527 @@
+/* daffy dashboard (fleetd/dashboard.md, "Theme and layout" and "Look"):
+   the artboards' daffy.css (spec/fleetd/dashboard-mocks/), with <body> as
+   their .page and the theme on <html data-theme>, dark by default. System
+   fonts only; below 700px fewer columns. The rules after "Pages not yet in
+   the artboards' markup" style the classes pages still use. */
+
+:root, [data-theme="dark"] {
+  color-scheme: dark; /* native controls and scrollbars too */
+  --bg: #121212; --fg: #d8d8d8; --gray: #9a9a9a; --rule: #555555; --cell: #4a4a4a; --edge: #8a8a8a;
+  --face: #33332f; --hi: #5c5c56; --lo: #1a1a18; --field: #0a0a0a; --fieldfg: #d8d8d8;
+  --alt: #191919; --badrow: #3a1c18; --warnrow: #33300f; --notebg: #2a2810; --alertbg: #2a1512;
+  --link: #7aa7ff; --visited: #b79cff; --hover: #ff8a7a;
+  --red: #ff6f61; --grn: #6fcf6f; --amb: #e2b54a; --blu: #8fb4ff;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff; --fg: #000000; --gray: #555555; --rule: #999999; --cell: #808080; --edge: #000000;
+  --face: #d4d0c8; --hi: #f0f0f0; --lo: #808080; --field: #ffffff; --fieldfg: #000000;
+  --alt: #f2f2f2; --badrow: #ffe8e0; --warnrow: #fff8d8; --notebg: #ffffe0; --alertbg: #fff4f0;
+  --link: #0000cc; --visited: #551a8b; --hover: #cc0000;
+  --red: #c00000; --grn: #006600; --amb: #996600; --blu: #000099;
+}
+
+/* Layout tokens (fleetd/dashboard-design.md, "Tokens"): every padding,
+   margin and gap is one of these. */
+:root {
+  --s1: 2px; --s2: 4px; --s3: 8px; --s4: 12px; --s5: 20px;
+  --indent: 2ch; --measure: 90ch; --main-min: 640px; --side-min: 400px; --side-max: 560px; --prose-min: 24ch;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; background: var(--bg); color: var(--fg); font: 12px/1.4 Tahoma, Verdana, Geneva, sans-serif; padding: var(--s3) var(--s4) var(--s5); min-height: 100%; }
+a { color: var(--link); text-decoration: underline; }
+a:visited { color: var(--visited); }
+a:hover { color: var(--hover); }
+pre, code { font-family: "Courier New", Courier, monospace; font-size: 12px; }
+
+h1 { font-size: 15px; margin: var(--s4) 0 var(--s3); }
+h2 { font-size: 13px; margin: var(--s5) 0 var(--s3); }
+p { margin: var(--s2) 0; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: var(--s3) 0; }
+.small { font-size: 11px; }
+.gray { color: var(--gray); }
+.red { color: var(--red); }
+.redb { color: var(--red); font-weight: bold; }
+.grn { color: var(--grn); }
+.amb { color: var(--amb); }
+.blu { color: var(--blu); }
+
+/* tables */
+.tbox { overflow-x: auto; }
+table { border-collapse: collapse; border: 1px solid var(--edge); }
+table.full { width: 100%; }
+th, td { border: 1px solid var(--cell); padding: var(--s2) var(--s3); vertical-align: top; text-align: left; }
+.g th, .g td { white-space: nowrap; }
+th { background: var(--face); font-weight: bold; }
+th a { color: var(--fg); }
+.g tr.bad td { background: var(--badrow); }
+.g tr.bad > td:first-child { border-left: 3px solid var(--red); }
+.g tr.warn td { background: var(--warnrow); }
+
+/* form controls: bevelled */
+button { font: 12px Tahoma, Verdana, sans-serif; color: var(--fg); background: var(--face); border: 2px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi); padding: var(--s1) var(--s3); cursor: pointer; }
+button:active { border-color: var(--lo) var(--hi) var(--hi) var(--lo); }
+button.danger { color: var(--red); font-weight: bold; }
+input[type=text], input[type=search], input:not([type]), select, textarea { font: 12px Tahoma, Verdana, sans-serif; color: var(--fieldfg); background: var(--field); border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); padding: var(--s1); }
+input[type=checkbox] { accent-color: var(--fg); }
+textarea { font-family: "Courier New", Courier, monospace; }
+fieldset { border: 1px solid var(--cell); margin: var(--s3) 0; padding: var(--s2) var(--s3) var(--s3); }
+legend { font-weight: bold; padding: 0 var(--s2); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+/* a form bar wraps between its controls, never inside a label (but on a phone) */
+@media (min-width: 700px) { .bar label { white-space: nowrap; } }
+
+/* notice boxes */
+.box { border: 1px solid var(--edge); padding: var(--s3); margin: var(--s3) 0; }
+.box ul { margin: var(--s2) 0; padding-left: calc(var(--indent) * 2); }
+.box.alert { border: 2px solid var(--red); background: var(--alertbg); }
+.box.note { background: var(--notebg); }
+/* status line (ui::notice::status): a fact that needs no action, plain
+   text under the tabs, above the range line and the charts */
+p.status { margin: var(--s3) 0; }
+
+
+/* Two panes (ui::two_pane; "Layouts"): side by side only when both
+   minimums fit (from 1084px), else the side pane under the main one at
+   full width. Past the minimums the main pane grows twice as fast as the
+   side pane (2 : 1, about 520px of side at 1440px), so a side pane is
+   never a strip beside a chasm; it is --side-min to --side-max. Its max-width is --side-max
+   while both fit in .cols and huge (none) once they do not, so stacked it
+   fills the row: no breakpoint is written. */
+.cols { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); align-items: flex-start; }
+.cols > .grow { flex: 2 1 var(--main-min); min-width: 0; }
+.cols > .fix {
+  flex: 1 1 var(--side-min); min-width: min(var(--side-min), 100%);
+  max-width: max(var(--side-max), calc((var(--main-min) + var(--side-min) + var(--s5) - 100%) * 999));
+}
+/* The Overview's cells, one per primitive: as many columns as fit, one
+   on a phone. */
+.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: var(--s4); }
+/* each cell a card ("Surfaces"), its heading first and ruled under */
+.cells > * { background: var(--bg); border: 1px solid var(--cell); padding: var(--s3); min-width: 0; }
+.cells > * > h2:first-child { margin-top: 0; padding-bottom: var(--s2); border-bottom: 1px solid var(--rule); }
+.cells .g td { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 699px) { .cells { grid-template-columns: 1fr; } }
+
+/* log and other monospace blocks */
+.log, pre { border: 1px solid var(--edge); background: var(--field); color: var(--fieldfg); font-family: "Courier New", Courier, monospace; font-size: 12px; line-height: 1.45; padding: var(--s2) var(--s3); margin: 0; overflow-x: auto; }
+.log .ln { white-space: pre; }
+.log .raw { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--gray); border-left: 2px solid var(--rule); margin: var(--s1) 0 var(--s2) calc(var(--indent) * 9); padding-left: var(--s3); }
+.log .gray { color: var(--gray); }
+.add { color: var(--grn); }
+.del { color: var(--red); }
+
+
+/* phone: bigger targets, fewer columns */
+@media (max-width: 699px) {
+  body { font-size: 13px; }
+  button { min-height: 40px; padding: var(--s2) var(--s4); font-size: 13px; }
+  .meta button { min-height: 0; padding: 0; }
+  .g td, .g th { padding: var(--s2); }
+  textarea, select, input[type=text], input[type=search], input:not([type]) { font-size: 13px; }
+  /* a control of a bar as high as its button */
+  select, input[type=text], input[type=search], input:not([type]) { min-height: 40px; }
+  .wide { display: none; }
+}
+
+/* Login and error pages (features/auth.rs, artboard Login): the 401 and
+   403 pages' box, centered under the header. */
+.login { max-width: 460px; margin: calc(var(--s5) * 3) auto 0; }
+
+/* List pages (lists.rs; artboards FleetInbox, Alerts and the Definition
+   artboard's "Other agents"): a zebra table's rows alternate, except bad
+   and warn ones; the bar under a table holds its form. */
+.g.zebra > tbody > tr:nth-child(even):not(.bad):not(.warn) > td { background: var(--alt); }
+.cols > div > h2:first-child { margin-top: 0; }
+.tbox + .bar { margin-top: var(--s3); }
+.tbox + .bar > form.action { margin: 0; }
+
+/* Pages not yet in the artboards' markup. */
+td.num, th.num { text-align: right; }
+tr.red td { background: var(--badrow); }
+tr.red { color: inherit; }
+p.note { color: var(--gray); }
+form.action { display: inline-block; margin: 0 var(--s2) var(--s2) 0; }
+
+
+/* Alerts (alerts.rs): one line each, the full text behind <details>; the
+   agent page's compact boxes (.box.alert above); an Ack button in a table
+   cell. */
+.box.alert .bar { margin-top: var(--s2); }
+.box.alert form.action, td form.action { margin: 0; }
+/* a row with a form in it (Grants: reason and Revoke) centers its cells
+   on the form's controls */
+.g tr:has(> td > form) > td { vertical-align: middle; }
+/* the buttons of a status cell (Refresh, Remove) are one value: one line */
+.g td.st > form.bar { flex-wrap: nowrap; }
+
+
+/* The ui module's components (fleetd/dashboard-design.md, "Content kinds"
+   and "Components"), after the page rules above so that they win. A value's
+   kind sets how it wraps; a page sets no white-space or width itself. */
+
+/* content kinds (ui::Kind) */
+.id, .g td.id { font-family: "Courier New", Courier, monospace; white-space: nowrap; }
+.num, .g td.num, .g th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time, .st, .g td.time, .g td.st { white-space: nowrap; }
+.prose, .g td.prose { white-space: pre-wrap; overflow-wrap: break-word; max-width: var(--measure); }
+.code, .g td.code { font-family: "Courier New", Courier, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.g td.prose, .g td.code { min-width: var(--prose-min); }
+
+/* a stacked data table (ui::table, `stack`) on a phone: each row a block,
+   its short cells one after another, wrapping between cells, then its
+   prose or code on a line of its own, the row's button at the end of the
+   first; no heads. An identifier wider than the row is cut with an
+   ellipsis. */
+@media (max-width: 699px) {
+  .g.stack, .g.stack > tbody { display: block; }
+  .g.stack > thead { display: none; }
+  .g.stack > tbody > tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); padding: var(--s2) var(--s3); border-bottom: 1px solid var(--cell); }
+  .g.stack > tbody > tr > td { border: 0; padding: 0; max-width: 100%; background: none; }
+  .g.stack > tbody > tr > td.id { overflow: hidden; text-overflow: ellipsis; }
+  .g.stack > tbody > tr > td.prose, .g.stack > tbody > tr > td.code { flex-basis: 100%; order: 1; min-width: 0; }
+  .g.stack > tbody > tr > td:empty { display: none; }
+  /* a cell after the row's first says its column's head, in gray; a
+     button says what it does itself */
+  .g.stack > tbody > tr > td[data-head]:not(:has(> form))::before { content: attr(data-head) " "; color: var(--gray); }
+  .g.stack > tbody > tr.bad { background: var(--badrow); border-left: 3px solid var(--red); }
+  .g.stack > tbody > tr.warn { background: var(--warnrow); }
+  .g.zebra.stack > tbody > tr:nth-child(even):not(.bad):not(.warn) { background: var(--alt); }
+  /* a row's button ends its first prose or code line (not a `wide`
+     one, hidden here), centered on it, after a break (::before) that
+     keeps that line off the short cells'; a row with no such line keeps
+     its button among the short cells */
+  .g.stack > tbody > tr:has(> td > form):has(> td:is(.prose, .code):not(.wide):not(:empty))::before { content: ""; flex-basis: 100%; order: 1; margin-top: calc(var(--s1) * -1); }
+  .g.stack > tbody > tr:has(> td > form):has(> td:is(.prose, .code):not(.wide):not(:empty)) > td:has(> form) { order: 1; margin-left: auto; align-self: center; }
+  .g.stack > tbody > tr:has(> td > form):has(> td:is(.prose, .code):not(.wide):not(:empty)) > td:is(.prose, .code) { order: 2; }
+  .g.stack > tbody > tr:has(> td > form):has(> td:is(.prose, .code):not(.wide):not(:empty)) > td:is(.prose, .code):not(.wide):not(td:is(.prose, .code):not(.wide) ~ td) { order: 1; flex: 1 1 0; }
+}
+
+/* key-value list (ui::kv): the value under its label; beside it, in a
+   label column as wide as the widest label, when that column is at most
+   40% of the box and leaves the value 24ch. The builder puts the widest
+   label's length, rounded up to a step, in data-label; each step is side
+   by side from the box width where both hold (max(2.75n, 1.1n + 26) ch
+   for n characters: a bold label is up to 1.1ch a character). A label
+   never breaks above the phone width; on a phone the value is always
+   under it. A note is small and gray. */
+main, .cols > .grow, .cols > .fix, .cells > * { container-type: inline-size; }
+dl.kv { margin: var(--s2) 0; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--s3); }
+dl.kv > dt { font-weight: bold; grid-column: 1; }
+dl.kv > dd { margin: 0 0 var(--s2); min-width: 0; grid-column: 2; }
+/* a number starts beside its label, not at the far edge of a wide box */
+dl.kv > dd.num { text-align: left; }
+dl.kv > dd.note { margin-top: calc(-1 * var(--s1)); font-size: 11px; color: var(--gray); }
+dl.kv > dd.note.amb { color: var(--amb); }
+@media (min-width: 700px) {
+  dl.kv > dt { white-space: nowrap; }
+  @container (min-width: 35ch) { dl.kv[data-label="8"] { display: grid; } }
+  @container (min-width: 40ch) { dl.kv[data-label="12"] { display: grid; } }
+  @container (min-width: 45ch) { dl.kv[data-label="16"] { display: grid; } }
+  @container (min-width: 55ch) { dl.kv[data-label="20"] { display: grid; } }
+  @container (min-width: 66ch) { dl.kv[data-label="24"] { display: grid; } }
+  @container (min-width: 88ch) { dl.kv[data-label="32"] { display: grid; } }
+  @container (min-width: 110ch) { dl.kv[data-label="40"] { display: grid; } }
+  @container (min-width: 132ch) { dl.kv[data-label="48"] { display: grid; } }
+}
+
+/* prose and code blocks (ui::text); the clamp: the first lines, then
+   details.more with the whole */
+div.prose { margin: var(--s2) 0; }
+pre.code { margin: 0; padding: var(--s2) var(--s3); }
+details.more > summary { cursor: pointer; color: var(--link); }
+p.pager { margin: var(--s2) 0; color: var(--gray); }
+details.more[open] > summary { margin-bottom: var(--s2); }
+
+/* form groups (ui::fields): a fieldset's bars apart; a fieldset first in
+   the side pane starts at its top; the editor as wide as its form */
+fieldset .bar ~ .bar { margin-top: var(--s3); }
+.cols > .fix > fieldset:first-child { margin-top: 0; }
+textarea.editor { display: block; width: 100%; margin-top: var(--s2); line-height: 1.45; }
+textarea.editor + .bar { margin-top: var(--s2); }
+/* a message box (inbox::send_box): its textarea as wide as its fieldset */
+fieldset > textarea { display: block; width: 100%; margin-top: var(--s2); }
+fieldset > textarea + .bar { margin-top: var(--s2); }
+
+/* JSON view (ui::json): a level indented --indent; long values closed */
+.json { border: 1px solid var(--edge); background: var(--field); color: var(--fieldfg); font-family: "Courier New", Courier, monospace; padding: var(--s2) var(--s3); white-space: normal; overflow-wrap: anywhere; }
+.json ul { list-style: none; margin: 0; padding: 0 0 0 var(--indent); }
+.json > ul { padding-left: 0; }
+.g td .json { min-width: var(--prose-min); }
+.json summary { cursor: pointer; }
+/* keys plain, strings green, numbers blue, true/false/null amber; a
+   guide down each nested level */
+.json span.code { color: var(--grn); }
+.json .num { color: var(--blu); }
+.json .st { color: var(--amb); }
+.json ul ul { border-left: 1px solid var(--rule); margin-left: calc(var(--indent) / 2); padding-left: calc(var(--indent) / 2); }
+.json pre.code { margin: var(--s1) 0; border: 0; padding: 0 0 0 var(--indent); }
+details.raw { margin-top: var(--s2); }
+details.raw > summary { cursor: pointer; color: var(--gray); }
+
+/* log block (ui::log): each line a grid of daffy log's columns, the kind
+   column as wide as the longest kind; the detail wraps in its own column,
+   a cut one's whole behind show all under it. An error's row has the red
+   tint, a warning's the amber; the date of each day (div.day) stands
+   above its first line, ruled. On a phone, where each line's detail goes
+   under its first columns, a hairline between lines. (A .log of plain
+   lines is a page's own.) */
+.log .ln:has(> .time) { display: grid; grid-template-columns: 10ch 7ch 24ch minmax(0, 1fr); white-space: normal; }
+.log .ln:has(> .time):has(> .id + .id) { grid-template-columns: 10ch 7ch 24ch 23ch minmax(0, 1fr); }
+.log .ln:has(> .time) > .num { text-align: left; }
+.log .ln:has(> .time) > .id { overflow: hidden; text-overflow: ellipsis; padding-right: calc(var(--indent) / 2); }
+.log .ln > .code, .log .ln > details.more { grid-column: -2 / -1; }
+.log .ln.bad { background: var(--badrow); }
+.log .ln.warn { background: var(--warnrow); }
+/* the bar of dash.js's Follow button above a log block */
+.bar + .log { margin-top: var(--s3); }
+.log .day { font-weight: bold; border-top: 1px solid var(--rule); margin-top: var(--s2); padding-top: var(--s1); }
+
+/* phone layouts (artboards PhoneFleet, PhoneAgent): .narrow shows only
+   below 700px; the Fleet page's lists (phone.rs) stand in for its wide
+   wide part until "All N agents" targets it. Everything wraps and
+   stacks: no horizontal scroll. */
+.narrow { display: none; }
+@media (max-width: 699px) {
+  .narrow { display: block; }
+  .wide:target { display: block; overflow-x: auto; }
+  table { max-width: 100%; }
+  .g th, .g td { white-space: normal; }
+  .hd + main { overflow-wrap: break-word; }
+  .log .ln { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .log .raw { margin-left: var(--indent); }
+  input, select, textarea { max-width: 100%; }
+  .bar > * { min-width: 0; }
+  .log .ln:has(> .time) { display: flex; flex-wrap: wrap; column-gap: calc(var(--indent) / 2); }
+  .log .ln:has(> .time) > .code, .log .ln:has(> .time) > details.more { flex-basis: 100%; padding-left: var(--indent); }
+  .log .ln:has(> .time) + .ln:has(> .time) { border-top: 1px solid var(--rule); }
+}
+
+/* page frame (ui::frame; "Page frame"): three layers, each its own look.
+   The site bar a filled band as wide as the page, its menu plain links
+   (the page's own bold), the right group gray; the title line's crumb in
+   normal weight, the name bold, status and role 12px; boxed tabs on a
+   rule, the one shown open to the page. A count is a badge; links in the
+   menu and the tabs keep their color after a visit. Each layer wraps. */
+.hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s5); background: var(--face); border-bottom: 1px solid var(--edge); margin: calc(-1 * var(--s3)) calc(-1 * var(--s4)) 0; padding: var(--s3) var(--s4); }
+.hd > b { font-size: 16px; }
+.hd > b a, .hd > b a:visited { color: var(--fg); text-decoration: none; }
+.menu { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
+.menu a:visited, .tabs a:visited { color: var(--link); }
+.meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s3); margin-left: auto; color: var(--gray); }
+.meta form { display: inline; margin: 0; }
+.meta button { font: inherit; color: var(--link); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.meta button:hover { color: var(--hover); }
+h1 .crumb { font-weight: normal; color: var(--gray); }
+h1 .st, h1 .gray { font-size: 12px; font-weight: normal; }
+h1 .st.redb { font-weight: bold; }
+.tabs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s1); border-bottom: 1px solid var(--edge); margin: 0 0 var(--s3); padding: 0 var(--s3); }
+.tabs .tab { border: 1px solid var(--rule); background: var(--alt); padding: var(--s2) var(--s3); position: relative; top: 1px; border-bottom: 1px solid var(--edge); }
+.tabs .tab.cur { font-weight: bold; background: var(--bg); border-color: var(--edge); border-bottom-color: var(--bg); }
+.count { display: inline-block; margin-left: var(--s2); padding: 0 var(--s2); border-radius: 8px; background: var(--blu); color: var(--bg); font-size: 11px; font-weight: bold; line-height: 1.4; }
+.tabs .tab .gray { margin-left: var(--s2); }
+/* phone: the tabs stay one line and scroll sideways inside the nav; the
+   rule is an inset line, so the scroll box clips no tab's edge */
+@media (max-width: 699px) {
+  .tabs { flex-wrap: nowrap; overflow-x: auto; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--edge); }
+  .tabs .tab { flex: none; top: 0; white-space: nowrap; }
+}
+
+/* Charts (ui::chart; fleetd/dashboard-design.md, "Charts" and "Chart
+   colors"): no script. A mark's place and size are SVG attributes in
+   percent of its plot, its color a class; text is HTML. The chart tokens:
+   --grid and --track, and the eight categorical hues --k1 to --k8. */
+:root, [data-theme="dark"] {
+  --grid: #2a2a2a; --track: #242424;
+  --k1: #338ced; --k2: #e76624; --k3: #00a888; --k4: #d28e05;
+  --k5: #e24d8b; --k6: #0aac23; --k7: #9887ef; --k8: #eb6263;
+}
+[data-theme="light"] {
+  --grid: #e7e7e7; --track: #ececec;
+  --k1: #257de0; --k2: #f47230; --k3: #00b894; --k4: #f2a600;
+  --k5: #ee7fac; --k6: #008a17; --k7: #6a4ce2; --k8: #ec4647;
+}
+/* the range line of a page with charts */
+.range { margin: var(--s4) 0 var(--s2); color: var(--gray); }
+/* the chart row: twelve columns, a chart its data-span of them (6 by
+   default; chart::row widens the last of a short line to fill it); where
+   two panes would stack, two charts a line. A figure whose detail table is
+   open takes the whole row: dense placement keeps the closed ones level
+   above or below it, so an open table stretches no figure (invariant 12) */
+.row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-flow: row dense; gap: var(--s4); margin: var(--s2) 0 var(--s4); }
+.row > figure.chart:has(> details.more[open]) { grid-column: 1 / -1; }
+.row > .chart { grid-column: span 6; }
+.row > .chart[data-span="3"] { grid-column: span 3; }
+.row > .chart[data-span="4"] { grid-column: span 4; }
+.row > .chart[data-span="5"] { grid-column: span 5; }
+.row > .chart[data-span="6"] { grid-column: span 6; }
+.row > .chart[data-span="7"] { grid-column: span 7; }
+.row > .chart[data-span="8"] { grid-column: span 8; }
+.row > .chart[data-span="9"] { grid-column: span 9; }
+.row > .chart[data-span="10"] { grid-column: span 10; }
+.row > .chart[data-span="11"] { grid-column: span 11; }
+.row > .chart[data-span="12"] { grid-column: span 12; }
+/* mid (700 to 1083px): two a line, the last of an odd count the whole
+   line; a row with a heatmap, whose names and days need the width, a
+   figure a line; on a phone each the whole line */
+@media (max-width: 1083px) {
+  .row > .chart, .row > .chart[data-span] { grid-column: span 6; }
+  .row > .chart:last-child:nth-child(odd), .row:has(table.heat) > .chart { grid-column: 1 / -1; }
+}
+@media (max-width: 699px) { .row > .chart, .row > .chart[data-span] { grid-column: 1 / -1; } }
+/* the figure, a card ("Surfaces"): caption ruled under, legend, plot (it
+   grows, so the charts of a row end level), then its footer: the detail
+   table in a clamp, ruled above, its table no wider than a line of prose */
+figure.chart { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); background: var(--alt); border: 1px solid var(--cell); padding: var(--s3); }
+figure.chart > figcaption { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: var(--s2); border-bottom: 1px solid var(--rule); }
+figure.chart > details.more { min-width: 0; padding-top: var(--s2); border-top: 1px solid var(--rule); }
+figure.chart > details.more > .tbox { max-width: var(--measure); }
+figure.chart > figcaption > .small { font-weight: normal; }
+/* in a chart row the figures of a line share five tracks (subgrid):
+   caption, legend, plot, what follows the plot (meters), footer; so where
+   only some have a legend their plots still start level, and their
+   footers too. The last of a figure's body grows into the tracks after it */
+.row > figure.chart { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 5; row-gap: 0; }
+.row > figure.chart > figcaption { grid-row: 1; margin-bottom: var(--s2); }
+.row > figure.chart > .legend { grid-row: 2; margin-bottom: var(--s2); }
+.row > figure.chart > :not(figcaption, .legend, details) { grid-row: 3 / -1; }
+.row > figure.chart > :not(figcaption, .legend, details):has(~ *) { grid-row: 3; }
+.row > figure.chart > :not(figcaption, .legend, details) ~ :not(details) { grid-row: 4 / -1; margin-top: var(--s2); }
+.row > figure.chart > :not(figcaption, .legend, details) ~ :not(details):has(~ *) { grid-row: 4; }
+.row > figure.chart > details.more { grid-row: 5; margin-top: var(--s2); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: 11px; }
+.legend > span { white-space: nowrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: var(--s2); vertical-align: -1px; }
+/* a timeline's swatch is its kind's shape: a span across it, a dot, ring,
+   square or tick in its middle */
+.legend svg { display: inline-block; width: 14px; height: 10px; margin-right: var(--s2); vertical-align: -1px; overflow: visible; }
+.legend rect { stroke-width: 0; }
+.legend line, .legend circle { stroke-width: 1.5px; }
+.plot { flex: 1; min-height: 140px; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: var(--s1) var(--s2); font-size: 11px; }
+/* the Overview's small chart: a short plot under one caption line; its
+   cell is the card, so it has no frame of its own, its plot keeps its well */
+.chart.mini { margin-bottom: var(--s3); }
+.cells figure.chart.mini { background: none; border: 0; padding: 0; }
+.cells figure.chart.mini > figcaption { padding-bottom: 0; border-bottom: 0; }
+.chart.mini .plot { min-height: 64px; }
+/* an empty mini chart ("None in range.") as tall as a plot, so the cells
+   of a row keep their key-value lists level */
+.chart.mini > p.gray { min-height: 80px; margin: 0; }
+.chart.mini .vbars, .chart.mini .line { flex: none; height: 80px; min-height: 0; }
+.plot > svg { display: block; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+.vbars > :not(.yax), .line > :not(.yax), .scat > :not(.yax) { grid-column: 2; }
+.vbars > svg + svg { height: 4px; }
+/* the plot well: the marks sit recessed in the card */
+.vbars > svg:first-of-type, .line > svg:first-of-type, .scat > svg:first-of-type { background: var(--field); border: 1px solid var(--rule); }
+.yax { display: flex; flex-direction: column; justify-content: space-between; text-align: right; color: var(--gray); }
+.xax { display: flex; color: var(--gray); }
+.xax > span { flex: 1; text-align: center; white-space: nowrap; overflow: hidden; }
+/* columns and timeline: a cell a slot, a label centered on its slot (its box its text) */
+.vbars > .xax, .tl > .xax { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.vbars > .xax > span, .tl > .xax > span { justify-self: center; width: max-content; overflow: visible; }
+/* buckets: every label shown, its box the slot; on a phone it may wrap */
+.vbars.cat > .xax > span { justify-self: stretch; width: auto; white-space: normal; }
+.line .xax, .scat .xax { justify-content: space-between; }
+.line .xax > span, .scat .xax > span { flex: none; }
+.plot svg line { stroke: var(--grid); stroke-width: 1px; }
+.plot rect { stroke-width: 0; }
+.plot .blu, .legend .blu { fill: var(--blu); stroke: var(--blu); background: var(--blu); }
+.plot .gray, .legend .gray { fill: var(--gray); stroke: var(--gray); background: var(--gray); }
+.plot .red, .legend .red { fill: var(--red); stroke: var(--red); background: var(--red); }
+.plot .amb, .legend .amb { fill: var(--amb); stroke: var(--amb); background: var(--amb); }
+.plot .k1, .legend .k1 { fill: var(--k1); stroke: var(--k1); background: var(--k1); }
+.plot .k2, .legend .k2 { fill: var(--k2); stroke: var(--k2); background: var(--k2); }
+.plot .k3, .legend .k3 { fill: var(--k3); stroke: var(--k3); background: var(--k3); }
+.plot .k4, .legend .k4 { fill: var(--k4); stroke: var(--k4); background: var(--k4); }
+.plot .k5, .legend .k5 { fill: var(--k5); stroke: var(--k5); background: var(--k5); }
+.plot .k6, .legend .k6 { fill: var(--k6); stroke: var(--k6); background: var(--k6); }
+.plot .k7, .legend .k7 { fill: var(--k7); stroke: var(--k7); background: var(--k7); }
+.plot .k8, .legend .k8 { fill: var(--k8); stroke: var(--k8); background: var(--k8); }
+.plot .mw { fill: var(--amb); }
+.plot .mb { fill: var(--red); }
+.line line.blu { stroke-width: 1.5px; }
+.line line.gray { stroke-dasharray: 3 3; }
+.scat circle { fill-opacity: 0.5; stroke-width: 0; }
+/* ranked bars: name, bar, count a row; a bar's track at least 64 px,
+   so its 1 px floor (MIN_W in ui/chart/bars.rs) is a whole pixel */
+.plot.hbars { min-height: 0; grid-template-rows: none; grid-template-columns: minmax(0, max-content) minmax(64px, 1fr) auto; align-items: center; align-content: start; font-size: 12px; }
+.hbars > .id { overflow: hidden; text-overflow: ellipsis; }
+.hbars > svg { height: 12px; }
+/* heatmap: a table, a cell one of six steps of --blu over --track */
+.plot:has(> table.heat) { display: block; min-height: 0; }
+table.heat { width: 100%; border-collapse: separate; border-spacing: 1px; border: 0; }
+table.heat th { background: none; border: 0; padding: 0 var(--s2) 0 0; font-weight: normal; text-align: left; }
+/* a column label sizes no column (max-width: 0) and has no padding, so
+   the columns are equal and a label is centered over its own */
+table.heat thead th { color: var(--gray); font-size: 11px; white-space: nowrap; overflow: hidden; text-align: center; max-width: 0; padding: 0; }
+table.heat td { border: 0; padding: 0; height: 14px; min-width: 2px; }
+table.heat tbody th { width: 1%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.heat tr > th:last-child:not(:first-child) { width: auto; min-width: 0; padding: 0; }
+.heat .h0, .ramp .h0 { background: var(--track); }
+.heat .h1, .ramp .h1 { background: color-mix(in srgb, var(--blu) 20%, var(--track)); }
+.heat .h2, .ramp .h2 { background: color-mix(in srgb, var(--blu) 40%, var(--track)); }
+.heat .h3, .ramp .h3 { background: color-mix(in srgb, var(--blu) 60%, var(--track)); }
+.heat .h4, .ramp .h4 { background: color-mix(in srgb, var(--blu) 80%, var(--track)); }
+.heat .h5, .ramp .h5 { background: var(--blu); }
+/* the heatmap's scale ramp: 0, a swatch a step, the largest value */
+.ramp { display: flex; align-items: center; gap: var(--s1); margin-top: var(--s2); font-size: 11px; color: var(--gray); }
+.ramp > i { width: 12px; height: 10px; }
+/* timeline: a lane a row, its name then its marks; a span at least 2px */
+.plot.tl { min-height: 0; grid-template-rows: none; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-items: center; align-content: start; }
+.lane { display: contents; }
+.lane > .id { overflow: hidden; text-overflow: ellipsis; }
+.lane > svg { width: 100%; min-width: 0; height: 16px; }
+.tl > .xax { grid-column: 2; }
+.tl rect { stroke-width: 2px; }
+.tl line, .tl circle { stroke-width: 1.5px; }
+/* stat tiles (ui::tiles): as many of at least 170px as fit a row, two a
+   row on a phone; label, value, mark; a tile whose action is open takes
+   the whole row */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--s4); margin: var(--s3) 0 var(--s4); }
+.tile { border: 1px solid var(--cell); padding: var(--s3); min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.tile > div { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.tile b { font-size: 16px; }
+.tile:has(> details[open]) { grid-column: 1 / -1; }
+.tile summary { cursor: pointer; color: var(--link); }
+.tile form.bar { margin-top: var(--s2); }
+
+/* mid: at most three a line (six tiles are 3 x 2), fewer share it */
+@media (min-width: 700px) and (max-width: 1083px) { .tiles { grid-template-columns: repeat(auto-fit, minmax(calc((100% - 2 * var(--s4)) / 3), 1fr)); } }
+@media (max-width: 699px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* filter bar (ui::filters; "Components"): a checkbox a group in one row
+   that wraps between groups, a label never broken; every single value
+   under its group behind details, on its own row. */
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 0 var(--s2); }
+.filters label { white-space: nowrap; }
+.filters details { flex-basis: 100%; }
+.filters summary { cursor: pointer; color: var(--link); }
+.filters details > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin-top: var(--s2); }
+
+/* segmented bar and meter */
+.plot.seg { display: block; min-height: 0; }
+.seg > svg { height: 20px; }
+.seg text { fill: var(--bg); font-size: 11px; text-anchor: middle; dominant-baseline: central; }
+/* on the light theme's pale hues a percent reads dark */
+[data-theme="light"] .seg :is(.k2, .k3, .k4, .k5) + text { fill: var(--fg); }
+div.meter { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--s3); align-items: center; font-size: 11px; }
+/* the meters of one block: their labels one column, their bars level */
+div.meters { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--s2) var(--s3); }
+div.meters > div.meter { grid-column: 1 / -1; grid-template-columns: subgrid; }
+svg.plot.meter { display: block; flex: none; width: 100%; height: 8px; min-height: 0; }
+.plot rect.track { fill: var(--track); }
+/* spark: a series in a table cell */
+svg.spark { display: inline-block; width: 80px; height: 16px; vertical-align: middle; }
+.spark rect { fill: var(--rule); }
+svg.spark line { stroke: var(--rule); stroke-width: 1px; }
+.spark rect.blu { fill: var(--blu); }
+/* phone: at most four x labels; a hidden one keeps its place; a row
+   name of a heatmap or timeline at most 20ch, cut with an ellipsis */
+@media (max-width: 699px) {
+  table.heat tbody th, .lane > .id { max-width: 20ch; }
+  .xax > .wide { display: block; visibility: hidden; }
+  table.heat th.wide { display: table-cell; visibility: hidden; }
+}

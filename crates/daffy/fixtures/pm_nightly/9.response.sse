@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_fds3bp5viyyf6oaqpuba7mhsqekyav7hhibvr565iutqbikiem3a","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":831,"cache_read_input_tokens":6880,"cost":0.013832,"input_tokens":2,"output_tokens":290}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Tonight's nightly check (2025-12-31) found no change in the repo, but I couldn't read the GitHub pull requests or issues.\n\n- **GitHub:** the github tools can't be reached here because agentd runs without `--fleetd` (the fleetd connection). Running me on my own VM should fix this, and that is also the first of M6's \"done when\" conditions.\n- **Repo:** main is still at fc00236 with no new commits.\n- **Seeds:** all three are unchanged: daffy-1001 (git relay) in progress, daffy-1002 (agents/pm.toml) closed, daffy-1003 (M6 sign-off) open.\n- **M6:** this was night 1 of the 7 nights in a row of nightly checks it needs.\n- **Work rows:** none yet.\n\nI sent you the report and updated state.md. The next check runs tomorrow at 22:00.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":831,"cache_read_input_tokens":6880,"cost":0.013832,"input_tokens":2,"output_tokens":290}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_op42bkwn34sog6wu4rxs53f2nzmaoqf5jjm5lure452shoke32ca","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":590,"cache_read_input_tokens":9555,"cost":0.0026065,"input_tokens":6,"output_tokens":93}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"<handoff>\nReceived Batch 4 of 5 quiz facts and updated state.md. Now have 16 facts total across batches 1-4. Still waiting for operator to send Batch 5. Once Batch 5 arrives, operator will begin asking quiz questions. I will answer each question with the exact fact value from state.md or by searching if needed.\n</handoff>","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":590,"cache_read_input_tokens":9555,"cost":0.0026065,"input_tokens":6,"output_tokens":93}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

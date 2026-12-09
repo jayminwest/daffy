@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_bo6rgdb7t5dhllsq4r5cwtikq6zgokf2n3lauo7n3p5ltag5natq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":554,"cache_read_input_tokens":4260,"cost":0.008052,"input_tokens":2,"output_tokens":138}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"signature":"CAQS7gUKEggTEAEYAjgBQgh0aGlua2luZxIMbR6FeOLL6JTcRd1nGgw6Sn07S01HOc5MGpgiMNIGj6097foVx8sy7PteNS4zc40j8hoR3WxDTAUCqRePxo/RL6I5GOKZIlRD+zspaSqJBZ3hls2IBpSDfD1KjQD9qE65pK5wPIzip+DIftxeulK4dmLFcx874163v+ugnrM/yeJn5z3gXc4oQ/P5XQxQG9jG0DpH5uTHw6PJAXWptVhvAG3yZoXvLiYGbZ3kvl9tFA3goEE48UGS45NZrTz47ZggGTxJ9FgrfpqD2+IS+Uu6RYlA1P6p+NzZmEHWaFxWXoQDQcQS47EuFKfT6pZCo6KNCLxCD2jmR8zren1AFkphmnrEFw3ZZjh7GDgRujzCC8eCS+iPgrjP7s5A0+ZZbOixXomUAqFd6Ai/DhCTYqUixTk9oKoufghZpn7dcBhm84sOQct/c8Qy0//U3/kb4bEY2OjElvhpmuTPnlFKnSXFAyFXwfKMnlSOrr+r3feXTvPTSrqJ75hIUhCUg9icK5/KE7UzxhBfsEYTpfq5uGVbASice9rGl/mEIHK9ZbdZx6dSgtdVZqA1BuKvmrlu8b3ZWviS3pCG1cMSd5Cpc7Gh/S7p4vSyYcYQBIzY+oBzzSml98AXz/029PJ0wwAmwnf0S6P8sMdPEA5z7F9nAJb2JZT4kjTShfkJLao1PSgMLsXOPOXycifwCwXYI+K90q7cnFYcQpAQzgbIrVAiDB7le1YW2JA5cncinzF+PtGt/88D/22yHkEddyz+82LcjxMG4dp4ZtkTmnlfhpQ5nW3R4hn0DL2J0k0+WCBXoxHfAkst2sfatLyqwXqPLFMnMPGk7vvz0dHiOOzcPfW2dkJD9dJaIhs7IgBkjvMEB2HVMvE2v6RMpo/DiQT5Zgkrc00Qw9BXMjC9GMmi95sqxp+gfX7GO9gEB3I7j6ayF/ipEkCzPZQHOIj+4LYYjVJ9J23wvk4M3yhL65IYAQ==.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1vcHVzLTUuNS0yMDI2MDkyMXxhbWF6b24tYmVkcm9jayJ9","thinking":"I'm confirming the clone lives at home/daffy, since that's the working directory, and now I'll write the state.md file.\n\n","type":"thinking"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01XoQ57SKoJGVXCfjrUaoHcX","input":{"command":"cd daffy; cat .seeds/issues.jsonl; cat CHANGELOG.md | head -20; cat ../state.md"},"name":"bash","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":554,"cache_read_input_tokens":4260,"cost":0.008052,"input_tokens":2,"output_tokens":138}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

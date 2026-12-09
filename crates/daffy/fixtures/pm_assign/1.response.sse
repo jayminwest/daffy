@@ -1,0 +1,27 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_fp4qq6ygxc6gdxet5gpdbqafxyex3r37q7zdolf7s3vwnoaxdsca","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":3986,"cache_read_input_tokens":0,"cost":0.035624,"input_tokens":4,"output_tokens":186}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"signature":"CAQSswUKEggTEAEYAjgBQgh0aGlua2luZxIMQgMA5vmD2MS4MyITGgx4iS8erzsVWPT8c6ciMKeHcFj2FB4MkNF5HMTOgXM0UShF9K3D+qQU89khRj6GQfTIacUNZIJfeyDmk5yZZyrOBGOBzsFt6Z5YJH2nX01n1r5lnzJrthuoSYiVLd98nlKuu+ToQUsqg/+X8gUMoLkWbajOdBiiTqX+eDfpMDdBQkkDmH9wDtkH8yydaUcXhGnmZJ6TFVByO+cOEX8PuPIcBdSTi136dY8LTtKN17mkPcXSAlSqf0DpoT/SZ9Brz9+lfrn6sLSsdIMxHrVBwA7JTBdviC8KTs2j+kWsNlQZ+AGoRqqNhErEG7eTdATVXQDPyVXhlVTGEW1twgPnyboF4ByNuUyEPfC08Nzl5Fp1IVqYFNAzUERO27ke3mWRjB7bp/5c8Cd9zy6UelM0R8gG1uX0rM5TMbbjqbv7FtoGIdaMq0e1wu0J4GM0XEMoHk2IO2XT8ZH8VKymssddXSRxCjxHGF5LcCztKcSXwN2BYIpZUxoof8tW1A96rDDOvxe7vSTfO+z6uluBCrw/MB77jvGtenB+BF3GUl/Xrrib/dPc0hXrEdGKy2VEFp8Hv+gNZ3OFB6n0TPzbibcc7u+dWg4ZayfkG+fR271yVbu2r2EhssVzVoUmmA0/iqQ5jeDbCnjYG2Z7YfO05AD6dxhChIIm5BzP42+EfeOJjk03dLG9i5JFf4x34WmMeqyTVp18HkctRUD37QxP061m29uE0HoWaUe8TW6FCMwwkzFnbzaQrviR3m87GL3TkJvXeXQQ9GBY19rIlfJSDZa3FJmdV3z/ue0Fsc8/zqlEXh272rXVxT5+EyGXS4HgrTG8zTScascjjeeGMWgMCzXhlhp2kZuP9oOdAdRveWyB6fJ4GAE=.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1vcHVzLTUuNS0yMDI2MDkyMXxhbWF6b24tYmVkcm9jayJ9","thinking":"I need to set up state.md first, check existing timers, and create the w1 row, so let me look at the directory listing and timer list to see what's already there.\n\n","type":"thinking"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01C3eqcWKjFP3DGbSjmp6NQy","input":{},"name":"list_timers","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01Bkc7r5KWFHo79kLPzqKRTp","input":{"command":"ls; ls $ROOT/home/daffy"},"name":"bash","type":"tool_use"},"index":2,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":2,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":3986,"cache_read_input_tokens":0,"cost":0.035624,"input_tokens":4,"output_tokens":186}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

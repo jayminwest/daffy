@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_icbvngsu6vgfbkvhhf3yu53j5z2dp6n7jqijisvmfjujrrpxinka","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":3062,"cache_read_input_tokens":5669,"cost":0.0067689,"input_tokens":3,"output_tokens":15}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Batch 2 of 4 facts stored.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":3062,"cache_read_input_tokens":5669,"cost":0.0067689,"input_tokens":3,"output_tokens":15}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Runs the full check-all on Linux, as CI does, before every push: in a
+# container of xtask/linux.Dockerfile on a non-Linux host (Docker required;
+# it fails with a hint without it), natively on Linux. Commits are not gated,
+# so commit freely and pay once per push; a broken commit stops here.
+# A push whose new commits (those on no ref of the remote) touch only tracker
+# files (.seeds/) runs no gates: no gate reads them.
+# The gates check the checkout, so the hook refuses a push it would gate
+# when a pushed ref is not HEAD or the checkout has changes not in HEAD
+# (tracker files aside): what passed would not be what is pushed.
+# If a gate is too slow for this hook, make the gate faster; do not skip it
+# here. Install: git config core.hooksPath scripts/hooks
+set -euo pipefail
+remote=$1
+head=$(git rev-parse -q --verify HEAD || true)
+gated=
+# stdin: one `<local ref> <local sha> <remote ref> <remote sha>` line per ref.
+while read -r ref sha _ _; do
+  [[ $sha =~ ^0+$ ]] && continue # a deleted ref
+  changed=$(git log --format= --name-only -m "$sha" --not --remotes="$remote")
+  grep -qvE '^(\.seeds/|$)' <<<"$changed" || continue
+  gated=1
+  if [[ $(git rev-parse "$sha^{commit}") != "$head" ]]; then
+    echo "pre-push: $ref is ${sha:0:12}, not HEAD (${head:0:12}); the gates check the checkout: check out what you push (git switch) and push again" >&2
+    exit 1
+  fi
+done
+[[ -n $gated ]] || exit 0
+# git exports GIT_DIR and friends to hooks; clear them so cargo and the gates see
+# this checkout the normal way.
+for v in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+cd "$(git rev-parse --show-toplevel)"
+dirty=$(git status --porcelain -- . ':(exclude).seeds')
+if [[ -n $dirty ]]; then
+  echo "pre-push: the checkout has changes not in HEAD (git status); the gates check the checkout: commit or stash them (git stash -u) and push again" >&2
+  exit 1
+fi
+exec cargo xtask check-all --linux

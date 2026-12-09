@@ -1,0 +1,5 @@
+{
+  "$comment": "check:coverage. Line-coverage floors (percent) from cargo llvm-cov. `total` covers the workspace; a `floors` key ending in / covers every .rs file under it. Floors only rise. A key that matches no file fails.",
+  "total": 89,
+  "floors": {}
+}

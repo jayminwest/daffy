@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_z4ukxhfb4w7dcl447g3v5fxiuo64hxenfcvz5c7lnohavx7ckwua","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":5342,"cache_read_input_tokens":0,"cost":0.011022,"input_tokens":3,"output_tokens":67}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Batch 3 of 5 facts memorized.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01TNJvNf3avxnkXfrxvg2SsM","input":{"path":"state.md"},"name":"read","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":5342,"cache_read_input_tokens":0,"cost":0.011022,"input_tokens":3,"output_tokens":67}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

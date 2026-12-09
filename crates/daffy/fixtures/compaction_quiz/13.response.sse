@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_2dzmif6qlwno56k2uxvl2ut7ajojkw4o6g7tx4wz5gm2qnbnbftq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":597,"cache_read_input_tokens":9729,"cost":0.0039179,"input_tokens":6,"output_tokens":349}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"<archive about=\"2026-01-01\">Batch 1 (2026-01-01): North warehouse locker code cobalt-heron-4417; Lisbon office wifi password maple-quartz-2093; Dr. Okafor's favourite tea blend copper-lantern-5581; Billing rewrite codename velvet-glacier-7302</archive>\n\n<archive about=\"2026-01-01\">Batch 2 (2026-01-01): Backup generator serial number tundra-sparrow-1846; Ferry to island depot name saffron-meadow-6620; Night guard Ilse badge onyx-willow-3958; Paper supplier vendor id pewter-falcon-8174</archive>\n\n<archive about=\"2026-01-01\">Batch 3 (2026-01-01): March offsite room indigo-harbor-2731; Drawing software licence key russet-comet-9065; Delivery drone call sign linen-badger-4382; Shared calendar password hint amber-thistle-5129</archive>\n\n<handoff>Received Batch 3 of 5 facts from operator. Stored all 12 facts (4 per batch) in condensed format in state.md. Still waiting for operator to send batches 4 and 5. Once all 5 batches are received, operator will begin asking quiz questions. I will answer each question with the exact fact value from state.md or by searching the archive.</handoff>","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":597,"cache_read_input_tokens":9729,"cost":0.0039179,"input_tokens":6,"output_tokens":349}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_lcemob3yaufnjmf4ovlsqagwhmyf2srx53r3meyzhcuhcblx53fa","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":241,"cache_read_input_tokens":9046,"cost":0.0017126,"input_tokens":6,"output_tokens":64}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"<handoff>\nBatch 1 of 5 facts received and stored. Waiting for batches 2-5 before quiz questions begin. All 4 facts from Batch 1 are active and need to be remembered for final quiz.\n</handoff>","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":241,"cache_read_input_tokens":9046,"cost":0.0017126,"input_tokens":6,"output_tokens":64}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm children</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Fri 30 Oct 2026 17:42:08 PDT</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; </span>pm <span class="st blu">WORKING</span> <span class="gray">&#8212; project manager for Daffy</span></h1>
+<nav class="tabs"><a class="tab" href="Overview.dc.html">Overview</a><a class="tab" href="Context.dc.html">Context</a><a class="tab" href="Model.dc.html">Model</a><a class="tab" href="Trigger.dc.html">Trigger<span class="count">1</span></a><a class="tab" href="AgentTools.dc.html">Tools</a><a class="tab" href="Harness.dc.html">Harness<span class="gray">v14</span></a><a class="tab" href="Agent.dc.html">Log</a><span class="tab cur" aria-current="page">Children<span class="count">3</span></span></nav>
+<div class="row">
+<figure class="chart" data-span="12"><figcaption>Steps per child, last 30 <span class="small gray">red: ended, not done</span></figcaption><div class="plot vbars"><div class="yax"><span class="num">100</span><span class="num">50</span><span class="num">0</span></div><svg><line x1="0" x2="100%" y1="0" y2="0"/><line x1="0" x2="100%" y1="50%" y2="50%"/><line x1="0" x2="100%" y1="100%" y2="100%"/><svg x="1.67%" width="13.33%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="94.00%" height="6.00%"><title>sub-48310: 6</title></rect></svg><svg x="18.33%" width="13.33%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="12.00%" height="88.00%"><title>lead: 88</title></rect></svg><svg x="35.00%" width="13.33%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="99.00%" height="1.00%"><title>lead/sub-7: 1</title></rect></svg><svg x="51.67%" width="13.33%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="89.00%" height="11.00%"><title>sub-48290: 11</title></rect></svg><svg x="68.33%" width="13.33%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="76.00%" height="24.00%"><title>reviewer: 24</title></rect></svg><svg x="85.00%" width="13.33%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="81.00%" height="19.00%"><title>sub-48244: 19</title></rect></svg></svg><svg><rect class="red" x="51.67%" width="13.33%" height="100%"><title>sub-48290: failed</title></rect></svg><div class="xax"><span class="time">sub-48310</span><span class="time wide">lead</span><span class="time">lead/sub-7</span><span class="time wide">sub-48290</span><span class="time">reviewer</span><span class="time wide">sub-48244</span></div></div></figure>
+</div>
+<div id="children">
+<p>6 children, 3 running. Worktrees under <code>/home/agent/work/daffy/.daffy/worktrees/</code>.</p>
+<div class="tbox"><table class="g full zebra"><thead><tr><th class="id">Child</th><th class="st wide">Kind</th><th class="st">Status</th><th class="id wide">Model</th><th class="time">Started</th><th class="num wide">Ran</th><th class="num">Steps</th><th class="num wide">Cost</th><th class="code wide">Worktree</th></tr></thead><tbody>
+<sc-for list="{{rows}}" as="c" hint-placeholder-count="6">
+<tr class="{{c.cls}}"><td class="id">{{c.under}}<a href="ChildOverview.dc.html">{{c.name}}</a></td><td class="st wide">{{c.kind}}</td><td class="st"><span class="{{c.tone}}">{{c.status}}</span></td><td class="id wide">{{c.model}}</td><td class="time"><span title="{{c.at}}">{{c.started}}</span></td><td class="num wide">{{c.ran}}</td><td class="num">{{c.steps}}</td><td class="num wide">{{c.cost}}</td><td class="code wide"><sc-if value="{{c.worktree}}">{{c.worktree}}</sc-if><sc-if value="{{c.noWorktree}}"><span class="gray">-</span></sc-if></td></tr>
+</sc-for>
+</tbody></table></div>
+</div>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tones = { RUNNING: 'blu', WORKING: 'blu', DONE: 'grn', LOST: 'red', FAILED: 'red', ENDED: 'amb' };
+    const C = (name, kind, status, model, started, at, ran, steps, cost, worktree, under) => {
+      const bad = status === 'LOST' || status === 'FAILED';
+      return { name, kind, status, tone: tones[status] || '', model, started, at, ran, steps, cost, worktree: worktree || '', noWorktree: !worktree, under: under ? '↳ ' : '', cls: bad ? 'bad' : '' };
+    };
+    const rows = [
+      C('sub-48310', 'subsession, fork', 'RUNNING', 'anthropic/claude-opus-5.5', '4m ago', '2026-10-30 17:38 -07:00', '4m', 6, '$0.41', 'sub-48310'),
+      C('lead', 'subagent', 'WORKING', 'anthropic/claude-sonnet-5', '2h 10m ago', '2026-10-30 15:32 -07:00', '2h 10m', 88, '$4.18'),
+      C('sub-7', 'subsession, fresh', 'RUNNING', 'anthropic/claude-haiku-5', '1m ago', '2026-10-30 17:41 -07:00', '1m', 1, '$0.02', '', true),
+      C('sub-48290', 'subsession, fork', 'LOST', 'anthropic/claude-opus-5.5', '38m ago', '2026-10-30 17:04 -07:00', '7m', 11, '$0.38'),
+      C('reviewer', 'subagent', 'ENDED', 'anthropic/claude-sonnet-5', '3h 2m ago', '2026-10-30 14:40 -07:00', '1h 57m', 24, '$0.91'),
+      C('sub-48244', 'subsession, fresh', 'DONE', 'anthropic/claude-haiku-5', '5h 40m ago', '2026-10-30 12:02 -07:00', '28m', 19, '$1.25', 'sub-48244')
+    ];
+    const data = { rows };
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { ...data, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

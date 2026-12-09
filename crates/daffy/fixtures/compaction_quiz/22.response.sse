@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_j5ltgfxx6huxrjcmqh3cfhrlnbbk3f6nesq5pfe42xptasywn72q","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":944,"cache_read_input_tokens":5090,"cost":0.003885,"input_tokens":3,"output_tokens":297}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I understand. I'm ready to continue from the handoff. I have received all 20 quiz facts across 5 batches and stored them in state.md:\n\n**Batch 1:** cobalt-heron-4417, maple-quartz-2093, copper-lantern-5581, velvet-glacier-7302\n\n**Batch 2:** tundra-sparrow-1846, saffron-meadow-6620, onyx-willow-3958, pewter-falcon-8174\n\n**Batch 3:** indigo-harbor-2731, russet-comet-9065, linen-badger-4382, amber-thistle-5129\n\n**Batch 4:** granite-otter-7746 (lost parcel), juniper-cascade-3301 (office cat), scarlet-pylon-6458 (keyboards bin), hazel-orbit-2217 (fire insurance)\n\n**Batch 5:** silver-mantis-8890 (Q3 budget), olive-tempest-1573 (parking gate), coral-zephyr-4064 (mailbox), ivory-gondola-9712 (chili winner)\n\nI'm ready to answer quiz questions one at a time with exact values from state.md.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":944,"cache_read_input_tokens":5090,"cost":0.003885,"input_tokens":3,"output_tokens":297}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

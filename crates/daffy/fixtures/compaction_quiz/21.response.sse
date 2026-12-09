@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_3gb5c4uhp4dd6qmuze2cttrewm4yhqp6deh3mgphpdpprt2yzyva","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":785,"cache_read_input_tokens":9448,"cost":0.0033008,"input_tokens":6,"output_tokens":156}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"Batch 5 received and stored. All 20 quiz facts now in state.md. Ready for questions.\n\n<handoff>All 20 quiz facts received and stored in state.md across 5 batches. Operator will now ask quiz questions one at a time. For each question, I will answer with the exact fact value from state.md. The 4 new facts from Batch 5 are: silver-mantis-8890 (Q3 budget), olive-tempest-1573 (parking gate code), coral-zephyr-4064 (mailbox handle), ivory-gondola-9712 (chili contest winner team).</handoff>","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"end_turn"},"type":"message_delta","usage":{"cache_creation_input_tokens":785,"cache_read_input_tokens":9448,"cost":0.0033008,"input_tokens":6,"output_tokens":156}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

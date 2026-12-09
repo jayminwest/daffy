@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_ec6ugpsnb3lljdrpssp3zi5ccdgoavsd52nap37fd3vaunbp64xq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":488,"cache_read_input_tokens":5757,"cost":0.0096834,"input_tokens":2,"output_tokens":231}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01PDHydytFjxJWEtskTAobeQ","input":{"text":"I'm tracking this as w1: write the M6 sign-off notes. It's open and linked to seed daffy-1003 (\"M6 sign-off\"). The notes can't be finished yet. M6 isn't done until the nightly check has run 7 nights in a row with a report each night, and none have run so far. The first one is tonight at 22:00, on daily timer 19. If they all run, the 7th is on Jan 6, and I'll draft the notes as a PR after that. Tell me if you want a draft sooner.","to":"operator"},"name":"send","type":"tool_use"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":488,"cache_read_input_tokens":5757,"cost":0.0096834,"input_tokens":2,"output_tokens":231}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

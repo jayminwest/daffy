@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_ulwpi4efwc4334nlu4rwntzfxwocgzlffn4i6proncpbbwjxy4wa","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":301,"cache_read_input_tokens":8895,"cost":0.0018645,"input_tokens":3,"output_tokens":74}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll update state.md with Batch 4 facts and prepare for the handoff.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01BZg6JqFKUFM8j87Qgh7qda","input":{"path":"state.md"},"name":"read","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":301,"cache_read_input_tokens":8895,"cost":0.0018645,"input_tokens":3,"output_tokens":74}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm files</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Tue 27 Oct 2026 17:42:08 PDT</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; <a href="Overview.dc.html">pm</a> &gt; <a href="Context.dc.html">Context</a> &gt; </span>files <span class="st blu">WORKING</span> <span class="gray">&#8212; project manager for Daffy</span></h1>
+<nav class="tabs"><a class="tab" href="Overview.dc.html">Overview</a><span class="tab cur" aria-current="page">Context</span><a class="tab" href="Model.dc.html">Model</a><a class="tab" href="Trigger.dc.html">Trigger<span class="count">1</span></a><a class="tab" href="AgentTools.dc.html">Tools</a><a class="tab" href="Harness.dc.html">Harness<span class="gray">v14</span></a><a class="tab" href="Agent.dc.html">Log</a><a class="tab" href="Children.dc.html">Children<span class="count">3</span></a></nav>
+<div class="bar" id="shortcuts"><span>Path: <span class="code" id="path"><a href="#root">/</a><a href="#home">home</a>/<a href="#agent">agent</a>/<a href="#work">work</a>/<a href="#daffy">daffy</a>/<a href="#spec">spec</a>/<a href="#milestones">milestones.md</a></span></span><span>Go to: <a href="#state">state.md</a>, <a href="Harness.dc.html">Harness</a>, <a href="#work">workdir</a>, <a href="#context-files">files in context (6)</a></span><span class="gray">Read only.</span></div>
+<h2>Index of /home/agent/work/daffy/spec/</h2>
+<div class="tbox"><table class="g full" id="files"><thead><tr><th class="id">Name</th><th class="st">Type</th><th class="num">Size</th><th class="time">Modified</th><th class="id wide">Mode</th><th class="st">In context</th></tr></thead><tbody>
+<tr><td class="id"><a href="#up">../</a></td><td class="st"><span class="blu">dir</span></td><td class="num"><span class="gray">-</span></td><td class="time"></td><td class="id wide"></td><td class="st"></td></tr>
+<sc-for list="{{entries}}" as="f" hint-placeholder-count="12">
+<tr><td class="id"><a href="#open">{{f.name}}</a></td><td class="st"><span class="{{f.typeCls}}">{{f.type}}</span></td><td class="num"><span class="{{f.sizeCls}}">{{f.size}}</span></td><td class="time">{{f.mod}}</td><td class="id wide">{{f.mode}}</td><td class="st"><span class="{{f.seenCls}}">{{f.seen}}</span></td></tr>
+</sc-for>
+</tbody></table></div>
+<p class="small gray">Listing via fleetd over exe.dev ssh, as the agent user. 12 entries.</p>
+<h2>milestones.md</h2>
+<dl class="kv" id="file-meta" data-label="12">
+<dt>Path</dt><dd class="code">/home/agent/work/daffy/spec/milestones.md</dd>
+<dt>Size</dt><dd class="st">14,902 bytes, 340 lines</dd>
+<dt>Modified</dt><dd class="time">2026-10-27 09:12 -07:00</dd>
+<dt>sha256</dt><dd class="code">sha256:9f1c0e44b2d87a5530e1c4f6a2b9d0e7c3f58a1146be29d0c7a3e5f81b6d4c20</dd>
+<dt>Git</dt><dd class="st">commit fdc6eda, clean</dd>
+<dt>Agent&#39;s view</dt><dd class="prose"><span class="grn">current</span>: read at step 48209 (seq <a href="#e48210">48210</a>), hash matches</dd>
+</dl>
+<div class="log" id="file-text" aria-label="File content">
+<sc-for list="{{lines}}" as="l" hint-placeholder-count="23">
+<div class="ln"><span class="gray">{{l.n}}</span>{{l.t}}</div>
+</sc-for>
+</div>
+<h2 id="context-files">Files in context (6)</h2>
+<div class="tbox"><table class="g full"><thead><tr><th class="code">Path</th></tr></thead><tbody>
+<sc-for list="{{seen}}" as="p" hint-placeholder-count="6">
+<tr><td class="code"><a href="#open">{{p}}</a></td></tr>
+</sc-for>
+</tbody></table></div>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const F = (name, size, mod, seen) => ({ name, size, mod, seen, mode: name.endsWith('/') ? '0755' : '0644', type: name.endsWith('/') ? 'dir' : 'file', typeCls: name.endsWith('/') ? 'blu' : '', sizeCls: size === '-' ? 'gray' : '', seenCls: seen === 'stale' ? 'amb' : seen ? 'grn' : '' });
+    const entries = [
+      F('agentd/', '-', '2026-10-27 09:12 -07:00', ''),
+      F('core/', '-', '2026-10-26 22:40 -07:00', ''),
+      F('fleetd/', '-', '2026-10-27 09:12 -07:00', ''),
+      F('notes/', '-', '2026-10-23 18:02 -07:00', ''),
+      F('spike/', '-', '2026-10-12 10:15 -07:00', ''),
+      F('cli.md', '6.0K', '2026-10-24 13:20 -07:00', ''),
+      F('decisions.md', '18.3K', '2026-10-26 21:03 -07:00', 'current'),
+      F('human-spec.md', '21.6K', '2026-10-20 08:44 -07:00', 'current'),
+      F('milestones.md', '14.5K', '2026-10-27 09:12 -07:00', 'current'),
+      F('open.md', '3.2K', '2026-10-27 16:55 -07:00', 'stale'),
+      F('README.md', '5.8K', '2026-10-22 11:30 -07:00', 'current'),
+      F('RESEARCH.md', '12.0K', '2026-10-15 19:07 -07:00', '')
+    ];
+    const seen = [
+      '/home/agent/work/daffy/spec/milestones.md',
+      '/home/agent/work/daffy/spec/decisions.md',
+      '/home/agent/work/daffy/spec/human-spec.md',
+      '/home/agent/work/daffy/spec/open.md',
+      '/home/agent/work/daffy/spec/README.md',
+      '/home/agent/state.md'
+    ];
+    const src = [
+      '## M4: dashboard',
+      '',
+      'Goal: the operator sees and controls the fleet from a web page served by',
+      'fleetd. The operator does not need SSH for normal work.',
+      '',
+      'Scope: `fleetd/dashboard.md`, `fleetd/auth.md`.',
+      '',
+      'Done when:',
+      '',
+      '1. The page shows each agent\'s VM state, agent state, live log and',
+      '   `replicated_seq`. A new event shows in the page within 2 seconds.',
+      '2. The operator edits a definition. fleetd saves a new version. The agent',
+      '   logs `definition_loaded` with that version.',
+      '3. The operator sends a message from the page. The agent receives it with',
+      '   source `dashboard`, and the reply shows in the page.',
+      '4. Pause, resume and kill work for one agent. The fleet-wide kill switch',
+      '   stops all model calls and tool calls.',
+      '5. The operator clears a poisoned step.',
+      '6. The operator browses an agent\'s files, read only.',
+      '7. A request with no valid login gets no data.',
+      '',
+      'Not in M4: a terminal in the page.',
+      ''
+    ];
+    const lines = src.map((t, i) => ({ n: String(278 + i).padStart(4, ' ') + '  ', t }));
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { entries, seen, lines, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

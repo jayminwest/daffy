@@ -1,0 +1,21 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_zcdbham2ck55j7owkj2whag74tt77kc2repfdxsvyvx4xle6r5lq","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":569,"cache_read_input_tokens":8334,"cost":0.0023094,"input_tokens":3,"output_tokens":67}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"citations":[],"text":"I'll read state.md first to understand the current state.","type":"text"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_011aFxKC6KWdn9gRYB3LLXBt","input":{"path":"state.md"},"name":"read","type":"tool_use"},"index":1,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":1,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":569,"cache_read_input_tokens":8334,"cost":0.0023094,"input_tokens":3,"output_tokens":67}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

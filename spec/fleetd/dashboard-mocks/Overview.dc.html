@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm overview</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Tue 27 Oct 2026 17:42:08 PDT</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; </span>pm <span class="st blu">WORKING</span> <span class="gray">&#8212; project manager for Daffy</span></h1>
+<nav class="tabs"><span class="tab cur" aria-current="page">Overview</span><a class="tab" href="Context.dc.html">Context</a><a class="tab" href="Model.dc.html">Model</a><a class="tab" href="Trigger.dc.html">Trigger<span class="count">1</span></a><a class="tab" href="AgentTools.dc.html">Tools</a><a class="tab" href="Harness.dc.html">Harness<span class="gray">v14</span></a><a class="tab" href="Agent.dc.html">Log</a><a class="tab" href="Children.dc.html">Children<span class="count">3</span></a></nav>
+<div class="box alert" role="alert"><b class="red">poisoned</b> step <a href="#s48172">48172</a> (bash: <code>cargo xtask kill --runs 200</code>) crashed agentd 3 times and will not run again. The model saw it as failed. <span class="gray">Raised 2h ago, limits.poison = 3.</span><div class="small">bash: attempts 3, last error: agentd exited (signal 9)</div><div class="bar"><a href="#s48172">View step</a><form class="action"><button type="button">Clear poisoned step 48172</button></form></div></div>
+<div class="cols">
+<div class="grow">
+<dl class="kv" id="summary" data-label="16">
+<dt>Status</dt><dd class="st"><b class="blu">WORKING</b> &#8212; 2 steps in flight</dd>
+<dt>VM</dt><dd class="id">daffy-agent-1, <span class="grn">running</span>, up 3d 4h</dd>
+<dt>Seq</dt><dd class="id">48211 (replicated 48211, lag 0)</dd>
+<dt class="wide">agentd</dt><dd class="code wide">0.4.2, build 24c1df0a9e11, NRestarts 2</dd>
+<dt class="wide">Definition</dt><dd class="st wide">v14 (latest v14), loaded 2 d ago</dd>
+<dt class="wide">Last event</dt><dd class="st wide">step_started 1s ago</dd>
+<dt>Cost, 24 h</dt><dd class="st">$6.96 (70% of $10.00), children $0.84</dd>
+<dt class="wide">Tokens, 24 h</dt><dd class="st wide">2.41M in, 318k out</dd>
+<dt class="wide">Cache hit, 24 h</dt><dd class="st wide">91% over 412 calls</dd>
+<dt class="wide">Inbox</dt><dd class="st wide">1</dd>
+<dt class="wide">Alerts</dt><dd class="prose wide"><span class="red">1 (poisoned)</span></dd>
+</dl>
+</div>
+<div class="fix">
+<fieldset><legend>Control</legend><form><div class="bar"><label for="rsn">Reason:</label><input type="text" id="rsn" name="reason" size="24"></div><div class="bar"><button type="button">Pause</button><button type="button">Hold</button><button type="button">Compact now</button><button class="danger" type="button">Kill agent</button></div></form><p class="small gray">Pause stops at the next step boundary. Hold also refuses model calls at fleetd. Kill stops agentd and needs a reason; the log stays.</p></fieldset>
+</div>
+</div>
+<p class="range">Charts: <b>last 14 d</b> | <a href="#days-all">all</a></p>
+<div class="cells">
+<div>
+<h2><a href="Context.dc.html">Context</a></h2>
+<figure class="chart mini"><figcaption>Request bytes per step</figcaption><p class="gray">None in range.</p></figure>
+<dl class="kv" data-label="16">
+<dt>Tokens now</dt><dd class="prose">61.2k of compact_at 100k (61%), max 120k</dd>
+<dt>Head</dt><dd class="prose">compaction <a href="#s48140">48140</a>, 2 h 21 m ago, threshold, 101.4k &#8594; 18.7k</dd>
+<dt class="wide">state.md</dt><dd class="prose wide">v212, 3.1 KB, changed 4 m ago (seq <a href="#s48203">48203</a>)</dd>
+<dt class="wide">Files in view</dt><dd class="prose wide">14, <span class="amb">2 stale</span></dd>
+<dt class="wide">Next compaction</dt><dd class="prose wide"><span class="gray">none: the prefix is up to date</span></dd>
+</dl>
+</div>
+<div>
+<h2><a href="Model.dc.html">Model</a></h2>
+<figure class="chart mini"><figcaption>Cost per call, last 50</figcaption><div class="plot vbars"><div class="yax"><span class="num">$0.10</span><span class="num">$0.05</span><span class="num">0</span></div><svg><line x1="0" x2="100%" y1="0" y2="0"/><line x1="0" x2="100%" y1="50%" y2="50%"/><line x1="0" x2="100%" y1="100%" y2="100%"/><svg x="0.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="62.00%" height="38.00%"><title>step 48020: $0.038</title></rect></svg><svg x="2.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="46.00%" height="54.00%"><title>step 48024: $0.054</title></rect></svg><svg x="4.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="78.00%" height="22.00%"><title>step 48028: $0.022</title></rect></svg><svg x="6.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="81.00%" height="19.00%"><title>step 48032: $0.019</title></rect></svg><svg x="8.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="56.00%" height="44.00%"><title>step 48036: $0.044</title></rect></svg><svg x="10.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="65.00%" height="35.00%"><title>step 48040: $0.035</title></rect></svg><svg x="12.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="76.00%" height="24.00%"><title>step 48044: $0.024</title></rect></svg><svg x="14.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="54.00%" height="46.00%"><title>step 48048: $0.046</title></rect></svg><svg x="16.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="54.00%" height="46.00%"><title>step 48052: $0.046</title></rect></svg><svg x="18.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="65.00%" height="35.00%"><title>step 48056: $0.035</title></rect></svg><svg x="20.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="58.00%" height="42.00%"><title>step 48060: $0.042</title></rect></svg><svg x="22.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="30.00%" height="70.00%"><title>step 48064: $0.070</title></rect></svg><svg x="24.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="51.00%" height="49.00%"><title>step 48068: $0.049</title></rect></svg><svg x="26.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="80.00%" height="20.00%"><title>step 48072: $0.020</title></rect></svg><svg x="28.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="73.00%" height="27.00%"><title>step 48076: $0.027</title></rect></svg><svg x="30.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="57.00%" height="43.00%"><title>step 48080: $0.043</title></rect></svg><svg x="32.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="57.00%" height="43.00%"><title>step 48084: $0.043</title></rect></svg><svg x="34.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="89.00%" height="11.00%"><title>step 48088: $0.011</title></rect></svg><svg x="36.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="58.00%" height="42.00%"><title>step 48092: $0.042</title></rect></svg><svg x="38.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="69.00%" height="31.00%"><title>step 48096: $0.031</title></rect></svg><svg x="40.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="46.00%" height="54.00%"><title>step 48100: $0.054</title></rect></svg><svg x="42.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="52.00%" height="48.00%"><title>step 48104: $0.048</title></rect></svg><svg x="44.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="56.00%" height="44.00%"><title>step 48108: $0.044</title></rect></svg><svg x="46.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="66.00%" height="34.00%"><title>step 48112: $0.034</title></rect></svg><svg x="48.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="46.00%" height="54.00%"><title>step 48116: $0.054</title></rect></svg><svg x="50.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="58.00%" height="42.00%"><title>step 48120: $0.042</title></rect></svg><svg x="52.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="60.00%" height="40.00%"><title>step 48124: $0.040</title></rect></svg><svg x="54.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="63.00%" height="37.00%"><title>step 48128: $0.037</title></rect></svg><svg x="56.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="46.00%" height="54.00%"><title>step 48132: $0.054</title></rect></svg><svg x="58.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="47.00%" height="53.00%"><title>step 48136: $0.053</title></rect></svg><svg x="60.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="73.00%" height="27.00%"><title>step 48140: $0.027</title></rect></svg><svg x="62.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="75.00%" height="25.00%"><title>step 48144: $0.025</title></rect></svg><svg x="64.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="50.00%" height="50.00%"><title>step 48148: $0.050</title></rect></svg><svg x="66.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="45.00%" height="55.00%"><title>step 48152: $0.055</title></rect></svg><svg x="68.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="84.00%" height="16.00%"><title>step 48156: $0.016</title></rect></svg><svg x="70.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="77.00%" height="23.00%"><title>step 48160: $0.023</title></rect></svg><svg x="72.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="71.00%" height="29.00%"><title>step 48164: $0.029</title></rect></svg><svg x="74.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="77.00%" height="23.00%"><title>step 48168: $0.023</title></rect></svg><svg x="76.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="45.00%" height="55.00%"><title>step 48172: $0.055</title></rect></svg><svg x="78.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="64.00%" height="36.00%"><title>step 48176: $0.036</title></rect></svg><svg x="80.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="56.00%" height="44.00%"><title>step 48180: $0.044</title></rect></svg><svg x="82.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="48.00%" height="52.00%"><title>step 48184: $0.052</title></rect></svg><svg x="84.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="89.00%" height="11.00%"><title>step 48188: $0.011</title></rect></svg><svg x="86.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="78.00%" height="22.00%"><title>step 48192: $0.022</title></rect></svg><svg x="88.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="34.00%" height="66.00%"><title>step 48196: $0.066</title></rect></svg><svg x="90.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="67.00%" height="33.00%"><title>step 48200: $0.033</title></rect></svg><svg x="92.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="71.00%" height="29.00%"><title>step 48204: $0.029</title></rect></svg><svg x="94.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="82.00%" height="18.00%"><title>step 48208: $0.018</title></rect></svg><svg x="96.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="47.00%" height="53.00%"><title>step 48212: $0.053</title></rect></svg><svg x="98.20%" width="1.60%" height="100%"><rect class="blu" x="0" width="100%" y="89.00%" height="11.00%"><title>step 48216: $0.011</title></rect></svg></svg><div class="xax"><span class="time">step 48020</span><span class="time">step 48216</span></div></div></figure>
+<dl class="kv" data-label="12">
+<dt>Model</dt><dd class="prose"><span class="id">anthropic/claude-opus-5.5</span></dd>
+<dt>Upstream</dt><dd class="prose">anthropic</dd>
+<dt class="wide">Last 24 h</dt><dd class="prose wide">412 calls, cache hit 91%</dd>
+<dt class="wide">Cost, 24 h</dt><dd class="prose wide">$6.96 of $10.00 daily_cost (70%), children $0.84</dd>
+<dt class="wide">Last call</dt><dd class="prose wide">4 s ago, 200, 4.1 s</dd>
+</dl>
+</div>
+<div>
+<h2><a href="Trigger.dc.html">Trigger</a></h2>
+<figure class="chart mini"><figcaption>Inbox items per day</figcaption><div class="plot vbars"><div class="yax"><span class="num">15</span><span class="num">7.5</span><span class="num">0</span></div><svg><line x1="0" x2="100%" y1="0" y2="0"/><line x1="0" x2="100%" y1="50%" y2="50%"/><line x1="0" x2="100%" y1="100%" y2="100%"/><svg x="0.71%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="60.00%" height="40.00%"><title>10-14: 6</title></rect></svg><svg x="7.86%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="40.00%" height="60.00%"><title>10-15: 9</title></rect></svg><svg x="15.00%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="73.33%" height="26.67%"><title>10-16: 4</title></rect></svg><svg x="22.14%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="20.00%" height="80.00%"><title>10-17: 12</title></rect></svg><svg x="29.29%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="53.33%" height="46.67%"><title>10-18: 7</title></rect></svg><svg x="36.43%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="80.00%" height="20.00%"><title>10-19: 3</title></rect></svg><svg x="43.57%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="86.67%" height="13.33%"><title>10-20: 2</title></rect></svg><svg x="50.71%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="46.67%" height="53.33%"><title>10-21: 8</title></rect></svg><svg x="57.86%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="26.67%" height="73.33%"><title>10-22: 11</title></rect></svg><svg x="65.00%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="66.67%" height="33.33%"><title>10-23: 5</title></rect></svg><svg x="72.14%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="40.00%" height="60.00%"><title>10-24: 9</title></rect></svg><svg x="79.29%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="6.67%" height="93.33%"><title>10-25: 14</title></rect></svg><svg x="86.43%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="33.33%" height="66.67%"><title>10-26: 10</title></rect></svg><svg x="93.57%" width="5.71%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="53.33%" height="46.67%"><title>10-27: 7</title></rect></svg></svg><div class="xax"><span class="time">10-15</span><span class="time wide">10-17</span><span class="time">10-19</span><span class="time wide">10-21</span><span class="time">10-23</span><span class="time wide">10-25</span><span class="time">10-27</span></div></div></figure>
+<dl class="kv" data-label="12">
+<dt>Woke on</dt><dd class="prose">item 9031, dashboard from operator: "can you draft the M4 dashboard spec outline?", 14 s ago</dd>
+<dt>Pending</dt><dd class="prose">1 item (0 deferred)</dd>
+<dt class="wide">Next timer</dt><dd class="prose wide">18:30, in 48m: re-check CI on build-24c1df0</dd>
+<dt class="wide">Channels</dt><dd class="prose wide">cli <span class="grn">up</span>, slack <span class="grn">up</span>, agent <span class="grn">up</span>, dashboard <span class="grn">up</span></dd>
+</dl>
+</div>
+<div>
+<h2><a href="AgentTools.dc.html">Tools</a></h2>
+<figure class="chart mini"><figcaption>Tool steps, top 4</figcaption><div class="plot hbars"><span class="id">bash</span><svg><rect class="track" width="100%" height="100%"><title>bash: 142</title></rect><rect class="blu" x="0.00%" width="97.18%" height="100%"><title>bash, ok: 138</title></rect><rect class="red" x="97.18%" width="2.82%" height="100%"><title>bash, failed: 4</title></rect></svg><span class="num">142</span><span class="id">read</span><svg><rect class="track" width="100%" height="100%"><title>read: 96</title></rect><rect class="blu" x="0.00%" width="67.61%" height="100%"><title>read, ok: 96</title></rect></svg><span class="num">96</span><span class="id">edit</span><svg><rect class="track" width="100%" height="100%"><title>edit: 44</title></rect><rect class="blu" x="0.00%" width="30.99%" height="100%"><title>edit, ok: 44</title></rect></svg><span class="num">44</span><span class="id">send</span><svg><rect class="track" width="100%" height="100%"><title>send: 22</title></rect><rect class="blu" x="0.00%" width="15.49%" height="100%"><title>send, ok: 22</title></rect></svg><span class="num">22</span></div></figure>
+<dl class="kv" data-label="12">
+<dt>In flight</dt><dd class="prose">2: read spec/milestones.md; bash <code>cargo test -p daffy-core</code></dd>
+<dt>Background</dt><dd class="prose">1 job: bash <code>cargo xtask kill --runs 200</code>, 12m</dd>
+<dt class="wide">Enabled</dt><dd class="prose wide">9 built-in tools, 14 gateway grants</dd>
+<dt class="wide">Last 24 h</dt><dd class="prose wide">318 tool steps: 312 ok, <span class="red">4 error</span>, 1 blocked, 1 poisoned</dd>
+</dl>
+</div>
+<div>
+<h2><a href="Harness.dc.html">Harness</a></h2>
+<figure class="chart mini"><figcaption>Working, paused, alert</figcaption><p class="gray">None in range.</p></figure>
+<dl class="kv" data-label="12">
+<dt>Definition</dt><dd class="prose">v14 (latest v14), loaded 2 d ago</dd>
+<dt>agentd</dt><dd class="prose">0.4.2, build 24c1df0a9e11, NRestarts 2</dd>
+<dt class="wide">Loop</dt><dd class="prose wide">working, step 7 of turn_steps 200, max_parallel 4</dd>
+<dt class="wide">Hooks</dt><dd class="prose wide">pre_step 2, on_idle 1; last <span class="amb">block</span> 3 h ago (no-rm-rf)</dd>
+<dt class="wide">Poisoned</dt><dd class="prose wide"><span class="red">1</span>: step <a href="#s48172">48172</a></dd>
+<dt class="wide">Replication</dt><dd class="prose wide">lag 0, heartbeat 4 s ago</dd>
+</dl>
+</div>
+</div>
+<h2 class="wide">Recent log</h2>
+<div class="wide">
+<div class="log">
+<div class="ln gray"><span class="time">TIME</span><span class="num">SEQ</span><span class="id">KIND</span><span class="code">DETAIL</span></div>
+<sc-for list="{{log}}" as="e" hint-placeholder-count="10">
+<div class="ln {{e.cls}}"><span class="time">{{e.t}}</span><span class="num"><a href="#raw">{{e.seq}}</a></span><span class="id">{{e.kind}}</span><span class="code">{{e.text}}</span></div>
+</sc-for>
+</div>
+<p class="small"><a href="Agent.dc.html">Log</a>: every event, with filters.</p>
+</div>
+<form class="narrow"><fieldset>
+<legend>Message pm</legend>
+<label for="msg" class="small gray">Source <code>dashboard</code>.</label>
+<textarea id="msg" name="text" rows="2"></textarea>
+<div class="bar"><button type="button">Send</button></div>
+</fieldset></form>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const E = (t, seq, kind, text, cls) => ({ t, seq, kind, text, cls: cls || '' });
+    const log = [
+      E('17:42:07', '48211', 'step_started', 'model anthropic/claude-opus-5.5, ctx 61.2k, attempt 1'),
+      E('17:42:07', '48210', 'step_completed', 'read spec/milestones.md: 340 lines, sha256:9f1c0e...'),
+      E('17:42:05', '48209', 'step_started', 'read spec/milestones.md'),
+      E('17:42:01', '48208', 'step_started', 'bash `cargo test -p daffy-core` (Surface, timeout 10m)'),
+      E('17:41:58', '48207', 'step_completed', 'model: 1,204 out, cache read 58.9k (96%), $0.031, 4.1s'),
+      E('17:41:54', '48206', 'inbox_delivered', '1 item, envelope 1.2 KB, more 0'),
+      E('17:41:54', '48205', 'wake_decided', 'item 9031: wake (inbox not empty)', 'gray'),
+      E('17:41:53', '48204', 'inbox_received', 'dashboard from operator: "can you draft the M4 dashboard spec outline?"'),
+      E('17:38:12', '48203', 'state_changed', 'state.md v212, cause edit (step 48199), +2 -1 lines'),
+      E('17:38:11', '48202', 'step_completed', 'edit state.md: 1 replacement')
+    ];
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { log, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

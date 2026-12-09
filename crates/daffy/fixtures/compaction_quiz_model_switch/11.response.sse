@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_efpniihay64qv7pgayoenfdvvl6x2om4ay23cs7ffah34fwqv53q","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":674,"cache_read_input_tokens":5342,"cost":0.0030002,"input_tokens":3,"output_tokens":223}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_012HU23XKNTEi7fBHjvo9xFS","input":{"new":"## Batch 3 (2026-01-01)\n- Room booked for March offsite: indigo-harbor-2731\n- Drawing software licence key: russet-comet-9065\n- Delivery drone call sign: linen-badger-4382\n- Shared calendar password hint: amber-thistle-5129\n\n## Quiz Status\n- Total facts memorized: 12 (Batches 1-3 of 5)\n- Awaiting remaining batches (4-5) and questions","old":"## Quiz Status\n- Awaiting remaining batches (3-5) and questions","path":"state.md"},"name":"edit","type":"tool_use"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":674,"cache_read_input_tokens":5342,"cost":0.0030002,"input_tokens":3,"output_tokens":223}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

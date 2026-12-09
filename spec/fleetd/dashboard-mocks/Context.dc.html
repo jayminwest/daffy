@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm context</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Fri 4 Dec 2026 17:42:08 UTC</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; </span>pm <span class="st blu">WORKING</span> <span class="gray">&#8212; project manager for Daffy</span></h1>
+<nav class="tabs"><a class="tab" href="Overview.dc.html">Overview</a><span class="tab cur" aria-current="page">Context</span><a class="tab" href="Model.dc.html">Model</a><a class="tab" href="Trigger.dc.html">Trigger<span class="count">1</span></a><a class="tab" href="AgentTools.dc.html">Tools</a><a class="tab" href="Harness.dc.html">Harness<span class="gray">v14</span></a><a class="tab" href="Agent.dc.html">Log</a><a class="tab" href="Children.dc.html">Children<span class="count">3</span></a></nav>
+<p class="status">What pm&#39;s next request sends: <code>build</code> at the replica&#39;s head (compaction <a href="#e48140">48140</a>), read only. No model call. Tokens are estimates (<code>bytes / provider.bytes_per_token</code>); the total is <code>context::size()</code>, the number compaction checks.</p>
+<p class="range">Charts: <b>last 14 d</b> | <a href="#all">all</a></p>
+<div class="row">
+<figure class="chart" data-span="12"><figcaption>Request now, bytes</figcaption><div class="legend"><span><i class="k1"></i>tools</span><span><i class="k2"></i>identity</span><span><i class="k3"></i>state</span><span><i class="k4"></i>handoff</span><span><i class="k5"></i>tail</span></div><div class="plot seg"><svg><rect class="k1" x="0.00%" width="11.93%" height="100%"><title>tools: 21.4 KB (12%)</title></rect><text class="num" x="5.97%" y="50%">12%</text><rect class="k2" x="11.93%" width="3.33%" height="100%"><title>identity: 6.0 KB (3%)</title></rect><rect class="k3" x="15.27%" width="1.73%" height="100%"><title>state: 3.1 KB (2%)</title></rect><rect class="k4" x="17.00%" width="1.62%" height="100%"><title>handoff: 2.9 KB (2%)</title></rect><rect class="k5" x="18.61%" width="81.39%" height="100%"><title>tail: 145.9 KB (81%)</title></rect><text class="num" x="59.31%" y="50%">81%</text></svg></div><div class="meters"><div class="meter"><span class="id">tokens to compact_at</span><svg class="plot meter"><rect class="track" width="100%" height="100%"><title>tokens to compact_at: 61,200 of 100,000 (61%)</title></rect><rect class="blu" width="61.20%" height="100%"><title>tokens to compact_at: 61,200 of 100,000 (61%)</title></rect></svg></div><div class="meter"><span class="id">tokens to the model&#39;s maximum</span><svg class="plot meter"><rect class="track" width="100%" height="100%"><title>tokens to the model&#39;s maximum: 61,200 of 120,000 (51%)</title></rect><rect class="blu" width="51.00%" height="100%"><title>tokens to the model&#39;s maximum: 61,200 of 120,000 (51%)</title></rect></svg></div></div></figure>
+<figure class="chart" data-span="12"><figcaption>Request bytes per model step</figcaption><p class="gray">None in range.</p></figure>
+</div>
+<div class="cols">
+<div class="grow">
+<h2>Request now</h2>
+<div class="tbox"><table class="g full zebra" id="request"><thead><tr><th class="id">Part</th><th class="num wide">Bytes</th><th class="num">Tokens</th><th class="st wide">Breakpoint</th><th class="st wide">Changes when</th><th class="code">Text</th></tr></thead><tbody>
+<tr><td class="id">tools</td><td class="num wide">21,904</td><td class="num">7.3k</td><td class="st wide"></td><td class="st wide">compaction only</td><td class="code"><details><summary>show</summary><pre class="code">[{"name":"bash", ...}, {"name":"edit", ...}, {"name":"read", ...}, {"name":"write", ...}, {"name":"send", ...}, {"name":"timer", ...}]</pre></details></td></tr>
+<tr><td class="id">identity</td><td class="num wide">6,120</td><td class="num">2.0k</td><td class="st wide">1 (1h)</td><td class="st wide">compaction only</td><td class="code"><details><summary>show</summary><pre class="code">You are the agent pm.
+Role: project manager for Daffy
+Channels: cli, slack, agent, dashboard
+Operator address: dashboard
+You can send to: slack:#daffy, dashboard, agent:*
+
+You are pm, the project manager for Daffy. ...</pre></details></td></tr>
+<tr><td class="id">state</td><td class="num wide">3,177</td><td class="num">1.1k</td><td class="st wide"></td><td class="st wide">compaction only</td><td class="code"><details><summary>show</summary><pre class="code">## Now
+- M4 dashboard spec outline for the operator (dashboard, 17:41)
+- soak hour 19/24, all green</pre></details></td></tr>
+<tr><td class="id">handoff</td><td class="num wide">2,968</td><td class="num">1.0k</td><td class="st wide">2 (1h)</td><td class="st wide">compaction only</td><td class="code"><details><summary>show</summary><pre class="code">Handoff from the last compaction (generated text, not a source of facts):
+
+next: draft the M4 dashboard spec outline for the operator.</pre></details></td></tr>
+<tr><td class="id">tail</td><td class="num wide">149,410</td><td class="num">49.8k</td><td class="st wide">3 (1h, rolling)</td><td class="st wide">each step appends</td><td class="code"><a href="#tail">212 messages</a></td></tr>
+<tr><td class="id">envelope</td><td class="num wide">0</td><td class="num">0</td><td class="st wide"></td><td class="st wide">each delivery</td><td class="code"><span class="gray">none pending</span></td></tr>
+<tr><td class="id">total</td><td class="num wide">183,579</td><td class="num">61.2k</td><td class="st wide"></td><td class="st wide"></td><td class="code"></td></tr>
+</tbody></table></div>
+<h2>Tail</h2>
+<div class="tbox"><table class="g full zebra" id="tail"><thead><tr><th class="id">Seq</th><th class="id wide">Role</th><th class="id">Block</th><th class="num wide">Tokens</th><th class="code">First line</th></tr></thead><tbody>
+<sc-for list="{{tail}}" as="t" hint-placeholder-count="12">
+<tr><td class="id"><a href="#raw">{{t.seq}}</a></td><td class="id wide">{{t.role}}</td><td class="id">{{t.block}}</td><td class="num wide">{{t.tok}}</td><td class="code">{{t.text}}</td></tr>
+</sc-for>
+</tbody></table></div>
+<p class="pager">12 of 212 blocks. <a href="#more">Older</a></p>
+<h2>state.md</h2>
+<div id="state">
+<p class="small"><span class="code">~/state.md</span>, <span>3.1 KB of state_bytes 24 KB</span>, changed at seq <a href="#s48199">48199</a> (edit) 4m ago. <a href="Files.dc.html">Open in Files</a></p>
+<pre class="code">## Now
+- M4 dashboard spec outline for the operator (dashboard, 17:41)
+- soak hour 19/24, all green
+
+## Next
+- re-check CI on build-24c1df0 at 18:30
+- weekly roadmap review Mon 09:00</pre>
+</div>
+<h2>Definition fields</h2>
+<details class="more"><summary>show the 18 fields</summary>
+<dl class="kv" id="fields" data-label="32">
+<dt>name</dt><dd class="code">"pm"</dd><dd class="note">core/context.md</dd>
+<dt>role</dt><dd class="code">"project manager for Daffy"</dd><dd class="note">core/context.md</dd>
+<dt>identity</dt><dd class="code">"You are pm, the project manager for Daffy. ..." <a href="#full">(14 lines)</a></dd><dd class="note">core/context.md</dd>
+<dt>timezone</dt><dd class="code">"America/Los_Angeles"</dd><dd class="note">core/context.md</dd>
+<dt>state.path</dt><dd class="code">"~/state.md"</dd><dd class="note">core/state.md</dd>
+<dt>files.require_view</dt><dd class="code">true</dd><dd class="note">agentd/files.md</dd><dd class="note">default</dd>
+<dt>files.git</dt><dd class="code">true</dd><dd class="note">agentd/files.md</dd><dd class="note">default</dd>
+<dt>files.max_hash_bytes</dt><dd class="code">104857600</dd><dd class="note">agentd/files.md</dd><dd class="note">default</dd>
+<dt>compaction.max_tokens</dt><dd class="code">120000</dd><dd class="note">core/compaction.md</dd>
+<dt>compaction.compact_at</dt><dd class="code">100000</dd><dd class="note">core/compaction.md</dd>
+<dt>compaction.keep_tokens</dt><dd class="code">20000</dd><dd class="note">core/compaction.md</dd>
+<dt>compaction.idle_min_tokens</dt><dd class="code">50000</dd><dd class="note">core/compaction.md</dd><dd class="note">default</dd>
+<dt>compaction.max_steps</dt><dd class="code">30</dd><dd class="note">core/compaction.md</dd><dd class="note">default</dd>
+<dt>compaction.max_failures</dt><dd class="code">3</dd><dd class="note">core/compaction.md</dd><dd class="note">default</dd>
+<dt>compaction.prompt</dt><dd class="code"><span class="gray">-</span></dd><dd class="note">core/compaction.md</dd>
+<dt>limits.handoff_bytes</dt><dd class="code">"8KB"</dd><dd class="note">core/compaction.md</dd><dd class="note">default</dd>
+<dt>limits.state_bytes</dt><dd class="code">"24KB"</dd><dd class="note">core/state.md</dd><dd class="note">default</dd>
+<dt>limits.search_results</dt><dd class="code">10</dd><dd class="note">core/state.md</dd><dd class="note">default</dd>
+</dl>
+</details>
+</div>
+<div class="fix">
+<h2>Compaction</h2>
+<dl class="kv" id="compaction" data-label="16">
+<dt>Tokens now</dt><dd class="prose">61.2k of compact_at 100k (61%), max 120k</dd>
+<dt>Head</dt><dd class="prose"><a href="#e48140">48140</a>, threshold, 2h 21m ago, 101.4k &#8594; 18.7k</dd>
+<dt>keep_tokens</dt><dd class="st">20k</dd>
+<dt>Failures since</dt><dd class="st">0</dd>
+<dt>Running</dt><dd class="st"><span class="gray">no</span></dd>
+</dl>
+<h2>Next compaction</h2>
+<p id="next" class="gray">The prefix is up to date.</p>
+<h2>Files in view</h2>
+<div class="tbox"><table class="g full" id="in-view"><thead><tr><th class="id">Path</th><th class="id">View</th><th class="num">Size</th></tr></thead><tbody>
+<tr><td class="id"><a href="Files.dc.html">~/work/spec/milestones.md</a></td><td class="id"><a href="#e48210">48210</a></td><td class="num">41 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/spec/fleetd/dashboard.md</a></td><td class="id"><a href="#e48177">48177</a></td><td class="num">38 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/crates/fleetd/src/features/dashboard/mod.rs</a></td><td class="id"><a href="#e48160">48160</a></td><td class="num">9 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/state.md</a></td><td class="id"><a href="#e48203">48203</a></td><td class="num">3.1 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/spec/fleetd/dashboard-design.md</a></td><td class="id"><a href="#e48151">48151</a></td><td class="num">52 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/crates/fleetd/src/features/dashboard/ui/mod.rs</a></td><td class="id"><a href="#e48148">48148</a></td><td class="num">14 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/ARCHITECTURE.md</a></td><td class="id"><a href="#e48132">48132</a></td><td class="num">22 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/spec/agentd/model.md</a></td><td class="id"><a href="#e48120">48120</a></td><td class="num">17 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/crates/core/src/context.rs</a></td><td class="id"><a href="#e48101">48101</a></td><td class="num">11 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/CHANGELOG.md</a></td><td class="id"><a href="#e48090">48090</a></td><td class="num">19 KB</td></tr>
+</tbody></table></div>
+<details class="more"><summary>4 more files</summary>
+<div class="tbox"><table class="g full"><thead><tr><th class="id">Path</th><th class="id">View</th><th class="num">Size</th></tr></thead><tbody>
+<tr><td class="id"><a href="Files.dc.html">~/work/spec/core/compaction.md</a></td><td class="id"><a href="#e48044">48044</a></td><td class="num">12 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/docs/cli.md</a></td><td class="id"><a href="#e48012">48012</a></td><td class="num">8 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/crates/fleetd/src/features/dashboard/daffy.css</a></td><td class="id"><a href="#e47990">47990</a></td><td class="num">26 KB</td></tr>
+<tr><td class="id"><a href="Files.dc.html">~/work/.seeds/issues.jsonl</a></td><td class="id"><a href="#e47955">47955</a></td><td class="num">63 KB</td></tr>
+</tbody></table></div>
+</details>
+<p><a href="Files.dc.html">browse ~/work</a>; the files page marks each <code>current</code> or <code>stale</code>.</p>
+</div>
+</div>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const T = (seq, role, block, tok, text) => ({ seq, role, block, tok, text });
+    const tail = [
+      T('48210', 'user', 'tool_result read', '4.6k', '# Milestones'),
+      T('48207', 'assistant', 'assistant', '1.2k', 'I will read the milestones first, then draft the outline.'),
+      T('48206', 'user', 'envelope', '0.4k', '<envelope now="2026-12-04 09:41 -08:00 (Fri)" last_activity="4m ago">'),
+      T('48202', 'user', 'tool_result edit', '0.1k', 'state.md: 1 replacement'),
+      T('48201', 'assistant', 'assistant', '0.3k', 'Recording the soak hour in state.md.'),
+      T('48198', 'user', 'tool_result send', '0.1k', 'sent to slack:#daffy as pm/1/9'),
+      T('48195', 'user', 'envelope', '0.2k', '<envelope now="2026-12-04 09:30 -08:00 (Fri)" last_activity="12m ago">'),
+      T('48190', 'assistant', 'assistant', '0.6k', 'Soak hour 19 is green; posting it.'),
+      T('48188', 'user', 'tool_result bash', '0.1k', 'not run: this call crashed agentd 3 times'),
+      T('48170', 'assistant', 'assistant', '0.4k', 'Running the kill harness for 200 runs.'),
+      T('48162', 'user', 'tool_result read', '2.9k', '//! The fleet dashboard (spec/fleetd/dashboard.md).'),
+      T('48160', 'assistant', 'assistant', '0.2k', 'Reading the dashboard module.')
+    ];
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { tail, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

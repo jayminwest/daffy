@@ -1,0 +1,312 @@
+//! Model steps: the call classes, retries, alerts and the pause.
+
+use std::time::Duration;
+
+use super::tool::{hook, says};
+use super::*;
+use crate::log::NewEvent;
+use crate::log::payloads::{
+    AgentPaused, AlertCode, InboxDelivered, ModelInput, Outcome, PauseBy, StepKind,
+};
+use crate::provider::ProviderError;
+use crate::step::ModelRequest;
+
+fn down() -> Result<Response, ProviderError> {
+    Err(ProviderError::Transport("connect refused".into()))
+}
+
+fn upstream(status: u16) -> Result<Response, ProviderError> {
+    Err(ProviderError::from_status(status, None, "busy"))
+}
+
+/// A 200 stream that carries an `error` event: the upstream is overloaded,
+/// whatever the status (O26).
+fn overloaded() -> Result<Response, ProviderError> {
+    let s = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n";
+    Err(crate::provider::sse::join(s.as_bytes()).expect_err("an error event"))
+}
+
+/// A response from an upstream other than the pin: class upstream fails (O23).
+fn other_upstream() -> Result<Response, ProviderError> {
+    Err(ProviderError::Upstream {
+        status: 200,
+        retry_after: None,
+        body: "served by upstream \"Google\", but the request pins \"anthropic\"".into(),
+    })
+}
+
+/// The waits of `fx`, each within a fifth below its base: the jitter of O26.
+fn jittered(waits: &[Duration], base: &[u64]) {
+    assert_eq!(waits.len(), base.len(), "{waits:?}");
+    for (w, b) in waits.iter().zip(base) {
+        let ms = u64::try_from(w.as_millis()).unwrap();
+        assert!(ms <= b * 1000, "{ms} ms is more than {b} s");
+        assert!(ms >= b * 800, "{ms} ms is cut past 20 % of {b} s");
+    }
+}
+
+/// Runs one model step on `script`; gives the step and the stderr lines.
+fn model(fx: &mut Fixture, script: Vec<Result<Response, ProviderError>>) -> Ran {
+    model_with(fx, script, Vec::new())
+}
+
+fn model_with(
+    fx: &mut Fixture,
+    script: Vec<Result<Response, ProviderError>>,
+    with: Vec<NewEvent>,
+) -> Ran {
+    let faux = Faux::new(script);
+    let lines = fx.lines.clone();
+    let sink = move |l: &str| lines.lock().unwrap().push(l.to_owned());
+    let req = request();
+    let call = ModelRequest { request: &req, tokens: 10, turn_steps: 1, with };
+    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    rt.block_on(fx.runner(&faux, &sink).run_model(call)).unwrap()
+}
+
+/// Every `agent_paused` in the log.
+fn pauses(fx: &Fixture) -> Vec<AgentPaused> {
+    fx.events()
+        .into_iter()
+        .filter_map(|e| match e.kind {
+            EventKind::AgentPaused(p) => Some(p),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The codes of every `alert_raised` in the log.
+fn alerts(fx: &Fixture) -> Vec<AlertCode> {
+    fx.events()
+        .into_iter()
+        .filter_map(|e| match e.kind {
+            EventKind::AlertRaised(a) => Some(a.code),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_ok_model_step_stores_the_response_and_does_not_pause() {
+    let mut fx = Fixture::new();
+    let ran = model(&mut fx, vec![Ok(response())]);
+    assert_eq!(ran.completed.outcome, Outcome::Ok);
+    assert_eq!(ran.completed.output, StepOutput::Model(response()));
+    assert_eq!(fx.kinds(), ["step_started", "step_completed"]);
+    let EventKind::StepStarted(s) = fx.events()[0].kind.clone() else { panic!("step_started") };
+    assert_eq!((s.kind, s.policy, s.attempt), (StepKind::Model, EffectPolicy::Rerun, 1));
+    let input: ModelInput = serde_json::from_value(s.input).unwrap();
+    let bytes = crate::provider::serialize(&request(), &fx.def.provider);
+    assert_eq!(input.request_hash, crate::Hash::of(&bytes));
+    assert_eq!(pauses(&fx), Vec::<AgentPaused>::new());
+}
+
+#[test]
+fn events_given_with_the_call_commit_with_step_started_before_it() {
+    let mut fx = Fixture::new();
+    let delivered = NewEvent::new(EventKind::InboxDelivered(InboxDelivered {
+        items: vec![Seq(1)],
+        now: FakeClock::START,
+        more: 0,
+        text: "e".into(),
+    }));
+    model_with(&mut fx, vec![Ok(response())], vec![delivered]);
+    assert_eq!(fx.kinds(), ["inbox_delivered", "step_started", "step_completed"]);
+}
+
+#[test]
+fn fleetd_down_for_5_minutes_completes_the_step_after_it_returns_with_one_start_and_attempt_1() {
+    let mut fx = Fixture::new();
+    let mut script: Vec<_> = (0..10).map(|_| down()).collect();
+    script.push(Ok(response()));
+    let ran = model(&mut fx, script);
+    assert_eq!(ran.completed.outcome, Outcome::Ok);
+    let waited: Duration = fx.sleep.waits().iter().sum();
+    // Each wait is cut by up to 20 % (O26), so about 5 minutes.
+    assert!(waited >= Duration::from_mins(4) && waited < Duration::from_secs(400), "{waited:?}");
+    jittered(&fx.sleep.waits(), &[1, 2, 4, 8, 16, 32, 60, 60, 60, 60]);
+    assert_eq!(fx.kinds(), ["step_started", "step_completed"]);
+    assert_eq!(alerts(&fx), Vec::<AlertCode>::new());
+}
+
+#[test]
+fn fleetd_down_longer_than_fleetd_wait_raises_one_alert_for_the_outage() {
+    let mut fx = Fixture::new();
+    let mut script: Vec<_> = (0..30).map(|_| down()).collect();
+    script.push(Ok(response()));
+    let ran = model(&mut fx, script);
+    assert_eq!(ran.completed.outcome, Outcome::Ok);
+    assert_eq!(alerts(&fx), [AlertCode::FleetdUnreachable]);
+    assert_eq!(
+        fx.lines(),
+        ["alert fleetd_unreachable: fleetd is unreachable since 2026-01-01T00:00:00Z. Steps wait."]
+    );
+    // The alert and its system item commit while the step is in flight,
+    // before step_completed.
+    assert_eq!(
+        fx.kinds(),
+        ["step_started", "alert_raised", "inbox_received", "wake_decided", "step_completed"]
+    );
+    assert_eq!(pauses(&fx), Vec::<AgentPaused>::new());
+}
+
+#[test]
+fn the_fleet_kill_switch_blocks_the_model_step_with_no_retry_and_pauses_the_agent() {
+    let mut fx = Fixture::new();
+    let refused = Err(ProviderError::Refused { reason: "kill switch".into() });
+    let ran = model(&mut fx, vec![refused]);
+    assert_eq!(ran.completed.outcome, Outcome::Blocked);
+    assert_eq!(
+        ran.completed.output,
+        StepOutput::Failed { error: "blocked by fleetd: kill switch".into() }
+    );
+    assert_eq!(fx.sleep.waits(), Vec::<Duration>::new());
+    assert_eq!(pauses(&fx), [AgentPaused { by: PauseBy::Fleetd, reason: "kill switch".into() }]);
+    assert_eq!(alerts(&fx), Vec::<AlertCode>::new());
+}
+
+#[test]
+fn six_responses_from_another_upstream_end_the_step_as_error_and_pause_after_5_retries() {
+    let mut fx = Fixture::new();
+    let ran = model(&mut fx, (0..6).map(|_| other_upstream()).collect());
+    assert_eq!(ran.completed.outcome, Outcome::Error);
+    assert_eq!(fx.sleep.waits().len(), 5);
+    let StepOutput::Failed { error } = &ran.completed.output else { panic!("no response") };
+    assert!(error.contains("HTTP 200") && error.contains("5 retries"), "{error}");
+    assert_eq!(pauses(&fx).len(), 1);
+    assert_eq!(pauses(&fx)[0].by, PauseBy::Agentd);
+    assert_eq!(alerts(&fx), [AlertCode::Paused]);
+    assert_eq!(
+        fx.kinds(),
+        [
+            "step_started",
+            "step_completed",
+            "agent_paused",
+            "alert_raised",
+            "inbox_received",
+            "wake_decided"
+        ]
+    );
+    assert_eq!(fx.lines().len(), 1);
+    assert!(fx.lines()[0].starts_with("alert paused: agent paused by agentd: model step 1 failed"));
+}
+
+#[test]
+fn thirty_minutes_of_upstream_down_retries_with_no_pause_and_raises_one_alert() {
+    let mut fx = Fixture::new();
+    // 503, 502, 529 and a 200 stream with an `error` event, over and over.
+    let mut script: Vec<_> = (0..48)
+        .map(|i| match i % 4 {
+            0 => upstream(503),
+            1 => upstream(502),
+            2 => upstream(529),
+            _ => overloaded(),
+        })
+        .collect();
+    script.push(Ok(response()));
+    let ran = model(&mut fx, script);
+    assert_eq!(ran.completed.outcome, Outcome::Ok);
+    let waited: Duration = fx.sleep.waits().iter().sum();
+    assert!(waited >= Duration::from_mins(30), "{waited:?}");
+    assert_eq!(fx.attempts(Seq(1)), [1], "a retry is not a new attempt");
+    assert_eq!(fx.kinds().iter().filter(|k| **k == "step_started").count(), 1);
+    assert_eq!(pauses(&fx), Vec::<AgentPaused>::new(), "upstream down never pauses");
+    assert_eq!(alerts(&fx), [AlertCode::UpstreamDown]);
+    assert_eq!(fx.lines().len(), 1);
+    assert!(
+        fx.lines()[0].starts_with(
+            "alert upstream_down: upstream anthropic has failed since 2026-01-01T00:00:00Z: "
+        ),
+        "{}",
+        fx.lines()[0]
+    );
+    assert!(fx.lines()[0].ends_with("Steps wait and go on when it answers; no action is needed."));
+}
+
+#[test]
+fn an_upstream_down_that_recovers_within_upstream_wait_completes_ok_with_no_alert() {
+    let mut fx = Fixture::new();
+    let slow = Err(ProviderError::from_status(429, Some(Duration::from_secs(7)), "slow down"));
+    let ran = model(&mut fx, vec![slow, upstream(529), overloaded(), Ok(response())]);
+    assert_eq!(ran.completed.outcome, Outcome::Ok);
+    jittered(&fx.sleep.waits(), &[7, 2, 4]);
+    assert_eq!(pauses(&fx), Vec::<AgentPaused>::new());
+    assert_eq!(alerts(&fx), Vec::<AlertCode>::new());
+}
+
+#[test]
+fn an_outage_then_a_connect_failure_then_an_outage_raises_two_upstream_down_alerts() {
+    let mut fx = Fixture::new();
+    let mut script: Vec<_> = (0..16).map(|_| upstream(503)).collect();
+    // A call of another class ends the outage of the first.
+    script.push(down());
+    script.extend((0..12).map(|_| upstream(503)));
+    script.push(Ok(response()));
+    let ran = model(&mut fx, script);
+    assert_eq!(ran.completed.outcome, Outcome::Ok);
+    assert_eq!(alerts(&fx), [AlertCode::UpstreamDown, AlertCode::UpstreamDown]);
+    assert_eq!(fx.lines().len(), 2);
+    assert_eq!(pauses(&fx), Vec::<AgentPaused>::new());
+    assert_eq!(fx.attempts(Seq(1)), [1]);
+}
+
+#[test]
+fn a_model_step_that_ends_with_error_pauses_the_agent_and_raises_paused() {
+    let mut fx = Fixture::new();
+    let rejected = Err(ProviderError::from_status(400, None, "bad request"));
+    let ran = model(&mut fx, vec![rejected]);
+    assert_eq!(ran.completed.outcome, Outcome::Error);
+    assert!(fx.sleep.waits().is_empty(), "a rejected call is not retried");
+    assert_eq!(pauses(&fx)[0].by, PauseBy::Agentd);
+    assert_eq!(alerts(&fx), [AlertCode::Paused]);
+}
+
+#[test]
+fn a_pre_step_hook_that_blocks_a_model_step_calls_no_model_and_pauses() {
+    let mut fx =
+        Fixture::with(&hook("pre_step", "budget", &says("hook.ran", "block", "over budget")));
+    // An empty script: a call would fail the test.
+    let ran = model(&mut fx, Vec::new());
+    assert_eq!(ran.completed.outcome, Outcome::Blocked);
+    assert_eq!(
+        ran.completed.output,
+        StepOutput::Failed { error: "blocked by hook budget: over budget".into() }
+    );
+    assert_eq!(fx.work("hook.ran"), "ran\n");
+    assert_eq!(
+        fx.kinds(),
+        [
+            "step_started",
+            "hook_verdict",
+            "step_completed",
+            "agent_paused",
+            "alert_raised",
+            "inbox_received",
+            "wake_decided"
+        ]
+    );
+}
+
+#[test]
+fn a_post_step_hook_runs_once_on_a_model_step_and_its_verdict_commits_with_it() {
+    let mut fx = Fixture::with(&hook("post_step", "watch", &says("hook.ran", "allow", "ok")));
+    model(&mut fx, vec![Ok(response())]);
+    assert_eq!(fx.work("hook.ran"), "ran\n");
+    assert_eq!(fx.kinds(), ["step_started", "hook_verdict", "step_completed"]);
+}
+
+#[test]
+fn a_response_cut_at_max_tokens_adds_a_deferred_system_item_in_its_commit() {
+    let mut fx = Fixture::new();
+    let cut = Response { stop_reason: StopReason::MaxTokens, ..response() };
+    let ran = model(&mut fx, vec![Ok(cut)]);
+    assert_eq!(ran.completed.outcome, Outcome::Ok);
+    assert_eq!(fx.kinds(), ["step_started", "step_completed", "inbox_received", "wake_decided"]);
+    let EventKind::InboxReceived(item) = &fx.events()[2].kind else { panic!("no item") };
+    let n = fx.def.max_tokens;
+    assert_eq!(item.body, format!("your last response stopped at max_tokens ({n})."));
+    assert!(
+        !crate::inbox::should_wake(&fx.store(), None, crate::Timestamp(0)).unwrap(),
+        "a system item defers"
+    );
+}

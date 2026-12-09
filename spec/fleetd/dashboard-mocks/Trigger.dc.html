@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>daffy: pm trigger</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="daffy.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header class="hd"><b><a href="Main.dc.html">daffy fleet</a></b>
+<nav class="menu"><span><a href="Main.dc.html">Fleet</a></span><span><a href="FleetInbox.dc.html">Inbox</a><span class="count">10</span></span><span><a href="Alerts.dc.html">Alerts</a><span class="count">4</span></span><span><a href="Alerts.dc.html#events">Events</a></span><span><a href="Definition.dc.html">Definitions</a></span><span><a href="Main.dc.html">Procedures</a></span><span><a href="AgentTools.dc.html">Tools</a></span></nav>
+<span class="meta"><span class="wide">daffy-fleet</span> <time class="wide">Fri 4 Dec 2026 17:42:08 UTC</time> <span class="grn">live</span> <span>[<a href="#theme" onClick="{{toggleTheme}}">{{otherTheme}}</a>]</span> <span>operator [<a href="Login.dc.html">sign out</a>]</span></span></header>
+<main>
+<h1><span class="crumb"><a href="Main.dc.html">Fleet</a> &gt; </span>pm <span class="st blu">WORKING</span> <span class="gray">&#8212; project manager for Daffy</span></h1>
+<nav class="tabs"><a class="tab" href="Overview.dc.html">Overview</a><a class="tab" href="Context.dc.html">Context</a><a class="tab" href="Model.dc.html">Model</a><span class="tab cur" aria-current="page">Trigger<span class="count">1</span></span><a class="tab" href="AgentTools.dc.html">Tools</a><a class="tab" href="Harness.dc.html">Harness<span class="gray">v14</span></a><a class="tab" href="Agent.dc.html">Log</a><a class="tab" href="Children.dc.html">Children<span class="count">3</span></a></nav>
+<p id="woke" class="status"><b>Woke on</b> item <a href="#e48204">9031</a>, <code>dashboard</code> from operator, received 17:41:53: "can you draft the M4 dashboard spec outline?". Delivered at seq <a href="#e48206">48206</a>. <b>Working on it</b>: step 7 of this turn.</p>
+<p class="range">Charts: <b>last 14 d</b> | <a href="#all">all</a></p>
+<div class="row">
+<figure class="chart" data-span="6"><figcaption>Inbox items per day</figcaption><div class="legend"><span><i class="k6"></i>dashboard</span><span><i class="k5"></i>slack</span><span><i class="k7"></i>subsession</span></div><div class="plot vbars"><div class="yax"><span class="num">5</span><span class="num">2.5</span><span class="num">0</span></div><svg><line x1="0" x2="100%" y1="0" y2="0"/><line x1="0" x2="100%" y1="50%" y2="50%"/><line x1="0" x2="100%" y1="100%" y2="100%"/><svg x="93.57%" width="5.71%" height="100%"><rect class="k6" x="50%" width="24" transform="translate(-12 0)" y="80.00%" height="20.00%"><title>12-04: dashboard 1</title></rect><rect class="k5" x="50%" width="24" transform="translate(-12 0)" y="60.00%" height="20.00%"><title>12-04: slack 1</title></rect><rect class="k7" x="50%" width="24" transform="translate(-12 0)" y="20.00%" height="40.00%"><title>12-04: subsession 2</title></rect></svg></svg><div class="xax"><span class="time">11-22</span><span class="time wide">11-24</span><span class="time">11-26</span><span class="time wide">11-28</span><span class="time">11-30</span><span class="time wide">12-02</span><span class="time">12-04</span></div></div><details class="more"><summary>Inbox items per day: show table (14 rows)</summary><div class="tbox"><table class="g full zebra"><thead><tr><th class="time">Day</th><th class="num">dashboard</th><th class="num">slack</th><th class="num">subsession</th></tr></thead><tbody>
+<tr><td class="time">11-21</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">11-22</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">11-23</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">11-24</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">11-25</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">11-26</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">11-27</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">11-28</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">11-29</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">11-30</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">12-01</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">12-02</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">12-03</td><td class="num">0</td><td class="num">0</td><td class="num">0</td></tr>
+<tr><td class="time">12-04</td><td class="num">1</td><td class="num">1</td><td class="num">2</td></tr>
+</tbody></table></div>
+</details></figure>
+<figure class="chart" data-span="6"><figcaption>Delay to delivery, all time</figcaption><div class="plot vbars cat"><div class="yax"><span class="num">1</span><span class="num">0.5</span><span class="num">0</span></div><svg><line x1="0" x2="100%" y1="0" y2="0"/><line x1="0" x2="100%" y1="50%" y2="50%"/><line x1="0" x2="100%" y1="100%" y2="100%"/><svg x="1.67%" width="13.33%" height="100%"><rect class="blu" x="50%" width="24" transform="translate(-12 0)" y="0.00%" height="100.00%"><title>&lt; 10s: 1</title></rect></svg></svg><div class="xax"><span class="time">&lt; 10s</span><span class="time wide">10s-1m</span><span class="time">1m-10m</span><span class="time wide">10m-1h</span><span class="time">1h-1d</span><span class="time wide">1d+</span></div></div><details class="more"><summary>Delay to delivery, all time: show table (6 rows)</summary><div class="tbox"><table class="g full zebra"><thead><tr><th class="time">Delay</th><th class="num"></th></tr></thead><tbody>
+<tr><td class="time">&lt; 10s</td><td class="num">1</td></tr>
+<tr><td class="time">10s-1m</td><td class="num">0</td></tr>
+<tr><td class="time">1m-10m</td><td class="num">0</td></tr>
+<tr><td class="time">10m-1h</td><td class="num">0</td></tr>
+<tr><td class="time">1h-1d</td><td class="num">0</td></tr>
+<tr><td class="time">1d+</td><td class="num">0</td></tr>
+</tbody></table></div>
+</details></figure>
+</div>
+<div class="row">
+<figure class="chart" data-span="12"><figcaption>Wake decisions, all time</figcaption><p class="gray">None in range.</p></figure>
+</div>
+<div class="row">
+<figure class="chart" data-span="12"><figcaption>Arrivals by weekday and hour, UTC</figcaption><div class="plot"><table class="heat"><thead><tr><th></th><th class="time" colspan="3">00</th><th class="time wide" colspan="3">03</th><th class="time" colspan="4">06</th><th class="time wide" colspan="3">10</th><th class="time" colspan="4">13</th><th class="time wide" colspan="3">17</th><th class="time" colspan="4">20</th></tr></thead><tbody><tr><th class="id">Mon</th><td class="h0" title="Mon, 00: 0"></td><td class="h0" title="Mon, 01: 0"></td><td class="h0" title="Mon, 02: 0"></td><td class="h0" title="Mon, 03: 0"></td><td class="h0" title="Mon, 04: 0"></td><td class="h0" title="Mon, 05: 0"></td><td class="h0" title="Mon, 06: 0"></td><td class="h0" title="Mon, 07: 0"></td><td class="h0" title="Mon, 08: 0"></td><td class="h0" title="Mon, 09: 0"></td><td class="h0" title="Mon, 10: 0"></td><td class="h0" title="Mon, 11: 0"></td><td class="h0" title="Mon, 12: 0"></td><td class="h0" title="Mon, 13: 0"></td><td class="h0" title="Mon, 14: 0"></td><td class="h0" title="Mon, 15: 0"></td><td class="h0" title="Mon, 16: 0"></td><td class="h0" title="Mon, 17: 0"></td><td class="h0" title="Mon, 18: 0"></td><td class="h0" title="Mon, 19: 0"></td><td class="h0" title="Mon, 20: 0"></td><td class="h0" title="Mon, 21: 0"></td><td class="h0" title="Mon, 22: 0"></td><td class="h0" title="Mon, 23: 0"></td></tr><tr><th class="id">Tue</th><td class="h0" title="Tue, 00: 0"></td><td class="h0" title="Tue, 01: 0"></td><td class="h0" title="Tue, 02: 0"></td><td class="h0" title="Tue, 03: 0"></td><td class="h0" title="Tue, 04: 0"></td><td class="h0" title="Tue, 05: 0"></td><td class="h0" title="Tue, 06: 0"></td><td class="h0" title="Tue, 07: 0"></td><td class="h0" title="Tue, 08: 0"></td><td class="h0" title="Tue, 09: 0"></td><td class="h0" title="Tue, 10: 0"></td><td class="h0" title="Tue, 11: 0"></td><td class="h0" title="Tue, 12: 0"></td><td class="h0" title="Tue, 13: 0"></td><td class="h0" title="Tue, 14: 0"></td><td class="h0" title="Tue, 15: 0"></td><td class="h0" title="Tue, 16: 0"></td><td class="h0" title="Tue, 17: 0"></td><td class="h0" title="Tue, 18: 0"></td><td class="h0" title="Tue, 19: 0"></td><td class="h0" title="Tue, 20: 0"></td><td class="h0" title="Tue, 21: 0"></td><td class="h0" title="Tue, 22: 0"></td><td class="h0" title="Tue, 23: 0"></td></tr><tr><th class="id">Wed</th><td class="h0" title="Wed, 00: 0"></td><td class="h0" title="Wed, 01: 0"></td><td class="h0" title="Wed, 02: 0"></td><td class="h0" title="Wed, 03: 0"></td><td class="h0" title="Wed, 04: 0"></td><td class="h0" title="Wed, 05: 0"></td><td class="h0" title="Wed, 06: 0"></td><td class="h0" title="Wed, 07: 0"></td><td class="h0" title="Wed, 08: 0"></td><td class="h0" title="Wed, 09: 0"></td><td class="h0" title="Wed, 10: 0"></td><td class="h0" title="Wed, 11: 0"></td><td class="h0" title="Wed, 12: 0"></td><td class="h0" title="Wed, 13: 0"></td><td class="h0" title="Wed, 14: 0"></td><td class="h0" title="Wed, 15: 0"></td><td class="h0" title="Wed, 16: 0"></td><td class="h0" title="Wed, 17: 0"></td><td class="h0" title="Wed, 18: 0"></td><td class="h0" title="Wed, 19: 0"></td><td class="h0" title="Wed, 20: 0"></td><td class="h0" title="Wed, 21: 0"></td><td class="h0" title="Wed, 22: 0"></td><td class="h0" title="Wed, 23: 0"></td></tr><tr><th class="id">Thu</th><td class="h0" title="Thu, 00: 0"></td><td class="h0" title="Thu, 01: 0"></td><td class="h0" title="Thu, 02: 0"></td><td class="h0" title="Thu, 03: 0"></td><td class="h0" title="Thu, 04: 0"></td><td class="h0" title="Thu, 05: 0"></td><td class="h0" title="Thu, 06: 0"></td><td class="h0" title="Thu, 07: 0"></td><td class="h0" title="Thu, 08: 0"></td><td class="h0" title="Thu, 09: 0"></td><td class="h0" title="Thu, 10: 0"></td><td class="h0" title="Thu, 11: 0"></td><td class="h0" title="Thu, 12: 0"></td><td class="h0" title="Thu, 13: 0"></td><td class="h0" title="Thu, 14: 0"></td><td class="h0" title="Thu, 15: 0"></td><td class="h0" title="Thu, 16: 0"></td><td class="h0" title="Thu, 17: 0"></td><td class="h0" title="Thu, 18: 0"></td><td class="h0" title="Thu, 19: 0"></td><td class="h0" title="Thu, 20: 0"></td><td class="h0" title="Thu, 21: 0"></td><td class="h0" title="Thu, 22: 0"></td><td class="h0" title="Thu, 23: 0"></td></tr><tr><th class="id">Fri</th><td class="h0" title="Fri, 00: 0"></td><td class="h0" title="Fri, 01: 0"></td><td class="h0" title="Fri, 02: 0"></td><td class="h0" title="Fri, 03: 0"></td><td class="h0" title="Fri, 04: 0"></td><td class="h0" title="Fri, 05: 0"></td><td class="h0" title="Fri, 06: 0"></td><td class="h0" title="Fri, 07: 0"></td><td class="h0" title="Fri, 08: 0"></td><td class="h0" title="Fri, 09: 0"></td><td class="h0" title="Fri, 10: 0"></td><td class="h0" title="Fri, 11: 0"></td><td class="h0" title="Fri, 12: 0"></td><td class="h0" title="Fri, 13: 0"></td><td class="h0" title="Fri, 14: 0"></td><td class="h0" title="Fri, 15: 0"></td><td class="h0" title="Fri, 16: 0"></td><td class="h5" title="Fri, 17: 4"></td><td class="h0" title="Fri, 18: 0"></td><td class="h0" title="Fri, 19: 0"></td><td class="h0" title="Fri, 20: 0"></td><td class="h0" title="Fri, 21: 0"></td><td class="h0" title="Fri, 22: 0"></td><td class="h0" title="Fri, 23: 0"></td></tr><tr><th class="id">Sat</th><td class="h0" title="Sat, 00: 0"></td><td class="h0" title="Sat, 01: 0"></td><td class="h0" title="Sat, 02: 0"></td><td class="h0" title="Sat, 03: 0"></td><td class="h0" title="Sat, 04: 0"></td><td class="h0" title="Sat, 05: 0"></td><td class="h0" title="Sat, 06: 0"></td><td class="h0" title="Sat, 07: 0"></td><td class="h0" title="Sat, 08: 0"></td><td class="h0" title="Sat, 09: 0"></td><td class="h0" title="Sat, 10: 0"></td><td class="h0" title="Sat, 11: 0"></td><td class="h0" title="Sat, 12: 0"></td><td class="h0" title="Sat, 13: 0"></td><td class="h0" title="Sat, 14: 0"></td><td class="h0" title="Sat, 15: 0"></td><td class="h0" title="Sat, 16: 0"></td><td class="h0" title="Sat, 17: 0"></td><td class="h0" title="Sat, 18: 0"></td><td class="h0" title="Sat, 19: 0"></td><td class="h0" title="Sat, 20: 0"></td><td class="h0" title="Sat, 21: 0"></td><td class="h0" title="Sat, 22: 0"></td><td class="h0" title="Sat, 23: 0"></td></tr><tr><th class="id">Sun</th><td class="h0" title="Sun, 00: 0"></td><td class="h0" title="Sun, 01: 0"></td><td class="h0" title="Sun, 02: 0"></td><td class="h0" title="Sun, 03: 0"></td><td class="h0" title="Sun, 04: 0"></td><td class="h0" title="Sun, 05: 0"></td><td class="h0" title="Sun, 06: 0"></td><td class="h0" title="Sun, 07: 0"></td><td class="h0" title="Sun, 08: 0"></td><td class="h0" title="Sun, 09: 0"></td><td class="h0" title="Sun, 10: 0"></td><td class="h0" title="Sun, 11: 0"></td><td class="h0" title="Sun, 12: 0"></td><td class="h0" title="Sun, 13: 0"></td><td class="h0" title="Sun, 14: 0"></td><td class="h0" title="Sun, 15: 0"></td><td class="h0" title="Sun, 16: 0"></td><td class="h0" title="Sun, 17: 0"></td><td class="h0" title="Sun, 18: 0"></td><td class="h0" title="Sun, 19: 0"></td><td class="h0" title="Sun, 20: 0"></td><td class="h0" title="Sun, 21: 0"></td><td class="h0" title="Sun, 22: 0"></td><td class="h0" title="Sun, 23: 0"></td></tr></tbody></table><div class="ramp"><span class="num">0</span><i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><i class="h5"></i><span class="num">4</span></div></div></figure>
+</div>
+<h2>Messages from this dashboard</h2>
+<p class="gray small">Only items with source <code>dashboard</code> and the agent's <code>send</code> to <code>dashboard</code>. Slack and agent traffic is in the inbox items below.</p>
+<div id="transcript"><div class="tbox"><table class="g full"><thead><tr><th class="time wide">Time</th><th class="id wide">From</th><th class="prose">Message</th><th class="id wide">Seq</th></tr></thead><tbody>
+<sc-for list="{{thread}}" as="m" hint-placeholder-count="6">
+<tr><td class="time wide">{{m.t}}</td><td class="id wide">{{m.from}}</td><td class="prose"><span class="narrow gray">{{m.from}}, {{m.t}}</span>{{m.text}}</td><td class="id wide"><a href="#e{{m.seq}}">{{m.seq}}</a></td></tr>
+</sc-for>
+</tbody></table></div>
+<p class="pager">3 of 41 messages. <a href="#older">Older</a></p>
+</div>
+<form id="send" method="post" action="#send"><fieldset>
+<legend>Send a message to pm</legend>
+<label for="msg" class="small gray">Arrives in pm's inbox with source <code>dashboard</code>, from you. The agent replies with <code>send</code> to <code>dashboard</code>.</label>
+<textarea id="msg" name="text" rows="4"></textarea>
+<div class="bar"><button type="button">Send</button><span class="small gray">pm is WORKING: the item is delivered at the next step boundary.</span></div>
+</fieldset></form>
+<div id="timers">
+<h2>Timers (3 pending)</h2>
+<div class="tbox"><table class="g full"><thead><tr><th class="time wide">Fires</th><th class="num">In</th><th class="st wide">Repeat</th><th class="prose">Reason</th><th class="id wide">Set</th></tr></thead><tbody>
+<tr><td class="time wide">2026-12-04 18:30 -08:00</td><td class="num"><span title="2026-12-04 18:30 -08:00">48m</span></td><td class="st wide">once</td><td class="prose">re-check CI on build-24c1df0</td><td class="id wide"><a href="#e48196">seq 48196</a></td></tr>
+<tr><td class="time wide">2026-12-04 22:00 -08:00</td><td class="num"><span title="2026-12-04 22:00 -08:00">4h 18m</span></td><td class="st wide">1d</td><td class="prose">nightly check</td><td class="id wide"><a href="#e2210">seq 2210</a></td></tr>
+<tr><td class="time wide">2026-12-07 09:00 -08:00</td><td class="num"><span title="2026-12-07 09:00 -08:00">2d 15h</span></td><td class="st wide">7d</td><td class="prose">roadmap review</td><td class="id wide"><a href="#e30114">seq 30114</a></td></tr>
+</tbody></table></div>
+</div>
+<h2>Channels</h2>
+<div class="tbox"><table class="g full stack" id="channels"><thead><tr><th class="id">Family</th><th class="st">State</th><th class="code">Allowed senders</th><th class="code">Sends to</th></tr></thead><tbody>
+<tr><td class="id">cli</td><td class="st" data-head="State"><span class="grn">up</span></td><td class="code" data-head="Allowed senders"><span class="gray">-</span></td><td class="code" data-head="Sends to">cli</td></tr>
+<tr><td class="id">slack</td><td class="st" data-head="State"><span class="grn">up</span></td><td class="code" data-head="Allowed senders">U0123, U0456</td><td class="code" data-head="Sends to">slack:#daffy</td></tr>
+<tr><td class="id">agent</td><td class="st" data-head="State"><span class="grn">up</span></td><td class="code" data-head="Allowed senders"><span class="gray">-</span></td><td class="code" data-head="Sends to">agent:*</td></tr>
+<tr><td class="id">dashboard</td><td class="st" data-head="State"><span class="grn">up</span></td><td class="code" data-head="Allowed senders"><span class="gray">-</span></td><td class="code" data-head="Sends to">dashboard</td></tr>
+</tbody></table></div>
+<h2>Inbox summary</h2>
+<dl class="kv" id="inbox-summary" data-label="20">
+<dt>Pending</dt><dd class="st">1 item (0 deferred)</dd>
+<dt>Received, 24 h</dt><dd class="st">63 items</dd>
+<dt>By source, 24 h</dt><dd class="prose">slack 31, timer 18, agent 9, dashboard 4, system 1</dd>
+<dt>Dropped (wake), 24 h</dt><dd class="st">0 items</dd>
+<dt>Last delivery</dt><dd class="st"><span title="2026-12-04 17:41 -08:00">12-04 17:41:54</span>, seq <a href="#e48206">48206</a></dd>
+</dl>
+<h2>Last envelope delivered</h2>
+<div id="envelope"><pre class="code">&lt;envelope now="2026-12-04 09:41 -08:00 (Fri)" last_activity="4m ago"&gt;
+&lt;item id="9031" source="dashboard" from="operator"
+      sent="2026-12-04 09:41 -08:00 (1s ago)"&gt;
+can you draft the M4 dashboard spec outline?
+&lt;/item&gt;
+&lt;/envelope&gt;</pre>
+</div>
+<h2>Definition fields</h2>
+<details class="more"><summary>show the 11 fields</summary>
+<dl class="kv" id="fields" data-label="32">
+<dt>channels.enabled</dt><dd class="code">["cli", "slack", "agent", "dashboard"]</dd><dd class="note">core/channels.md</dd>
+<dt>channels.send_to</dt><dd class="code">["slack:#daffy", "dashboard", "agent:*"]</dd><dd class="note">core/channels.md</dd>
+<dt>channels.down_alert</dt><dd class="code">"5m"</dd><dd class="note">core/channels.md</dd><dd class="note">default</dd>
+<dt>channels.ambient_wake</dt><dd class="code">"off"</dd><dd class="note">core/inbox.md</dd><dd class="note">default</dd>
+<dt>channels.slack.allow_from</dt><dd class="code">["U0123", "U0456"]</dd><dd class="note">core/inbox.md</dd>
+<dt>channels.cli.max_text</dt><dd class="code">102400</dd><dd class="note">agentd/channels/cli.md</dd><dd class="note">default</dd>
+<dt>channels.cli.follow_buffer</dt><dd class="code">10000</dd><dd class="note">agentd/channels/cli.md</dd><dd class="note">default</dd>
+<dt>operator.address</dt><dd class="code">"dashboard"</dd><dd class="note">core/channels.md</dd>
+<dt>operator.slack</dt><dd class="code">"U0123"</dd><dd class="note">agentd/channels/slack.md</dd>
+<dt>limits.envelope_items</dt><dd class="code">100</dd><dd class="note">core/inbox.md</dd><dd class="note">default</dd>
+<dt>limits.envelope_bytes</dt><dd class="code">51200</dd><dd class="note">core/inbox.md</dd><dd class="note">default</dd>
+</dl>
+</details>
+<h2>Inbox items</h2>
+<div id="items"><div class="tbox"><table class="g full zebra"><thead><tr><th class="id">Id</th><th class="time wide">Received</th><th class="id wide">Source</th><th class="id wide">From</th><th class="st">State</th><th class="prose">Body</th></tr></thead><tbody>
+<sc-for list="{{items}}" as="i" hint-placeholder-count="12">
+<tr class="{{i.cls}}"><td class="id"><a href="#e{{i.id}}">{{i.id}}</a></td><td class="time wide">{{i.t}}</td><td class="id wide">{{i.src}}</td><td class="id wide">{{i.from}}</td><td class="st"><span class="{{i.stCls}}">{{i.st}}</span></td><td class="prose">{{i.body}}</td></tr>
+</sc-for>
+</tbody></table></div>
+<p class="pager">4 of 9,032 items. <a href="#more">Older items</a></p>
+</div>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"dark"},"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const thread = [
+      { t: 'Fri 17:41', from: 'operator', text: 'can you draft the M4 dashboard spec outline?', seq: '48204' },
+      { t: 'Fri 16:02', from: 'pm', text: 'Soak hour 17 green. Nothing needs you.', seq: '47960' },
+      { t: 'Fri 16:01', from: 'operator', text: 'status?', seq: '47952' }
+    ];
+    const I = (id, t, src, from, st, body) => ({ id, t, src, from, st, body,
+      stCls: st === 'pending' ? 'amb' : st === 'skipped' ? 'gray' : '',
+      cls: st === 'pending' ? 'warn' : '' });
+    const items = [
+      I('9032', '17:42:08', 'slack:#daffy/1742.10', 'U0456', 'pending', 'is the nightly still on for 22:00?'),
+      I('9031', '17:41:53', 'dashboard', 'operator', 'delivered', 'can you draft the M4 dashboard spec outline?'),
+      I('9030', '17:30:00', 'timer', 'pm', 'delivered', 'hourly soak check'),
+      I('9029', '16:58:12', 'subsession:lead', 'pm/lead', 'delivered', 'M9 core reads: PR #74 is green; review?')
+    ];
+    const theme = (this.state && this.state.theme) || this.props.theme || 'dark';
+    const toggleTheme = (e) => { if (e) e.preventDefault(); this.setState({ theme: theme === 'dark' ? 'light' : 'dark' }); };
+    return { thread, items, theme, otherTheme: theme === 'dark' ? 'light' : 'dark', toggleTheme };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+event: message_start
+data: {"message":{"content":[],"id":"msg_bdrk_w7mpbp7r57z2qiwg5jwootbna43czqirey5kkyr55ei6n3ndyw4a","provider":"Amazon Bedrock","role":"assistant","type":"message","usage":{"cache_creation_input_tokens":500,"cache_read_input_tokens":5122,"cost":0.0059724,"input_tokens":2,"output_tokens":47}},"type":"message_start"}
+
+event: content_block_start
+data: {"content_block":{"caller":{"type":"direct"},"id":"toolu_bdrk_01EZfWyLv65kEajwenbqLzrX","input":{"path":"state.md"},"name":"read","type":"tool_use"},"index":0,"type":"content_block_start"}
+
+event: content_block_stop
+data: {"index":0,"type":"content_block_stop"}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"},"type":"message_delta","usage":{"cache_creation_input_tokens":500,"cache_read_input_tokens":5122,"cost":0.0059724,"input_tokens":2,"output_tokens":47}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

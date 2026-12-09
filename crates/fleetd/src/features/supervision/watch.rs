@@ -1,0 +1,285 @@
+//! The watch (start step 6, "the supervision loop"): each tick it copies
+//! replica alerts, probes the unit of each silent agent, raises
+//! `agent_down` once per episode, and every `supervision.vm_poll` asks
+//! exe.dev for the VMs. [`view`] is one agent's [`View`], for
+//! `fleet_status`, the tick and the dashboard.
+
+use std::time::Duration;
+
+use daffy_core::fleet::definitions as defs;
+use daffy_core::fleet::supervision::status::{self, ReplicaView, Usage};
+use daffy_core::fleet::supervision::{self as sup, Inputs, Status, Unit, alerts};
+use daffy_core::fleet::{AgentName, FleetDb};
+use daffy_core::{Seq, Timestamp, replica};
+use serde::{Serialize, Serializer};
+use serde_json::{Value, json};
+
+use super::{Probe, Sup};
+use crate::blocking;
+use crate::exe_api::{ExecError, SW};
+use crate::fleet::error_body;
+
+/// How often the watch looks.
+const TICK: Duration = Duration::from_secs(1);
+/// The code of an outage of `daffy-exe-api` (`fleetd/supervision.md`, "Failures").
+pub(super) const EXE_API_DOWN: &str = "exe_api_down";
+const AGENT_DOWN: &str = "agent_down";
+
+pub(super) async fn run(s: Sup) {
+    // The first `ls` waits one `vm_poll`: until then a VM's state is unknown.
+    let mut poll_at = tokio::time::Instant::now() + s.fleet.settings().vm_poll;
+    loop {
+        tokio::time::sleep(TICK).await;
+        if tokio::time::Instant::now() >= poll_at {
+            poll_vms(&s).await;
+            poll_at = tokio::time::Instant::now() + s.fleet.settings().vm_poll;
+        }
+        let f = s.fleet.clone();
+        let agents = blocking(move || {
+            let db = f.reader().map_err(|e| error_body(&e))?;
+            sup::agents(db.db()).map_err(|e| error_body(&e))
+        })
+        .await
+        .unwrap_or_default();
+        for agent in agents {
+            if let Ok(name) = AgentName::parse(&agent) {
+                look(&s, &name).await;
+            }
+        }
+    }
+}
+
+/// One agent: its replica alerts, a probe if silent, and `agent_down`.
+async fn look(s: &Sup, agent: &AgentName) {
+    let (f, a) = (s.fleet.clone(), agent.clone());
+    let _ = blocking(move || {
+        let path = replica::file(f.data(), a.as_str());
+        f.write(|db| alerts::scan(db, &a, &path)).map_err(|e| error_body(&e))
+    })
+    .await;
+    let Some((mut now, mut down)) = status_of(s, agent).await else { return };
+    if now == Status::Silent && probe_due(s, agent.as_str()) {
+        probe(s, agent.as_str()).await;
+        (now, down) = status_of(s, agent).await.unwrap_or((now, down));
+    }
+    let name = agent.as_str();
+    if !down {
+        s.seen().down.remove(name);
+        return;
+    }
+    if !s.seen().down.insert(name.to_owned()) {
+        return;
+    }
+    let unit = s.seen().probes.get(name).map(|p| p.unit.clone());
+    let journal = if matches!(now, Status::Failed | Status::CrashLoop) {
+        s.exe
+            .exec(&format!("ssh {name} {SW}/journalctl -u agentd -n 20 -o cat"))
+            .await
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let text = status::agent_down(name, &now, unit.as_ref(), &journal);
+    super::raise(&s.fleet, name, AGENT_DOWN, text).await;
+}
+
+/// The agent's status, and whether it raises `agent_down`.
+async fn status_of(s: &Sup, agent: &AgentName) -> Option<(Status, bool)> {
+    let (s, a) = (s.clone(), agent.clone());
+    blocking(move || {
+        let db = s.fleet.reader().map_err(|e| error_body(&e))?;
+        let (view, down) = view(&s, &db, &a);
+        Ok((view.status, down))
+    })
+    .await
+    .ok()
+}
+
+/// A silent agent is probed every third of `silent_after`.
+fn probe_due(s: &Sup, agent: &str) -> bool {
+    let now = s.fleet.clock().now();
+    let every = s.fleet.settings().silent_after / 3;
+    s.seen().probes.get(agent).is_none_or(|p| now.saturating_since(p.at) >= every)
+}
+
+async fn probe(s: &Sup, agent: &str) {
+    let answer = s.exe.exec(&probe_command(agent)).await;
+    // A command that ran and failed (the VM is stopping) is no outage.
+    exe_api(s, !matches!(answer, Err(ExecError::Api(_)))).await;
+    let Ok(text) = answer else { return };
+    let unit = Unit::parse(&text);
+    let now = s.fleet.clock().now();
+    let window = s.fleet.settings().silent_after;
+    let mut seen = s.seen();
+    let probe = seen.probes.entry(agent.to_owned()).or_insert_with(|| Probe {
+        at: now,
+        unit: Unit::default(),
+        samples: Vec::new(),
+    });
+    probe.at = now;
+    probe.samples.retain(|(at, _)| now.saturating_since(*at) <= window);
+    probe.samples.push((now, unit.n_restarts));
+    probe.unit = unit;
+}
+
+/// The probe of a silent agent's unit (`fleetd/supervision.md`, "exe.dev access").
+/// `vm-live` exe-api-probe runs the same command.
+fn probe_command(agent: &str) -> String {
+    format!(
+        "ssh {agent} {SW}/systemctl show agentd -p ActiveState,SubState,Result,NRestarts,ExecMainStatus"
+    )
+}
+
+/// Records whether `daffy-exe-api` answered; the first failure of an
+/// outage raises one alert.
+pub(super) async fn exe_api(s: &Sup, ok: bool) {
+    let first = {
+        let mut seen = s.seen();
+        let first = !ok && !seen.exe_down;
+        seen.exe_down = !ok;
+        first
+    };
+    if first {
+        let text = "fleetd cannot reach daffy-exe-api: VM and unit states are unknown, so a silent agent stays silent. Check the integration on the fleet VM (exe.dev integrations).";
+        let quiet = s.fleet.settings().alert_quiet;
+        super::raise_every(&s.fleet, None, EXE_API_DOWN, text.into(), quiet).await;
+    }
+}
+
+async fn poll_vms(s: &Sup) {
+    let answer =
+        s.exe.exec("ls --json").await.map_err(|e| e.to_string()).and_then(|t| status::vms(&t));
+    exe_api(s, answer.is_ok()).await;
+    if let Ok(vms) = answer {
+        s.seen().vms = Some(vms);
+    }
+}
+
+/// One agent's status and view (`fleetd/supervision.md`, "Agent status"):
+/// the JSON of `fleet_status`, and what the dashboard shows.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct View {
+    pub agent: String,
+    pub status: Status,
+    /// The reason of each mark.
+    pub held: Option<String>,
+    pub stopped: Option<String>,
+    pub rejected: Option<String>,
+    pub vm: Option<String>,
+    pub unit: Option<Unit>,
+    pub last_contact: Timestamp,
+    pub replicated_seq: Seq,
+    pub agent_seq: Seq,
+    pub lag: u64,
+    /// The running and the latest definition version.
+    pub running: Option<u64>,
+    pub latest: Option<u64>,
+    #[serde(serialize_with = "started_json")]
+    pub started: Option<(Timestamp, String)>,
+    #[serde(serialize_with = "usage_json")]
+    pub usage: Usage,
+    /// The code of each open alert, once.
+    pub alerts: Vec<String>,
+}
+
+/// One agent's view from `db` (a reader), its replica and what fleetd has
+/// seen; with whether its status raises `agent_down`.
+pub(super) fn view(s: &Sup, db: &FleetDb, agent: &AgentName) -> (View, bool) {
+    let name = agent.as_str();
+    let now = s.fleet.clock().now();
+    let path = replica::file(s.fleet.data(), name);
+    let rv = status::replica_view(&path).unwrap_or_default();
+    let held = sup::held(db.db(), name).ok().flatten();
+    let stopped = sup::stopped(db.db(), name).ok().flatten();
+    let rejected = sup::rejection(db.db(), name).ok().flatten();
+    let marks =
+        Marks { held: held.is_some(), stopped: stopped.is_some(), rejected: rejected.is_some() };
+    let input = inputs(s, &rv, marks, name, now);
+    let status = status::status(&input);
+    let down = status::raises_down(&input, &status);
+    let mut alerts: Vec<String> = Vec::new();
+    for o in sup::acks::open(db.db(), Some(name)).unwrap_or_default() {
+        if !alerts.contains(&o.alert.code) {
+            alerts.push(o.alert.code);
+        }
+    }
+    let view = View {
+        agent: name.to_owned(),
+        status,
+        held,
+        stopped,
+        rejected,
+        vm: input.vm,
+        unit: input.unit,
+        last_contact: input.last_contact,
+        replicated_seq: rv.replicated_seq,
+        agent_seq: rv.agent_seq,
+        lag: rv.agent_seq.get().saturating_sub(rv.replicated_seq.get()),
+        running: replica::running(&path).ok().flatten(),
+        latest: defs::latest(db.db(), agent).ok().map(|v| v.meta.version),
+        started: rv.started,
+        usage: status::usage(db.db(), name, now).unwrap_or_default(),
+        alerts,
+    };
+    (view, down)
+}
+
+#[expect(clippy::ref_option, reason = "serde's serialize_with takes &T")]
+fn started_json<S: Serializer>(v: &Option<(Timestamp, String)>, s: S) -> Result<S::Ok, S::Error> {
+    v.as_ref().map(|(ts, binary)| json!({"ts": ts, "binary": binary})).serialize(s)
+}
+
+fn usage_json<S: Serializer>(u: &Usage, s: S) -> Result<S::Ok, S::Error> {
+    usage_value(u).serialize(s)
+}
+
+/// The `usage` of a view: an agent's, or a child's (`fleet_status`).
+pub(super) fn usage_value(u: &Usage) -> Value {
+    json!({
+        "calls": u.calls,
+        "cost": daffy_core::units::Usd(u.cost_micros).to_string(),
+        "input_tokens": u.input_tokens,
+        "output_tokens": u.output_tokens,
+        "cache_read": u.cache_read,
+        "cache_write": u.cache_write,
+        "cache_hit_rate": u.cache_hit_rate(),
+    })
+}
+
+/// The operator's and replication's marks on an agent, from `fleet.db`.
+#[derive(Clone, Copy)]
+struct Marks {
+    held: bool,
+    stopped: bool,
+    rejected: bool,
+}
+
+fn inputs(s: &Sup, r: &ReplicaView, m: Marks, agent: &str, now: Timestamp) -> Inputs {
+    let seen = s.seen();
+    let heard = r.last_contact.is_some() || seen.contact.contains_key(agent);
+    let contact = [Some(s.started), r.last_contact, seen.contact.get(agent).copied()]
+        .into_iter()
+        .flatten()
+        .max()
+        .unwrap_or(s.started);
+    // A probe counts while the agent has not been heard from since.
+    let probe = seen.probes.get(agent).filter(|p| p.at >= contact);
+    let restarts = probe.map_or(0, |p| {
+        let first = p.samples.first().map_or(0, |(_, n)| *n);
+        p.unit.n_restarts.saturating_sub(first)
+    });
+    Inputs {
+        vm: seen.vms.as_ref().and_then(|v| v.get(agent).cloned()),
+        unit: probe.map(|p| p.unit.clone()),
+        restarts,
+        last_contact: contact,
+        heard,
+        now,
+        silent_after: s.fleet.settings().silent_after,
+        rejected: m.rejected,
+        stopped: m.stopped,
+        held: m.held,
+        paused: r.paused,
+        working: r.working,
+    }
+}
