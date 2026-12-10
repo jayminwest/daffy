@@ -430,8 +430,8 @@ whose waiting run was replaced has no `build-<sha12>`; a push that changes only 
 no run and publishes nothing. When `check-all` or `vm-tests` fails on
 `main`, job `diagnose` posts the run's facts with one curl to the
 `ci-failure` procedure's trigger URL (`procedures/ci-failure.js`,
-`fleetd/procedures.md`, "Trigger URL"): the repository variable
-`DAFFY_PROC_URL` and the secret `DAFFY_PROC_TOKEN`. With either unset it
+`fleetd/procedures.md`, "Trigger URL"): the repository secrets
+`DAFFY_PROC_URL` (it names the fleet's host) and `DAFFY_PROC_TOKEN`. With either unset it
 does nothing, and a failed curl is a warning, never a failed job.
 
 On a VM, as root: `daffy-deploy <sha12> [--from <dir>] [--reboot]`. `--from` takes
