@@ -42,6 +42,7 @@ bullet with the area in bold.
 
 ### Changed
 
+- **CI**: job `diagnose` reads the trigger URL from the secret `DAFFY_PROC_URL`, not from a variable, since it names the fleet's host: run `gh secret set DAFFY_PROC_URL` and delete the variable; until then the job does nothing. The Attic cache step masks the cache server's bare host (and host:port) in the job's logs and its curl and `attic` commands print nothing, so a host that does not resolve is no longer named. (daffy-b59e)
 - **CI**: the Attic cache's URL is read from the secret `ATTIC_ENDPOINT`, not from a variable, so logs mask it. Set the secret before the next run; until then `vm-tests` uses the GitHub Actions cache. (daffy-bbc64d)
 - **Agents**: `agents/pm.toml` holds placeholder Slack ids. Put the real ids in the copy you push (`docs/runbooks/definitions.md`); never push the repo file as it is. (daffy-bbc64d)
 - **Repo**: docs, specs, tests and the tracker use placeholder hosts and ids (`my-fleet.exe.xyz`, `U0EXAMPLE01`), and `.mulch/` is gone. (daffy-bbc64d)

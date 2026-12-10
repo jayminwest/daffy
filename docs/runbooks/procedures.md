@@ -82,8 +82,12 @@ the dashboard.
 ```
 ssh my-fleet.exe.xyz daffy proc token add ci-failure     # printed once
 gh secret set DAFFY_PROC_TOKEN                              # paste it
-gh variable set DAFFY_PROC_URL --body https://my-fleet.exe.xyz:8001/proc/ci-failure
+gh secret set DAFFY_PROC_URL --body https://my-fleet.exe.xyz:8001/proc/ci-failure
 ```
+
+Both are secrets: the URL names the fleet's host, and the logs of a public
+repository are public. The job's curl prints no error text, so a failed
+call shows only as its warning.
 
 With either unset, job `diagnose` prints that it did nothing. Check the
 URL from outside exe.dev (Q9):

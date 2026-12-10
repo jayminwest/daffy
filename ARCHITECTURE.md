@@ -114,7 +114,7 @@ other opt-in: with the variables `ATTIC_CACHE`, `TS_CLIENT_ID` and
 `TS_AUDIENCE` (a Tailscale workload identity federation credential for
 this repository that can create `tag:ci` keys; no Tailscale secret) and
 the secrets `ATTIC_ENDPOINT` (its URL on the tailnet; a secret so that
-logs mask it) and `ATTIC_TOKEN` (push and pull on that cache only) set, and Cachix not, `vm-tests` joins the tailnet
+logs mask it, and the step masks its bare host too) and `ATTIC_TOKEN` (push and pull on that cache only) set, and Cachix not, `vm-tests` joins the tailnet
 as an ephemeral `tag:ci` node, substitutes from it and pushes the build closures of the
 flake checks; an unreachable server falls back to the GitHub Actions cache
 with a warning. `check:ci-parity` holds only the `check-all` job to

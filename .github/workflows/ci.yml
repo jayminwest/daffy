@@ -11,7 +11,8 @@
 #   closures signed with NIX_SIGNING_KEY, and the oldest build-* prereleases
 #   past KEEP_BUILDS deleted. These are never v* releases (release.yml).
 # - diagnose: on main, when either fails, one curl starts the CI-failure
-#   diagnosis procedure on the fleet (a no-op while its URL or token is unset).
+#   diagnosis procedure on the fleet (a no-op while its URL or token, both
+#   secrets, is unset).
 #
 # The Nix store cache (cache-nix-action, GitHub Actions cache, no secret):
 # keyed on what the Rust dependencies derivation (nix/package.nix) and
@@ -29,7 +30,8 @@
 # Attic instead (opt-in, daffy-050c): a self-hosted Attic server reached
 # over Tailscale. When the variables ATTIC_CACHE, TS_CLIENT_ID and
 # TS_AUDIENCE and the secrets ATTIC_ENDPOINT (its URL names the tailnet, so
-# it is a secret: masked in logs) and ATTIC_TOKEN are all set (and
+# it is a secret: masked in logs, and the Attic cache step masks its bare
+# host too and prints nothing of its own, daffy-b59e) and ATTIC_TOKEN are all set (and
 # Cachix is not), vm-tests joins the tailnet as an ephemeral tag:ci node by
 # workload identity federation (GitHub's OIDC token; no Tailscale secret),
 # substitutes from that cache and pushes the build closures of the flake
@@ -132,10 +134,19 @@ jobs:
         env:
           ATTIC_ENDPOINT: ${{ secrets.ATTIC_ENDPOINT }}
           ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
+        # GitHub masks the secret only as the whole URL. curl, attic and nix
+        # name the bare host (`Could not resolve host: ...`), so mask the
+        # host and host:port first, for this step and the rest of the job,
+        # and let no command here print (daffy-b59e).
         run: |
+          hostport=${ATTIC_ENDPOINT#*://}; hostport=${hostport%%/*}; hostport=${hostport##*@}
+          host=${hostport%%:*}
+          if [ -n "$hostport" ]; then echo "::add-mask::$hostport"; fi
+          if [ -n "$host" ]; then echo "::add-mask::$host"; fi
           nix profile install --inputs-from . nixpkgs#attic-client
-          if curl -fsS --max-time 15 -o /dev/null "$ATTIC_ENDPOINT" &&
-            attic login ci "$ATTIC_ENDPOINT" "$ATTIC_TOKEN" && attic use "ci:$ATTIC_CACHE"; then
+          if curl -fs --max-time 15 -o /dev/null "$ATTIC_ENDPOINT" 2>/dev/null &&
+            attic login ci "$ATTIC_ENDPOINT" "$ATTIC_TOKEN" >/dev/null 2>&1 &&
+            attic use "ci:$ATTIC_CACHE" >/dev/null 2>&1; then
             echo "on=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::the Attic cache (ATTIC_ENDPOINT) is unreachable; using the GitHub Actions cache"
@@ -269,6 +280,7 @@ jobs:
         # worth caching. Attic skips what cache.nixos.org already has.
         if: ${{ !cancelled() && steps.attic.outputs.on == 'true' }}
         # A stuck push must not hold a finished job open (daffy-afbe39).
+        # Its output stays: the Attic cache step masked the server's host.
         timeout-minutes: 10
         continue-on-error: true
         run: |
@@ -287,10 +299,12 @@ jobs:
   # The CI-failure diagnosis (procedures/ci-failure.js; fleetd/procedures.md,
   # "Trigger URL"): when check-all or vm-tests fails on main, one curl posts
   # the run's facts to the procedure's trigger URL on the fleet, which reads
-  # the logs and sends a diagnosis to daffy-pm. A no-op until the variable
-  # DAFFY_PROC_URL (https://<fleet vm>.exe.xyz:8001/proc/ci-failure) and the
-  # secret DAFFY_PROC_TOKEN (`daffy proc token add ci-failure`) are both
-  # set, and never a failure of its own: the run has already failed.
+  # the logs and sends a diagnosis to daffy-pm. A no-op until the secrets
+  # DAFFY_PROC_URL (https://<fleet vm>.exe.xyz:8001/proc/ci-failure; it
+  # names the fleet's host, so it is a secret and curl prints no error
+  # text, daffy-b59e) and DAFFY_PROC_TOKEN (`daffy proc token add
+  # ci-failure`) are both set, and never a failure of its own: the run has
+  # already failed.
   diagnose:
     needs: [check-all, vm-tests]
     if: failure() && github.event_name == 'push'
@@ -300,7 +314,7 @@ jobs:
     steps:
       - name: Start the CI-failure diagnosis
         env:
-          DAFFY_PROC_URL: ${{ vars.DAFFY_PROC_URL }}
+          DAFFY_PROC_URL: ${{ secrets.DAFFY_PROC_URL }}
           DAFFY_PROC_TOKEN: ${{ secrets.DAFFY_PROC_TOKEN }}
           CHECK_ALL: ${{ needs.check-all.result }}
           VM_TESTS: ${{ needs.vm-tests.result }}
@@ -315,7 +329,7 @@ jobs:
             --arg check_all "$CHECK_ALL" --arg vm_tests "$VM_TESTS" \
             '{repo: $repo, sha: $sha, ref: $ref, run_id: $run_id, run_attempt: $run_attempt,
               run_url: $run_url, jobs: {"check-all": $check_all, "vm-tests": $vm_tests}}' > event.json
-          curl -fsS --max-time 30 -X POST "$DAFFY_PROC_URL" \
+          curl -fs --max-time 30 -X POST "$DAFFY_PROC_URL" \
             -H "Authorization: Bearer $DAFFY_PROC_TOKEN" \
             -H "Content-Type: application/json" --data-binary @event.json ||
             echo "::warning::the CI-failure diagnosis did not start (DAFFY_PROC_URL)"
