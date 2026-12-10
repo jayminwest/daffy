@@ -8,6 +8,11 @@
 # flake.lock) do; the package builds the workspace on top of it. CI keeps
 # `deps` in its Nix store cache (ci.yml), so a commit rebuilds only the
 # workspace crates. `commit` stays out of `deps`.
+#
+# `passthru.xtask` (flake output `packages.xtask`): the xtask binary alone, on
+# the same `deps`, for an agent VM that runs `xtask dash-audit --url` without
+# cargo (`daffy.agent.extraPackages`, agentd/vm.md, "NixOS options";
+# daffy-db597a). It finds the repo by DAFFY_REPO or the working directory.
 { lib, pkgs, crane, cmake, perl, src, commit ? "unknown" }:
 let
   pin = (builtins.fromTOML (builtins.readFile (src + "/rust-toolchain.toml"))).toolchain.channel;
@@ -36,9 +41,16 @@ let
     # `cargo build` alone: the package never runs `cargo check`.
     cargoCheckCommand = "true";
   });
+  xtask = craneLib.buildPackage (common // {
+    pname = "xtask";
+    cargoArtifacts = deps;
+    cargoExtraArgs = "--locked --package xtask";
+    meta.mainProgram = "xtask";
+  });
 in
 craneLib.buildPackage (common // {
   cargoArtifacts = deps;
   env.DAFFY_COMMIT = commit;
+  passthru = { inherit xtask; };
   meta.mainProgram = "daffy";
 })

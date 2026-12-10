@@ -52,6 +52,7 @@ const ON_PATH: &[&str] = &[
     "google-chrome-stable",
     "chromium",
     "chromium-browser",
+    "chrome-headless-shell",
     "chrome",
     "microsoft-edge",
     "brave-browser",
@@ -392,6 +393,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xtask-chrome-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("chromium"), "").unwrap();
+        let only_shell = std::env::temp_dir().join(format!("xtask-shell-{}", std::process::id()));
+        std::fs::create_dir_all(&only_shell).unwrap();
+        std::fs::write(only_shell.join("chrome-headless-shell"), "").unwrap();
+        assert_eq!(
+            find_chrome(None, only_shell.as_os_str(), &[]).unwrap(),
+            only_shell.join("chrome-headless-shell")
+        );
+        std::fs::remove_dir_all(&only_shell).unwrap();
         let path = std::env::join_paths([Path::new("/nonexistent"), &dir]).unwrap();
         assert_eq!(find_chrome(None, &path, &[]).unwrap(), dir.join("chromium"));
         let set = find_chrome(Some("/my/chrome".into()), &path, &[]).unwrap();

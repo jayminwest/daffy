@@ -25,6 +25,7 @@
         else if self ? dirtyRev then builtins.substring 0 12 self.dirtyRev + "-dirty"
         else "unknown";
       daffy = pkgs.callPackage ./nix/package.nix { src = ./.; inherit commit crane; };
+      chrome = import ./nix/chrome.nix { inherit pkgs; };
 
       # The operator's settings for this fleet (agentd/vm.md, "NixOS options").
       site = {
@@ -48,6 +49,11 @@
         # fleetd starts and each pass ends vm_failed at the pull.
         daffy.fleet.proc.enable = true;
         daffy.fleet.proc.registryAuth = "/etc/daffy/registry-auth";
+        # Tools in the agent closure (agentd/vm.md, "NixOS options";
+        # daffy-db597a): headless Chrome (nix/chrome.nix) and a prebuilt xtask for the UX
+        # work of daffy-pm (`xtask dash-audit --url`). Every agent VM runs
+        # the one agent closure, so every agent VM gets them.
+        daffy.agent.extraPackages = [ chrome.chrome daffy.xtask ];
       };
 
       role = name: lib.nixosSystem {
@@ -117,6 +123,8 @@
       packages.${system} = {
         default = daffy;
         inherit daffy;
+        # xtask alone (nix/package.nix), as the agent closure carries it.
+        inherit (daffy) xtask;
         agent-system = self.nixosConfigurations.agent.config.system.build.toplevel;
         fleet-system = self.nixosConfigurations.fleet.config.system.build.toplevel;
         proc-system = self.nixosConfigurations.proc.config.system.build.toplevel;
@@ -128,6 +136,6 @@
       # vm-script (nix/tests/lint.nix): the NixOS test driver's type check
       # and lint of every VM test's script, on each host the gates run on.
       checks = lib.genAttrs [ "aarch64-linux" "aarch64-darwin" ] lint
-        // { ${system} = vmTests // lint system; };
+        // { ${system} = vmTests // lint system // { chrome-headless-shell = chrome.check; }; };
     };
 }

@@ -29,7 +29,7 @@ let
   toolPath = with pkgs; [
     bashInteractive coreutils findutils gnugrep gnused gawk diffutils gnutar gzip
     which procps util-linux git curl systemd getent
-  ];
+  ] ++ lib.optionals (cfg.role == "agent") cfg.agent.extraPackages;
   # The binary whose version daffy-deploy prints.
   roleBinary = if cfg.role == "fleet" then "fleetd" else "agentd";
   # parse_duration's form (core::units): "90s", "10m", "1h30m".
@@ -259,6 +259,15 @@ in
           "Runs in a chain of triggers (fleetd --proc-max-depth).";
       };
     };
+    # agentd/vm.md, "NixOS options": packages in the agent role's closure
+    # beyond the base (daffy-db597a). A VM never builds or substitutes
+    # (invariant 6), so a tool an agent runs must arrive in the closure.
+    agent.extraPackages = mkOption {
+      type = types.listOf types.package;
+      default = [ ];
+      example = lib.literalExpression "[ chrome.chrome daffy.xtask ]";
+      description = "Packages in the agent role's closure: on the PATH of agentd, its children and its tools, and in environment.systemPackages. daffy-deploy installs them with the signed closure; the VM never builds them.";
+    };
     deploy.subsessionWait = mkOption {
       type = duration;
       default = "10m";
@@ -386,7 +395,7 @@ in
         mode = "0444";
       };
 
-      environment.systemPackages = mkIf (cfg.role == "agent") [ provision restore ];
+      environment.systemPackages = mkIf (cfg.role == "agent") ([ provision restore ] ++ cfg.agent.extraPackages);
 
       # fleetd/procedures.md, "Run VMs": one pass of one run, then the VM is
       # removed. No definition and no token: the runner asks fleetd for its
