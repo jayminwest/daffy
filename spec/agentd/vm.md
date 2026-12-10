@@ -530,6 +530,21 @@ definition fields.
 | `daffy.fleetdUrl` | `https://fleetd.int.exe.xyz` | fleetd's agent API through the `fleetd` integration, no `/v1` (`agentd --fleetd`, `daffy-provision`, `daffy-restore`) |
 | `daffy.git.*` | see `agentd/git.md`, "NixOS options" | the git relay (M6) |
 | `daffy.deploy.subsessionWait` | `10m` | `deploy.subsession_wait`: how long a deploy that reboots the VM waits for running subsessions (M7, A20) |
+| `daffy.agent.extraPackages` | `[]` | packages in the agent closure, on the PATH of agentd, its children and its tools (daffy-db597a) |
+
+`daffy.agent.extraPackages` is how a tool reaches an agent VM: a VM
+never builds or substitutes (invariant 6; `nix.settings.substituters =
+[]`), so a program an agent runs is in the signed closure that
+`daffy-deploy` installs, or it is not there. There is one agent closure,
+so the list holds for every agent VM. The flake sets `[ chrome.chrome
+daffy.xtask ]` (`nix/chrome.nix`, `packages.xtask`): headless Chrome
+and a prebuilt `xtask`, run from the clone (or with `DAFFY_REPO=<clone>`),
+so an agent can run `xtask dash-audit --url <fleet>`. `xtask dash-shots`
+and `dash-audit` without `--url` still need cargo (they render the
+fixture with a fleetd test), so not on a VM. The browser is Google's
+headless-only `chrome-headless-shell` (nixpkgs' Playwright packages),
+about 328 MB on the agent closure where full Chromium adds 1376 MB; the
+flake check `chrome-headless-shell` proves its screenshot and CDP.
 
 ## Functions
 

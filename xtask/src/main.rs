@@ -104,8 +104,18 @@ fn main() -> ExitCode {
 }
 
 fn repo_root() -> PathBuf {
+    // A prebuilt xtask (flake `packages.xtask`, daffy-db597a) was compiled in
+    // a build sandbox that is gone: DAFFY_REPO names the clone, else the
+    // working directory if the compiled path is missing.
+    if let Some(repo) = std::env::var_os("DAFFY_REPO") {
+        return PathBuf::from(repo);
+    }
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    manifest.parent().map_or(manifest.clone(), Path::to_path_buf)
+    let root = manifest.parent().map_or(manifest.clone(), Path::to_path_buf);
+    if root.join("Cargo.toml").is_file() {
+        return root;
+    }
+    std::env::current_dir().unwrap_or(root)
 }
 
 fn run_one(root: &Path, gate: Gate) -> ExitCode {
