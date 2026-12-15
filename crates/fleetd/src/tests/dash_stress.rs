@@ -398,6 +398,24 @@ fn paths(list: &str) -> Vec<(&str, bool)> {
         .collect()
 }
 
+/// The terminal shows the page too (`daffy-tui`, `tui/tui.md`): every
+/// tag and class is one its layout knows, and no line is wider than the
+/// terminal, on a phone's width and a desktop's, folded and open, with the
+/// key hints and without.
+fn in_a_terminal(url: &str, page: &str) {
+    for (width, open, hints) in [(40, false, true), (80, true, false), (160, false, true)] {
+        let shown = daffy_tui::render(page, width, open, hints);
+        assert_eq!(shown.unknown, Vec::<String>::new(), "{url}: markup daffy-tui does not know");
+        let wide = shown.lines.iter().find(|l| l.chars().count() > width);
+        assert_eq!(wide, None, "{url} at {width} columns");
+        assert!(shown.lines.len() > 5, "{url} at {width} columns: {:?}", shown.lines);
+        let frame = daffy_tui::preview(page, 24, width);
+        assert_eq!(frame.len(), 24, "{url} at {width} columns");
+        assert!(frame.iter().all(|line| line.chars().count() <= width), "{url} at {width}");
+        assert!(frame[23].contains("NORMAL"), "{url}: {frame:?}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn every_page_of_the_audit_renders_from_the_stress_fleet() {
     let work = tempfile::Builder::new().prefix("daffy-").tempdir_in("/tmp").unwrap();
@@ -423,6 +441,9 @@ async fn every_page_of_the_audit_renders_from_the_stress_fleet() {
                 // A failed run's error is a box of its page's own.
                 let own = page.replace(&format!("<div id=\"run-error\">\n{ERROR_BOX}"), "");
                 assert!(!own.contains(ERROR_BOX), "{url}: an error box\n{page}");
+                if theme == THEMES[0] {
+                    in_a_terminal(&url, &page);
+                }
                 if let Some(dir) = &out {
                     let name = format!("p{i:02}-{theme}.html");
                     let page = page

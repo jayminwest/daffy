@@ -317,3 +317,50 @@ others. Never renumber.
 2. Add a variant to `Command` in `crates/daffy/src/cli.rs`. Its doc comment is its help text.
 3. Add a `name` arm, and an arm in `commands::execute` that returns `Output { data, human }`.
 4. Add in-process tests to `crates/daffy/src/tests/`.
+
+## daffy-tui
+
+`daffy-tui` is a separate binary: the fleet dashboard in a terminal
+(`spec/tui/tui.md`). It talks to fleetd's dashboard over HTTP, so it runs
+on the operator's machine, not on a VM.
+
+```bash
+cargo install --path crates/tui
+daffy-tui --url https://fleet.example:8000                    # the Fleet page; ? lists the keys
+daffy-tui --url https://fleet.example:8000 /agents/pm/log     # any page by its path
+daffy-tui --url https://fleet.example:8000 --print /alerts    # one page as text, for a pipe
+```
+
+Use `j`/`k` to select records (counts work), `h`/`l` to select actions
+and `Enter` to open. `M` maximizes the inspector; `Esc` returns. Type a
+label like `[ac]` directly as `ac`, or press `f` first to highlight hints.
+Buttons still require `Enter`. `J`/`K` switch local buffers, including
+Overview for forms and charts. `Space e` opens the explorer, `Space f`
+finds destinations and `Space b` lists recent paths. The title strip maps
+marked rows across the buffer; `n`/`N` jump between them. `/` previews a
+search as you type, temporarily mapping hits instead. Pin a record with
+`=`, move with `j`/`k` to compare fields, then `=` to unpin. `H`/`L` go
+back/forward. `?` lists keys.
+
+**Quick feedback:** `F` opens a one-line prompt for the current agent or
+one selected in Fleet. Check the recipient, then Enter sends to the
+agent's dashboard inbox; Esc cancels. `Ctrl-u` clears the line.
+
+**Neovim:** `V` opens the current source or follows a selected record's
+link to its source. On Context this is the replica's full `state.md`;
+in Files it is the displayed file at the selected line. Both are read-only.
+On a procedure or Harness, `:wq` brings a JavaScript or TOML draft back
+to the TUI. Use the normal Validate and Save controls to publish it.
+`Space v` forces a read-only snapshot even for editable source. These
+shortcuts run `nvim` from `PATH`; Enter on a text area still honors
+`$VISUAL` / `$EDITOR`.
+
+`DAFFY_DASHBOARD_URL` stands in for `--url`. Behind exe.dev's proxy the
+dashboard needs a login: `--token-cmd <command>` (or
+`DAFFY_TUI_TOKEN_CMD`) names a command that prints an exe.dev VM token,
+and `daffy-tui` runs it again before the token expires. `--header 'Name:
+value'` adds a header to every request.
+
+Exit codes: 0, 1, 2 as above; 3 when `--print` gets a 404; 9
+(`fleetd_down`) when the address does not answer. Errors are `✗ <code>:
+<message>` and a hint on stderr.

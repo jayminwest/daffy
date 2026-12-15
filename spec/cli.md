@@ -63,7 +63,7 @@ apart from the others. Codes are never renumbered. Added codes:
 | 6 | log_too_new | agentd | `agentd/startup.md` |
 | 7 | db_corrupt | agentd | `agentd/startup.md` |
 | 8 | agentd_down | daffy | `agentd/channels/cli.md` |
-| 9 | fleetd_down | daffy | `fleetd/definitions.md` |
+| 9 | fleetd_down | daffy, daffy-tui | `fleetd/definitions.md`, `tui/tui.md` |
 
 ## Tests
 

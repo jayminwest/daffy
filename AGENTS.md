@@ -20,6 +20,7 @@ Read `docs/PHILOSOPHY.md` before you change any design. In short:
 - `crates/agentd/`: the agent daemon (`agentd` binary): one agent's loop, its tools, channels, replication and children.
 - `crates/daffy/`: the CLI (`daffy` binary). This is a thin layer over the core. The output contract is in `docs/cli.md`.
 - `crates/fleetd/`: the fleet daemon (`fleetd` binary): `fleet.db`, the agent API, Slack, the control socket. Each capability is one module in `crates/fleetd/src/features/` (ARCHITECTURE.md, "Adding a fleetd feature").
+- `crates/tui/`: the terminal workspace (`daffy-tui` binary). `crates/tui/src/layout/workspace.rs` projects fleetd's `ui` components into native buffers; only `--print` lays out the whole document. Keep routes data-driven. `crates/tui/src/vocab.rs` holds the tags and classes it knows (`spec/tui/tui.md`).
 - `crates/kill-harness/`: the kill harness: kills a `failpoints` build of agentd during a scripted run and checks the log (`cargo xtask kill`; gate `check:kill`).
 - `flake.nix`, `nix/`: the VM: NixOS roles `agent` and `fleet`, images, `daffy-deploy` / `daffy-provision`, NixOS VM tests (`nix flake check`, Linux only; CI runs them in `.github/workflows/ci.yml`, job `vm-tests`).
 - `agents/`: the definitions of the project's own agents (`agents/pm.toml`, `spec/agents/pm.md`).

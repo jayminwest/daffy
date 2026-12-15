@@ -1,0 +1,27 @@
+[package]
+name = "daffy-tui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description.workspace = true
+repository.workspace = true
+
+[lib]
+name = "daffy_tui"
+path = "src/lib.rs"
+
+[[bin]]
+name = "daffy-tui"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true, features = ["env"] }
+rustix = { version = "1", features = ["termios"] }
+reqwest = { workspace = true, features = ["blocking"] }
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

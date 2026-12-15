@@ -36,6 +36,7 @@ tokio = { version = "1", features = ["time"] }
 uuid = { version = "1", features = ["v4"] }
 agentd = { path = "crates/agentd" }
 fleetd = { path = "crates/fleetd" }
+daffy-tui = { path = "crates/tui" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

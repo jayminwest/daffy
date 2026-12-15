@@ -30,6 +30,7 @@ spec/
                    ux-snapshot.md: scrubbed fleet.db snapshot and a read-only
                    local fleetd for UX review
   agents/          agents that run on Daffy: definition, identity, tests (M6)
+  tui/             daffy-tui: the dashboard in a terminal
   human/           the operator's intent: human-spec.md, design notes
   notes/           the operator's first notes and prompt (2026-10-23); later notes, not plans
   spike/           throwaway experiments: nixos/, a NixOS VM flake
@@ -37,7 +38,8 @@ spec/
 
 Crates: `crates/core` (daffy-core), `crates/agentd` (the `agentd`
 binary), `crates/daffy` (the `daffy` CLI), `crates/fleetd` (M3),
-`crates/kill-harness` (the kill harness, a test tool).
+`crates/kill-harness` (the kill harness, a test tool), `crates/tui` (the
+`daffy-tui` binary).
 `agentd/channels/cli.md` specifies both the socket in `crates/agentd` and
 the client in `crates/daffy`.
 

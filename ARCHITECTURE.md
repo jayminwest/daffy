@@ -13,6 +13,8 @@ crates/fleetd  fleetd: the daemon on the fleet VM. Owns fleet.db's IO, the two H
                the control socket and the start sequence. One module per feature.
 crates/kill-harness  the kill harness (test tool, not shipped): kills a test build of agentd
                at failpoints during a scripted run and checks the log after each restart.
+crates/tui     daffy-tui: a native keyboard workspace over fleetd's dashboard components;
+               no dependency on the core and no code for any one page (spec/tui/tui.md).
 xtask          quality gates. Not shipped. `check-all --linux` runs them in xtask/linux.Dockerfile.
                Also `vm-live`: the live tests against exe.dev VMs, never a gate.
 flake.nix, nix/  the VM (spec/agentd/vm.md): x86_64-linux build, NixOS roles, images, VM tests.
@@ -2142,6 +2144,54 @@ Each feature is one module and touches no other feature's files.
   wait 10 min for fleetd), `files.rs`
   `daffy files` (no socket: `core::files` on this VM's disk). Contract:
   `docs/cli.md`.
+
+### daffy-tui
+
+A terminal workspace, not a scrolling copy of the web page. fleetd's
+`ui` components are the data source for two projections (`spec/tui/tui.md`):
+a document for `--print`, and independent interactive buffers. The TUI
+owns selection, panes and navigation, not fleet policy or route lists.
+
+- `layout/workspace.rs` indexes routes, local buffers, live status and
+  summary metrics. `layout/records.rs` projects tables and logs into
+  one-row records and full field inspectors. The list and inspector share
+  action identities; inputs and folds are keyed to the original elements
+  so even a form spanning buffers submits through the same code.
+  `layout/columns.rs` allocates the list width by field content and type;
+  the inspector compares original values to a buffer-local snapshot,
+  independent of wrapping and key hints. `app/signals.rs` maps server
+  marks or search hits across all records for keyboard navigation.
+
+- `html.rs` parses a page; `layout/` turns its components into lines of
+  styled text and a list of focus targets (`mod.rs` the flow and the plain
+  blocks, `inline.rs` text and controls, `table.rs` tables and the
+  heatmap, `grid.rs` what stands side by side, the plots and the log);
+  `chart.rs` paints an `svg`'s marks as block and braille characters;
+  `style.rs` is the tone classes as colors.
+- `vocab.rs` is the tags and classes the layout knows. Its test reads
+  `daffy.css`: a new class fails there until the layout has it.
+- `page.rs` is what a browser does with a page (resolve a link, submit a
+  form, name the stream, apply a patch). `app.rs` owns buffer positions,
+  history and modes with no IO: `Event` in, `Effect`s out, `frame()` for
+  the screen. `app/motion.rs` anchors the cursor across updates; `picker.rs`
+  and `hints.rs` address destinations and actions; `draw.rs` composes
+  fixed chrome, navigator, active buffer and inspector.
+- `app/feedback.rs` binds `F` to the agent's existing inbox form. A
+  recipient lookup belongs to the prompt, not history: cancellation drops
+  it without disturbing the active stream. Only confirmation submits.
+- `app/source.rs` projects versioned editors, numbered file text and the
+  full Context state into named Neovim buffers. Source navigation can
+  follow a single dashboard link. A read-only buffer has no form key;
+  editing a versioned buffer retains its original `base` in the view so
+  reloading cannot silently rebase the draft. Only the existing form
+  submission path can publish changes.
+- `net.rs` is the HTTP client (headers, the token command, `Origin` on a
+  `POST`, the event stream) and the typed errors with their codes.
+  `term.rs` is the loop over any reader and writer, and `Tty`, the real
+  terminal (raw mode, size, `$EDITOR`).
+- `screen.rs` repaints changed terminal rows only. `render()` and
+  `preview()` let fleetd's `tests::dash_stress` check the printed layout
+  and interactive frame for every audit page (dev-dependency only).
 
 ## Boundaries
 

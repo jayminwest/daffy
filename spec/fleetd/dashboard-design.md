@@ -388,7 +388,10 @@ part of a meter and an empty heatmap cell.
 ### Class vocabulary
 
 The classes the `ui` module may write. A class not in this table, in
-"Content kinds" or in "Components" is not in `daffy.css`.
+"Content kinds" or in "Components" is not in `daffy.css`. `daffy-tui`
+lays the same classes out in a terminal (`tui/tui.md`): a class added
+here is added to `crates/tui/src/vocab.rs` and, if it changes what a
+reader sees, to the layout.
 
 | class | on | meaning |
 |---|---|---|
