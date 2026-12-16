@@ -1,0 +1,11 @@
+[package]
+name = "self-hosted"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+fern-macros = { path = "../../../fern/crates/macros" }
+
+# Its own workspace: fern and cargo-djinn read one crate at a time.
+[workspace]
