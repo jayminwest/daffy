@@ -220,6 +220,68 @@ Charts: last 14 d | all";
     assert_eq!(shown(markup, 100), text);
 }
 
+fn buffer(markup: &str, cols: usize) -> super::Layout {
+    let view = View { hints: true, ..View::default() };
+    super::workspace::build(&parse(markup), &view, None, (cols, 24), false, None).layout
+}
+
+#[test]
+fn the_next_card_starts_in_the_free_lane_without_waiting_for_a_long_neighbor() {
+    let markup = r#"<div class="cells">
+    <div><h2><a href="/a">One</a></h2><pre>1
+2
+3
+4
+5
+6
+7</pre></div>
+    <div><h2><a href="/b">Two</a></h2><p>b</p></div>
+    <div><h2><a href="/c">Three</a></h2><p>c</p></div>
+    <div><h2><a href="/d">Four</a></h2><p>d</p></div>
+    <div><h2><a href="/e">Five</a></h2><p>e</p></div></div>
+    <div class="log"><div class="ln">Head</div><div class="ln">Recent log</div></div>"#;
+    let layout = buffer(markup, 100);
+    let lines: Vec<_> = layout.lines.iter().map(|l| plain(l)).collect();
+    assert!(lines[3].starts_with('3') && lines[3].contains("Three"), "{lines:?}");
+    assert!(lines[6].starts_with('6') && lines[6].contains("Four"));
+    assert!(lines.len() <= 11, "{lines:?}");
+    // Trying alternate widths never leaves extra or unreachable hints.
+    for cols in [26, 75, 100, 130, 185, 230] {
+        let layout = buffer(markup, cols);
+        assert_eq!(layout.focus.len(), 5);
+        assert!(layout.lines.iter().all(|l| crate::style::width(l) <= cols));
+        for (i, &row) in layout.rows.iter().enumerate() {
+            assert!(layout.lines[row].iter().any(|s| s.focus == Some(i)));
+        }
+    }
+}
+
+#[test]
+fn adjacent_web_rows_are_one_chart_deck_but_never_cross_a_heading() {
+    let markup = r#"<div class="row"><figure data-span="12"><figcaption>Alpha</figcaption></figure></div>
+    <div class="row"><figure data-span="12"><figcaption>Beta</figcaption></figure></div>
+    <h2>Boundary</h2><div class="row"><figure><figcaption>Gamma</figcaption></figure></div>"#;
+    let layout = buffer(markup, 105);
+    let first = plain(&layout.lines[0]);
+    assert!(first.contains("Alpha") && first.contains("Beta") && !first.contains("Gamma"));
+    assert!(plain(layout.lines.last().unwrap()).contains("Gamma"));
+    assert!(!shown(markup, 105).lines().any(|l| l.contains("Alpha") && l.contains("Beta")));
+}
+
+#[test]
+fn terminal_balances_six_stats_and_measures_actual_fact_labels() {
+    let tiles = r#"<div class="tile"><div><span>Stat</span><b>1</b></div></div>"#.repeat(6);
+    let markup = format!(
+        r#"<div class="tiles">{tiles}</div><dl class="kv" data-label="44"><dt>Tag</dt><dd>here</dd></dl>"#
+    );
+    let layout = buffer(&markup, 126);
+    let lines: Vec<_> = layout.lines.iter().map(|l| plain(l)).collect();
+    let counts: Vec<_> =
+        lines.iter().map(|l| l.matches("Stat").count()).filter(|n| *n > 0).collect();
+    assert_eq!(counts, [3, 3], "{lines:?}");
+    assert!(lines.iter().any(|s| s.contains("Tag here")));
+}
+
 const FORM: &str = r#"<details id="more"><summary>show more</summary><p>Hidden text.</p></details>
 <form method="post" action="/x"><input name="reason" size="6"> <input type="checkbox" name="ack"> <button>Go</button></form>
 <p><a href="/alerts">Alerts</a></p><textarea name="toml">a

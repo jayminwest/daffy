@@ -342,6 +342,10 @@ search as you type, temporarily mapping hits instead. Pin a record with
 `=`, move with `j`/`k` to compare fields, then `=` to unpin. `H`/`L` go
 back/forward. `?` lists keys.
 
+**Charts:** `C` expands the current page's plots to a full-width chart
+buffer; `C` again returns to your record. Whole charts also fill spare
+rows below the list or inspector, without displacing data.
+
 **Quick feedback:** `F` opens a one-line prompt for the current agent or
 one selected in Fleet. Check the recipient, then Enter sends to the
 agent's dashboard inbox; Esc cancels. `Ctrl-u` clears the line.

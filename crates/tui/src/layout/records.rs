@@ -200,7 +200,7 @@ pub(super) fn collect(
             .collect();
     let pin = pin.filter(|p| p.headers == head);
     all.retain(|r| !r.header);
-    let mut lay = Lay { view, focus: Vec::new(), wide: true, hint: 1, skip: &[] };
+    let mut lay = Lay { view, focus: Vec::new(), surface: super::Surface::Terminal(&[]), hint: 1 };
     loop {
         let mut layout = Layout::default();
         let mut data = Vec::new();

@@ -66,6 +66,37 @@ on a desktop (`.wide` shown, `.narrow` hidden); below 100 as on a phone.
 | link, button, input, checkbox, `textarea` | a focus target (below) |
 | tone classes (`red`, `grn`, `amb`, `blu`, `gray`, `k1` to `k8`, `h0` to `h5`) | a color. A `bad` or `warn` row has a red or yellow mark at its left edge |
 
+### Interactive layout
+
+Overview measures terminal rows after wrapping, not CSS breakpoints.
+Cards share equal-width lanes and each new card starts in the shortest
+lane. Six stat tiles that would otherwise wrap four then two use two
+threes. Adjacent chart rows become one deck: tall timelines and heatmaps
+can sit beside one another, regardless of their web spans. Miniatures
+share a line with their title when it fits. Short facts can pair up;
+long values can use the full lane under their label. The split between
+summary and controls is chosen from measured alternatives, including
+stacking. Only the chosen layout registers key hints. These rules apply
+to interactive buffers, not the printed document.
+
+### Chart buffers
+
+`C` opens the current page's Charts buffer at the terminal's full width,
+including miniature figures promoted to full plots and their table folds
+where present. `C` again restores the prior buffer and position. Plot
+resolution is independent of tick count: eight rows for Cartesian charts,
+four in a miniature. The expanded Charts buffer uses twelve or sixteen
+rows when the whole deck still fits. A shelf in spare rows under a list or inspector
+shows complete plots without taking rows away from records. Shelf charts
+have no separate hints or interaction; open Charts for the tables.
+
+Additional plots are derived from supplied data only. A numeric Inbox or
+Waiting column paired with unique Agent names gives the ranked backlog.
+A structured log gives counts by event kind for the loaded rows, not a
+rate. Each shows up to eight bars with the total across the full loaded
+set. Explicit percentages get an inline meter where it fits; the text
+remains the source of the exact value.
+
 ### Reading the workspace
 
 The list budgets space across the whole schema rather than cutting off
@@ -93,6 +124,7 @@ inspector.
 
 | key | does |
 |---|---|
+| `C` | toggle the full-width chart deck and return to the previous buffer |
 | `Space` | show leader keys |
 | `F` | feedback to the current or selected agent. Enter sends a nonblank message after the recipient appears; Esc cancels |
 | `V` / `Space v` | Neovim: open the current source / force a read-only view (below) |

@@ -115,7 +115,7 @@ impl Lay<'_> {
         // A table that stacks does so on a phone, and wherever its columns
         // do not fit with their words whole.
         let least = cols.least.iter().sum::<usize>() + GAP * cols.least.len().saturating_sub(1);
-        let mut out = if el.has_class("stack") && (!self.wide || least > room) {
+        let mut out = if el.has_class("stack") && (!self.wide() || least > room) {
             self.stacked(&rows, room)
         } else {
             self.columns(&rows, &widths(&cols.natural, &cols.least, &cols.wraps, room))

@@ -380,6 +380,73 @@ fn feedback_uses_the_agent_trigger_tab_and_respects_disabled_messaging() {
     assert!(screen(&mut app).contains("Feedback unavailable"));
 }
 
+const PLOTS: &str = r#"<div class="row"><figure class="chart mini"><figcaption>Spend trend</figcaption>
+<div class="plot vbars"><div class="yax"><span>1</span><span>0</span></div>
+<svg><rect x="0%" y="0%" width="25%" height="100%"></rect></svg>
+<div class="xax"><span>Monday</span></div></div>
+<details><summary>show table</summary><p>raw values</p></details></figure></div>"#;
+
+#[test]
+fn a_complete_plot_uses_spare_rows_and_the_chart_deck_preserves_record_position() {
+    let mut app = App::new(32, 145);
+    app.open("/");
+    load(&mut app, 1, "/", &format!("{PLOTS}{FLEET}"));
+    keys(&mut app, "j");
+    let preview = screen(&mut app);
+    assert_eq!(preview.matches("Spend trend").count(), 1);
+    assert!(preview.contains("Monday") && !preview.contains("show table"), "{preview}");
+    assert_eq!(preview.lines().filter(|line| line.contains('█')).count(), 8);
+    keys(&mut app, "C");
+    let deck = screen(&mut app);
+    assert!(deck.contains("show table") && !deck.contains("Record 2"));
+    assert_eq!(deck.lines().filter(|line| line.contains('█')).count(), 16);
+    keys(&mut app, "a");
+    assert!(screen(&mut app).contains("raw values"));
+    keys(&mut app, "C");
+    app.handle(Event::Resize(10, 80));
+    let small = screen(&mut app);
+    assert!(!small.contains("Spend trend") && small.contains("link /qa"), "{small}");
+    get(&mut app, "\n", "/qa");
+}
+
+#[test]
+fn the_event_chart_counts_loaded_kinds_and_updates_on_a_stream_prepend() {
+    let mut app = App::new(24, 100);
+    app.open("/");
+    load(
+        &mut app,
+        1,
+        "/",
+        r#"<div class="log"><div class="ln">Head</div><div id="events">
+    <div class="ln" id="line-1"><span class="time">00:01</span><span>1</span><span class="id">started</span></div></div></div>"#,
+    );
+    assert!(screen(&mut app).contains("Events by kind · 1 loaded"));
+    keys(&mut app, "C");
+    let json = r#"{"id":"events","op":"prepend","html":"<div class=\"ln\" id=\"line-2\"><span class=\"time\">00:02</span><span>2</span><span class=\"id\">done</span></div>"}"#;
+    app.handle(Event::Patch { id: 1, json: json.into() });
+    let frame = screen(&mut app);
+    assert!(
+        frame.contains("2 loaded") && frame.contains("started") && frame.contains("done"),
+        "{frame}"
+    );
+    keys(&mut app, "\x1b");
+    assert!(screen(&mut app).contains("00:02"));
+}
+
+#[test]
+fn fleet_backlog_uses_counts_not_the_number_of_inbox_rows() {
+    let mut app = App::new(25, 130);
+    app.open("/");
+    let table = r#"<table><thead><tr><th>Agent</th><th class="num">Inbox</th></tr></thead>
+        <tbody><tr><td>qa</td><td></td></tr><tr><td>pm</td><td>123</td></tr></tbody></table>"#;
+    load(&mut app, 1, "/", table);
+    assert!(screen(&mut app).contains("Inbox by agent · 123 waiting"));
+    keys(&mut app, "C");
+    let deck = screen(&mut app);
+    assert!(deck.contains("123 waiting") && deck.contains("pm") && deck.contains("qa"));
+    assert!(deck.find("pm") < deck.find("qa"));
+}
+
 #[test]
 fn every_mode_stays_inside_a_resized_terminal() {
     let mut app = fleet();

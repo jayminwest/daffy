@@ -19,6 +19,8 @@ mod columns;
 mod grid;
 pub mod hint;
 mod inline;
+mod packing;
+mod plots;
 mod records;
 pub use records::Pin;
 mod table;
@@ -94,16 +96,11 @@ pub struct Layout {
 /// Lays `dom` out in `width` columns as `view` has it.
 pub fn layout(dom: &[Node], width: usize, view: &View) -> Layout {
     let width = width.max(20);
-    compose(view, width >= WIDE, &[], |lay| lay.blocks(dom, &Cx::root(width)))
+    compose(view, Surface::Print(width), |lay| lay.blocks(dom, &Cx::root(width)))
 }
 
-fn compose(
-    view: &View,
-    wide: bool,
-    skip: &[String],
-    draw: impl Fn(&mut Lay) -> Vec<Line>,
-) -> Layout {
-    let mut lay = Lay { view, focus: Vec::new(), wide, skip, hint: usize::from(view.hints) };
+fn compose(view: &View, surface: Surface, draw: impl Fn(&mut Lay) -> Vec<Line>) -> Layout {
+    let mut lay = Lay { view, focus: Vec::new(), surface, hint: usize::from(view.hints) };
     let mut lines = draw(&mut lay);
     while lay.hint > 0 && hint::length(lay.focus.len()) > lay.hint {
         lay.hint = hint::length(lay.focus.len());
@@ -254,16 +251,32 @@ fn spaced(lines: Vec<Line>) -> Vec<Line> {
     out
 }
 
+#[derive(Clone, Copy)]
+enum Surface<'a> {
+    Print(usize),
+    /// Keys moved into independent buffers or the navigator.
+    Terminal(&'a [String]),
+    /// Vertical plot resolution for a full-width chart buffer.
+    Deck(usize),
+}
+
 struct Lay<'v> {
     view: &'v View,
-    skip: &'v [String],
+    surface: Surface<'v>,
     focus: Vec<Focus>,
-    wide: bool,
     /// The letters of a key hint; 0 for none.
     hint: usize,
 }
 
 impl Lay<'_> {
+    fn terminal(&self) -> bool {
+        !matches!(self.surface, Surface::Print(_))
+    }
+
+    fn wide(&self) -> bool {
+        !matches!(self.surface, Surface::Print(w) if w < WIDE)
+    }
+
     /// Not shown: what a browser hides, what only a script uses, and the
     /// parts their parent lays out itself.
     fn hidden(&self, el: &Element) -> bool {
@@ -273,7 +286,7 @@ impl Lay<'_> {
             || el.has("hidden")
             || el.has("data-follow-button")
             || (el.tag == "input" && el.attr("type") == Some("hidden"))
-            || el.has_class(if self.wide { "narrow" } else { "wide" })
+            || el.has_class(if self.wide() { "narrow" } else { "wide" })
     }
 
     /// A new focus target; its index.
@@ -293,6 +306,12 @@ impl Lay<'_> {
     }
 
     fn blocks(&mut self, nodes: &[Node], cx: &Cx) -> Vec<Line> {
+        if self.terminal()
+            && cx.width >= 115
+            && let Some(alerts) = self.alert_group(nodes, cx)
+        {
+            return alerts;
+        }
         self.flow(nodes.iter().enumerate(), cx)
     }
 
@@ -301,7 +320,23 @@ impl Lay<'_> {
     fn flow<'a>(&mut self, nodes: impl Iterator<Item = (usize, &'a Node)>, cx: &Cx) -> Vec<Line> {
         let mut out = Vec::new();
         let mut run: Vec<Tok<'a>> = Vec::new();
+        let mut charts = Vec::new();
         for (i, node) in nodes {
+            if self.terminal()
+                && let Node::Element(el) = node
+                && el.has_class("row")
+                && !self.hidden(el)
+            {
+                out.extend(wrap(std::mem::take(&mut run), cx.width, cx.pre));
+                charts.extend(self.items(el, &cx.child(el, i)));
+                continue;
+            }
+            if !charts.is_empty() {
+                if matches!(node, Node::Text(t) if t.trim().is_empty()) {
+                    continue;
+                }
+                out.extend(self.charts(std::mem::take(&mut charts), cx.width));
+            }
             match node {
                 Node::Element(el) if self.hidden(el) => {}
                 Node::Element(el) if is_block(el) => {
@@ -310,6 +345,9 @@ impl Lay<'_> {
                 }
                 _ => self.node(node, i, cx, &mut run),
             }
+        }
+        if !charts.is_empty() {
+            out.extend(self.charts(charts, cx.width));
         }
         out.extend(wrap(run, cx.width, cx.pre));
         tidy(out)
@@ -321,7 +359,9 @@ impl Lay<'_> {
             "tiles", "tile", "row", "cells", "cols", "plot", "box", "ln", "raw", "tabs", "range",
             "meters",
         ];
-        if self.skip.contains(&cx.key) {
+        if let Surface::Terminal(skip) = self.surface
+            && skip.contains(&cx.key)
+        {
             return Vec::new();
         }
         match el.class_of(&OWN) {
@@ -357,6 +397,7 @@ impl Lay<'_> {
                 let first = Span::new(if cx.bullets { "• " } else { "  " }, Style::fg(Color::Gray));
                 indent(self.blocks(&el.children, &cx.narrow(2)), &first, &Span::plain("  "))
             }
+            "dl" if self.terminal() => self.facts(el, cx),
             "dl" => self.kv(el, cx),
             "textarea" => self.area(el, cx),
             "fieldset" => self.fieldset(el, cx),
@@ -435,7 +476,8 @@ impl Lay<'_> {
         } else {
             Span::new("│ ", Style::fg(Color::Gray))
         };
-        spaced(indent(self.blocks(&el.children, &cx.narrow(2)), &bar, &bar))
+        let lines = indent(self.blocks(&el.children, &cx.narrow(2)), &bar, &bar);
+        if self.terminal() && el.has_class("alert") { lines } else { spaced(lines) }
     }
 
     fn fieldset(&mut self, el: &Element, cx: &Cx) -> Vec<Line> {

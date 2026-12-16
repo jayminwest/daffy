@@ -2157,6 +2157,12 @@ owns selection, panes and navigation, not fleet policy or route lists.
   one-row records and full field inspectors. The list and inspector share
   action identities; inputs and folds are keyed to the original elements
   so even a form spanning buffers submits through the same code.
+  `layout/packing.rs` measures alternative terminal widths for cards,
+  charts, facts and split panes. Only the winning projection contributes
+  focus targets. Printed documents retain the original component flow.
+  `layout/plots.rs` shares figures between the Charts buffer and passive
+  previews in unused list and inspector rows. Backlog and event counts
+  use the loaded data only and require no additional requests.
   `layout/columns.rs` allocates the list width by field content and type;
   the inspector compares original values to a buffer-local snapshot,
   independent of wrapping and key hints. `app/signals.rs` maps server

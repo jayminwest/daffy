@@ -19,6 +19,7 @@ const HELP: &[&str] = &[
     "Space b    recent buffers · Tab / Shift-Tab move",
     "J K        next / previous local buffer",
     "M          maximize record · Esc returns to list",
+    "C          full chart deck · C again returns",
     "=          pin a snapshot · j/k compare · = clear",
     "n N        jump to next / previous marked record",
     "j k        next / previous row · counts work (5j)",
@@ -59,7 +60,7 @@ pub(super) fn prompt(label: &str, text: &str, cols: usize) -> Line {
 
 impl App {
     fn rail_width(&self) -> usize {
-        if self.cols >= 115 { RAIL } else { 0 }
+        if self.cols >= 115 && !self.in_charts() { RAIL } else { 0 }
     }
     fn gutter(&self) -> usize {
         if self.cols >= 40 { 5 } else { 2 }
@@ -76,12 +77,11 @@ impl App {
     fn breathing_room(&self) -> usize {
         if self.rows >= 22 { 2 } else { 0 }
     }
+    pub(super) fn panel_height(&self) -> usize {
+        self.rows - 2 - self.breathing_room() - usize::from(self.strip())
+    }
     pub(super) fn body(&self) -> usize {
-        self.rows
-            - 2
-            - self.breathing_room()
-            - usize::from(self.strip())
-            - usize::from(self.headings())
+        self.panel_height() - usize::from(self.headings())
     }
 
     pub(super) fn help(&mut self, top: usize, key: Key) -> Vec<Effect> {
@@ -230,18 +230,7 @@ impl App {
             }
             panel.push(self.join(columns, head, list, detail));
         }
-        for i in 0..self.body() {
-            let row = self.place.scroll + i;
-            let mut line = self.row(row);
-            self.mark(&mut line, current);
-            if let Some(record) = space.layout.records.get(self.place.cursor) {
-                let mut field =
-                    record.detail.get(self.place.offset + i).cloned().unwrap_or_default();
-                self.mark(&mut field, current);
-                line = self.join(line, field, list, detail);
-            }
-            panel.push(line);
-        }
+        panel.extend(self.body_lines(list, detail, current));
         if self.rail_width() > 0 {
             let mut nav = self.navigation(height);
             nav.resize(height, Line::new());
@@ -255,6 +244,39 @@ impl App {
         if pad > 0 {
             panel.insert(0, Line::new());
             panel.push(Line::new());
+        }
+        panel
+    }
+
+    fn body_lines(&self, list: usize, detail: usize, current: Option<usize>) -> Vec<Line> {
+        let layout = &self.space.layout;
+        let record = layout.records.get(self.place.cursor);
+        let rows = self.body();
+        let (left, right) = self.space.shelf.fit(
+            rows.saturating_sub(layout.lines.len()),
+            rows.saturating_sub(record.map_or(0, |r| r.detail.len())),
+        );
+        let mut panel = Vec::with_capacity(rows);
+        for i in 0..rows {
+            let row = self.place.scroll + i;
+            let mut line = self.row(row);
+            if let Some(chart) = row.checked_sub(layout.lines.len()).and_then(|n| left.get(n)) {
+                line = vec![Span::plain(" ".repeat(self.gutter()))];
+                line.extend_from_slice(chart);
+            }
+            self.mark(&mut line, current);
+            if let Some(record) = record {
+                let at = self.place.offset + i;
+                let mut field = record
+                    .detail
+                    .get(at)
+                    .or_else(|| right.get(at - record.detail.len()))
+                    .cloned()
+                    .unwrap_or_default();
+                self.mark(&mut field, current);
+                line = self.join(line, field, list, detail);
+            }
+            panel.push(line);
         }
         panel
     }
@@ -385,6 +407,9 @@ impl App {
         }
         if self.place.pin.is_some() {
             keys.push(("=", "unpin"));
+        }
+        if self.space.has_charts {
+            keys.push(("C", if self.in_charts() { "back" } else { "charts" }));
         }
         keys.push(("f", "hints"));
         if self.place.record.is_some() && !self.place.zoom {

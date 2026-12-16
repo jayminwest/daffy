@@ -11,6 +11,8 @@ bullet with the area in bold.
 
 ### Added
 
+- **daffy-tui**: `C` opens full-size charts and returns to the same record. Extra space under a short list or inspector now shows plots, including inbox backlog by agent and event counts by kind. (daffy-8e6c04)
+- **daffy-tui**: Overview now fits cards, charts, controls and facts to the terminal. Tall cards no longer leave empty rows under their neighbors. `--print` is unchanged. (daffy-2d6d32)
 - **daffy-tui**: press `F` for quick feedback to the current or selected agent. Enter sends, Esc cancels. (daffy-96f83e)
 - **daffy-tui**: `V` opens state and files read-only in Neovim, or edits a JavaScript procedure or TOML definition. `Space v` forces a read-only view. `:wq` returns a local draft, not a fleet write; Validate and Save use the version you edited. (daffy-5727ad)
 - **daffy-tui**: a live fleet workspace in the terminal. Navigate records with `j`/`k`, inspect with `M`, and switch between lists, logs and Overview with `J`/`K`. `Space e` opens the explorer, `Space f` finds destinations and `Space b` recalls recent paths. `n`/`N` jump between marked records or search hits; `=` pins a record to compare its fields with others or with later live updates. Type Vimium-style labels to follow links or edit fields; buttons wait for Enter. Charts, forms, `$EDITOR`, `--token-cmd` and plain-text `--print` are supported. Install with `cargo install --path crates/tui`; `?` lists keys. (daffy-859cbc, daffy-4352dd, daffy-0a2c92)

@@ -126,6 +126,20 @@ impl App {
         }
     }
 
+    fn charts(&mut self) {
+        if self.in_charts() {
+            self.sheet(self.chart_return.clone());
+        } else if self.space.has_charts {
+            self.sheet(crate::layout::workspace::CHARTS.into());
+        } else {
+            self.message = "No charts on this page".into();
+        }
+    }
+
+    pub(super) fn in_charts(&self) -> bool {
+        self.place.sheet.as_deref() == Some(crate::layout::workspace::CHARTS)
+    }
+
     pub(super) fn inspect(&mut self) -> Vec<Effect> {
         if self.place.record.is_none() {
             return self.say("Tab moves to a link or a control; ? for help");
@@ -173,6 +187,8 @@ impl App {
             Key::Char('J' | '}') => self.cycle(true),
             Key::Char('K' | '{') => self.cycle(false),
             Key::Char('M') => return self.inspect(),
+            Key::Char('C') => self.charts(),
+            Key::Esc if self.in_charts() && self.found.is_empty() => self.charts(),
             Key::Char('V') => return self.source(false, true),
             Key::Char('F') => return self.feedback(),
             Key::Char('=') => self.pin(),

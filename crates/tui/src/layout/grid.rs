@@ -15,7 +15,7 @@ use crate::style::{Color, Line, Span, Style, beside, clip, fit, indent};
 const TILE: usize = 28;
 const CELL: usize = 60;
 /// The rows of a plot, and of a small one (`.mini`).
-const PLOT: usize = 8;
+pub(super) const PLOT: usize = 8;
 const MINI: usize = 4;
 
 /// The text of the children of `el` with class `class`'s spans.
@@ -26,7 +26,7 @@ fn labels(el: &Element, class: &str) -> Vec<String> {
 
 impl Lay<'_> {
     /// The visible child elements of `el`, each with its context.
-    fn items<'a>(&self, el: &'a Element, cx: &Cx) -> Vec<(&'a Element, Cx)> {
+    pub(super) fn items<'a>(&self, el: &'a Element, cx: &Cx) -> Vec<(&'a Element, Cx)> {
         let each = el.children.iter().enumerate().filter_map(|(i, n)| match n {
             Node::Element(e) if !self.hidden(e) => Some((e, cx.child(e, i))),
             _ => None,
@@ -49,6 +49,9 @@ impl Lay<'_> {
 
     pub(super) fn tiles(&mut self, el: &Element, cx: &Cx) -> Vec<Line> {
         let items = self.items(el, cx);
+        if self.terminal() {
+            return self.tile_grid(&items, cx.width);
+        }
         self.across(&items, cx.width / TILE, cx)
     }
 
@@ -75,12 +78,15 @@ impl Lay<'_> {
 
     pub(super) fn cells(&mut self, el: &Element, cx: &Cx) -> Vec<Line> {
         let items = self.items(el, cx);
+        if self.terminal() {
+            return self.packed(&items, cx.width, 36);
+        }
         self.across(&items, cx.width / CELL, cx)
     }
 
     /// A row of charts: twelve columns, a chart its `data-span` of them.
     pub(super) fn row(&mut self, el: &Element, cx: &Cx) -> Vec<Line> {
-        if !self.wide {
+        if !self.wide() {
             return self.blocks(&el.children, cx);
         }
         let span = |fig: &Element| {
@@ -114,6 +120,9 @@ impl Lay<'_> {
     /// Two panes: side by side from 120 columns, the fixed one a third.
     pub(super) fn cols(&mut self, el: &Element, cx: &Cx) -> Vec<Line> {
         let items = self.items(el, cx);
+        if self.terminal() && items.len() == 2 {
+            return self.panes(&items, cx.width);
+        }
         if cx.width < 120 || items.len() != 2 {
             return self.blocks(&el.children, cx);
         }
@@ -134,7 +143,15 @@ impl Lay<'_> {
                 let bar = el.find(&|e| e.tag == "svg");
                 bar.map(|svg| vec![chart::strip(svg, cx.width.min(80))]).unwrap_or_default()
             }
-            Some(kind) => xy(el, cx, kind == "vbars"),
+            Some(kind) => {
+                // Ticks label the scale; their count is not the plot resolution.
+                let h = match self.surface {
+                    super::Surface::Deck(rows) => rows,
+                    _ if cx.mini => MINI,
+                    _ => PLOT,
+                };
+                xy(el, cx, kind == "vbars", h)
+            }
             None => self.blocks(&el.children, cx),
         }
     }
@@ -182,7 +199,7 @@ impl Lay<'_> {
             let mut c = room;
             c.pre = true;
             self.flow(parts.into_iter(), &c)
-        } else if self.wide {
+        } else if self.wide() {
             let two = el.elements().nth(3).is_some_and(|e| e.has_class("id"));
             let fixed: &[usize] = if two { &[9, 6, 23, 22] } else { &[9, 6, 23] };
             let split = parts.len().min(fixed.len());
@@ -256,14 +273,13 @@ fn bars(rows: &[Bar<'_>], cx: &Cx) -> Vec<Line> {
 
 /// Columns, a line or a scatter: the y labels beside the plot, the x
 /// labels under it.
-fn xy(el: &Element, cx: &Cx, bars: bool) -> Vec<Line> {
+fn xy(el: &Element, cx: &Cx, bars: bool, h: usize) -> Vec<Line> {
     let Some(svg) = el.elements().find(|e| e.tag == "svg") else {
         return Vec::new();
     };
     let gray = Style::fg(Color::Gray);
     let y = labels(el, "yax");
     let label = y.iter().map(|l| l.chars().count()).max().unwrap_or(0);
-    let h = if cx.mini { MINI } else { PLOT };
     let w = cx.width.saturating_sub(label + 1).clamp(8, 100);
     let body = if bars { chart::columns(svg, w, h) } else { chart::dots(svg, w, h) };
     let mut out: Vec<Line> = Vec::new();

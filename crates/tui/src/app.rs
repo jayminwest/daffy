@@ -104,6 +104,7 @@ pub struct App {
     dirty: bool,
     place: Place,
     places: HashMap<String, Place>,
+    chart_return: String,
     back: Vec<Visit>,
     forward: Vec<Visit>,
     pending: Option<(u64, Nav)>,
@@ -126,6 +127,7 @@ impl App {
             dirty: true,
             place: Place::default(),
             places: HashMap::new(),
+            chart_return: String::new(),
             back: Vec::new(),
             forward: Vec::new(),
             pending: None,
@@ -158,7 +160,7 @@ impl App {
             dom,
             &self.view,
             self.place.sheet.as_deref(),
-            self.content_width(),
+            (self.content_width(), self.panel_height()),
             self.place.zoom,
             self.place.pin.as_ref(),
         );
@@ -175,6 +177,9 @@ impl App {
     fn sheet(&mut self, key: String) {
         if self.place.sheet.as_ref() == Some(&key) {
             return;
+        }
+        if key == workspace::CHARTS {
+            self.chart_return = self.place.sheet.clone().unwrap_or_default();
         }
         let old = std::mem::take(&mut self.place);
         if let Some(name) = old.sheet.clone() {
@@ -246,6 +251,7 @@ impl App {
                 let was = Visit { url: old.url, place: std::mem::take(&mut self.place) };
                 self.change_page(nav, was);
                 self.places.clear();
+                self.chart_return.clear();
                 self.view = View { hints: true, ..View::default() };
                 self.found.clear();
             } else if nav != Nav::Stay {

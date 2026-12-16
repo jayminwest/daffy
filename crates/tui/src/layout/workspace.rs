@@ -2,7 +2,8 @@
 //! collection is an independent buffer, never a run of lines in Overview.
 //! Keep original element keys so a form can span several buffers.
 
-use super::{Cx, Layout, View, compose, records};
+pub use super::plots::CHARTS;
+use super::{Cx, Layout, View, compose, plots, records};
 use crate::html::{Element, Node};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +28,8 @@ pub struct Workspace {
     pub live: String,
     pub stats: String,
     pub layout: Layout,
+    pub shelf: plots::Shelf,
+    pub has_charts: bool,
 }
 
 impl Workspace {
@@ -46,9 +49,11 @@ impl Workspace {
 struct Index<'a> {
     space: Workspace,
     collections: Vec<(&'a Element, Cx)>,
+    figures: Vec<(&'a Element, Cx)>,
+    breakdown: plots::Breakdown,
     skip: Vec<String>,
     account: Option<(&'a Element, Cx)>,
-    warning: bool,
+    prefer_overview: bool,
     heading: String,
     current: String,
 }
@@ -62,7 +67,8 @@ impl<'a> Index<'a> {
             }
             let cx = parent.child(el, i);
             match el.tag.as_str() {
-                "head" | "script" | "style" | "details" | "figure" | "svg" => {}
+                "head" | "script" | "style" | "details" | "svg" => {}
+                "figure" => self.figures.push((el, cx)),
                 "h2" | "h3" => el.text().trim().clone_into(&mut self.heading),
                 "header" => {
                     self.skip.push(cx.key.clone());
@@ -85,7 +91,7 @@ impl<'a> Index<'a> {
                     self.collection(el, cx);
                 }
                 _ => {
-                    self.warning |= el.has_class("alert");
+                    self.prefer_overview |= el.has_class("alert") || el.has_class("cells");
                     self.scan(&el.children, &cx);
                 }
             }
@@ -100,7 +106,7 @@ impl<'a> Index<'a> {
             Some(format!("{} {value}", label.split(',').next()?))
         });
         self.space.stats = stats.collect::<Vec<_>>().join("  ·  ");
-        self.warning |= el.find(&|e| e.tag == "details" && e.has("open")).is_some();
+        self.prefer_overview |= el.find(&|e| e.tag == "details" && e.has("open")).is_some();
     }
 
     fn navigation(&mut self, el: &Element) {
@@ -111,6 +117,7 @@ impl<'a> Index<'a> {
                 .iter()
                 .map(|n| match n {
                     Node::Element(e) if e.has_class("count") => format!(" ({})", e.text()),
+                    Node::Element(e) if e.has_class("gray") => format!(" {}", e.text()),
                     Node::Element(e) => e.text(),
                     Node::Text(t) => t.clone(),
                 })
@@ -129,6 +136,11 @@ impl<'a> Index<'a> {
     }
 
     fn collection(&mut self, el: &'a Element, cx: Cx) {
+        if el.has_class("log") {
+            self.breakdown.log(el);
+        } else {
+            self.breakdown.table(el);
+        }
         let mut label = std::mem::take(&mut self.heading);
         if label.is_empty() {
             let first = el.find(&|e| e.tag == "th" && !e.text().is_empty()).map(Element::text);
@@ -158,7 +170,7 @@ pub fn build(
     dom: &[Node],
     view: &View,
     wanted: Option<&str>,
-    width: usize,
+    (width, height): (usize, usize),
     zoom: bool,
     pin: Option<&super::Pin>,
 ) -> Workspace {
@@ -169,6 +181,10 @@ pub fn build(
     space
         .sheets
         .insert(0, Entry { label: "Overview".into(), to: Destination::Sheet(String::new()) });
+    space.has_charts = !index.figures.is_empty() || index.breakdown.present();
+    if space.has_charts {
+        space.sheets.push(Entry { label: "Charts".into(), to: Destination::Sheet(CHARTS.into()) });
+    }
     if let Some((_, cx)) = &index.account {
         space
             .sheets
@@ -188,18 +204,23 @@ pub fn build(
                     || (el.has_class("log") && index.current == "log")
             })
             .map_or_else(
-                || usize::from(!index.warning && !index.collections.is_empty()),
+                || usize::from(!index.prefer_overview && !index.collections.is_empty()),
                 |i| i + 1,
             ),
     };
     space.layout = if space.selected == 0 {
-        compose(view, true, &index.skip, |lay| lay.blocks(dom, &root))
+        compose(view, super::Surface::Terminal(&index.skip), |lay| lay.blocks(dom, &root))
     } else if let Some((el, cx)) = index.collections.get(space.selected - 1) {
         let (list, detail) = split(width);
+        if space.has_charts && !zoom {
+            space.shelf = plots::Shelf::new(&index.figures, &index.breakdown, list, detail);
+        }
         let detail = if zoom || detail == 0 { width } else { detail };
         records::collect(el, cx, view, list, detail, pin)
+    } else if space.key() == Some(CHARTS) {
+        plots::deck(view, &index.figures, &index.breakdown, width, height)
     } else if let Some((el, cx)) = index.account {
-        compose(view, true, &[], |lay| lay.blocks(&el.children, &cx))
+        compose(view, super::Surface::Terminal(&[]), |lay| lay.blocks(&el.children, &cx))
     } else {
         Layout::default()
     };
