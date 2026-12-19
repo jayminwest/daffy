@@ -21,7 +21,8 @@ enum CompactionReason {
 struct CompactionStarted {     // event kind: compaction_started
     reason: CompactionReason,
     old_head: Seq,
-    model: ModelId,            // the model of the fork: the model at old_head
+    model: ModelId,            // the model of the fork: the model at old_head,
+                               // or def.model on a ModelSwitch fallback
 }
 
 struct CompactionCompleted {   // event kind: compaction_completed
@@ -186,6 +187,59 @@ code, with a test that it covers these four points and the output format.
   has no `compaction_completed` or `compaction_failed`, the fork continues.
   Its context is `build(old_head)` plus its own steps from the log.
 
+### Unroutable old model (PROPOSED)
+
+A `ModelSwitch` compaction still starts on the old model (`old_head`'s
+`Prefix.model` and its pinned upstream) to use the warm cache (R4, R17). If
+the old model or its pinned upstream is no longer routable — retired,
+filtered or blocked on the account — a model step of that fork fails with
+`Rejected` HTTP `403` or `404` (never `Refused`, which carries
+`x-daffy-refused: 1`).
+
+When a model step of a `ModelSwitch` fork whose `started.model != def.model`
+fails with `Rejected` HTTP `403` or `404`:
+
+1. The step completes with `Outcome::Error` without pausing the agent
+   (`core/step.md`).
+2. In one transaction, agentd appends `compaction_failed` for that fork
+   (naming the old model, status and fallback model; this transition does
+   not count toward `compaction.max_failures`) and a new
+   `compaction_started { reason: ModelSwitch, old_head, model: def.model }`.
+
+A fork with `reason == ModelSwitch` and `started.model != old_head`'s
+`Prefix.model` is a **fallback fork**:
+
+- **Request**: uses `started.model` (the new definition's `model`),
+  `def.provider.upstream` with `allow_fallbacks: false` (`fleetd/model-proxy.md`
+  check 5 already permits `def.model` on `def.provider.upstream`),
+  `def.cache_ttl`, and `thinking` omitted (`null`), with `old_head`'s
+  `system` and `tools`.
+- **Old tail**: renders `old_head..started` as usual, then strips every
+  `thinking` and `redacted_thinking` block from assistant messages of that
+  old tail so no old-model thinking block reaches the new model (R17,
+  invariant 8). If stripping leaves an assistant message with no content
+  blocks (for instance, a turn cut at `max_tokens` that kept only its
+  thinking block), its content becomes one text block:
+  `[reasoning omitted on model switch]`. The fallback fork's own steps
+  render as usual.
+- **Definition change mid-fallback**: if `def.model` changes while a
+  fallback fork is open (for example, to fix a typo after the new model
+  also failed and paused), agentd ends the open fallback fork with
+  `compaction_failed` and starts a new fallback fork on the current
+  `def.model` in one transaction.
+- **No loop**: if the fallback fork itself fails with `Rejected` (including
+  HTTP 403 or 404 on the new model), `started.model == def.model`, so no
+  second fallback triggers. The step pauses the agent by `Agentd` as usual
+  (`core/step.md`), and `daffy compact --emergency` remains the last-resort
+  escape hatch (O20).
+- **Completion**: identical to any `ModelSwitch` (`new_head =
+  compaction_started`, `Prefix` rendered from the current definition,
+  `state.md`, `<archive>` and `<handoff>` kept).
+
+Open choice for the operator (do not edit `decisions.md` without approval):
+whether to add a one-line note to R17/R4 in `spec/decisions.md` naming this
+fallback when the old model is unroutable.
+
 ## Invariants
 
 1. At most one compaction is in progress.
@@ -193,7 +247,9 @@ code, with a test that it covers these four points and the output format.
    wait in the inbox.
 3. The fork uses the model at `old_head`, with the same tools array and the
    same `system` blocks as the last request. Its request starts with the
-   last request's bytes (warm cache).
+   last request's bytes (warm cache). Exception: a `ModelSwitch` fallback
+   fork ("Unroutable old model") runs on `def.model` with old thinking
+   blocks stripped.
 4. The head moves only in a `compaction_completed` event.
 5. After `compaction_completed`, `context::size()` is below
    `compaction.compact_at`. The definition makes this possible:
@@ -220,6 +276,7 @@ code, with a test that it covers these four points and the output format.
 | Definition with `compaction.keep_tokens` not under `compact_at`, or `compact_at` not under `max_tokens` | Not valid. The `FieldError` names both fields. |
 | The context after a compaction is not under `compact_at` (identity, tools, `state.md`, handoff and kept tail are too large) | The compaction completes, with one `compaction_ineffective` alert in its transaction. It names the fields to change. `Threshold` waits for `rearm_at`; the agent works on. |
 | `context::size()` reaches `compaction.max_tokens` | Must not occur. `compact_at` leaves room for the fork. If it occurs, no compaction (of any reason, `Idle` too) and no model step starts: the agent pauses by `Agentd` with `paused` (`agentd/loop.md`). The operator runs an emergency compaction, then resumes. |
+| `ModelSwitch` fork gets `Rejected` HTTP 403 or 404 on the old model | Do not pause. End the old-model fork with `compaction_failed` and start a fallback fork on `def.model` in one transaction, with old thinking blocks stripped ("Unroutable old model"). |
 | Provider rejects every request of the context | The agent pauses (`core/step.md`). The operator runs `daffy compact --emergency`. |
 | Item arrives during the fork | It waits. The first boundary after `compaction_completed` delivers it. |
 
@@ -265,6 +322,25 @@ code, with a test that it covers these four points and the output format.
   changes, then the fork runs on the old model, the new head is
   `compaction_started`, the next request uses the new model, and the quiz
   test passes.
+- Model switch fallback: given an agent with thinking blocks in its tail,
+  when the definition switches to a new model and the old model returns HTTP
+  404 (or 403), then the first fork ends with `compaction_failed`, a
+  fallback fork runs on the new model and upstream with `thinking` and
+  `redacted_thinking` blocks stripped from the old tail and `thinking`
+  omitted from the request, `compaction_completed` sets `new_head` to the
+  fallback's `compaction_started`, the agent does not pause, and the next
+  request uses the new model.
+- Model switch fallback failure: given a `ModelSwitch` fallback fork whose
+  new model also returns HTTP 404, then the agent pauses by `Agentd` with
+  `alert_raised{paused}` and does not loop; when a third working model is
+  pushed and the agent resumes, a fresh fallback fork runs on the third
+  model and completes.
+- Model switch fallback empty turn: given an old tail with an assistant
+  message containing only a `thinking` block, then the fallback fork's
+  request replaces its content with `[reasoning omitted on model switch]`.
+- Model switch fallback crash: given a kill during a fallback fork, when
+  agentd restarts, then `recover()` and `resume()` rebuild identical request
+  bytes (`request_hash` matches) and complete the compaction.
 - Given an inbox item during the fork, then no `inbox_delivered` event
   exists between `compaction_started` and `compaction_completed`.
 - Given a fork that never ends its turn, then after
