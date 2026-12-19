@@ -128,7 +128,11 @@ delivery. The exact refusal response is in `fleetd/model-proxy.md`.
      them (`core/codemode.md`, invariant 5).
 
   A model step that completes with any outcome other than `Ok` pauses the
-  agent with by `Agentd` (or by `Fleetd` for a refusal). The tail renders
+  agent with by `Agentd` (or by `Fleetd` for a refusal). Exception: a
+  `ModelSwitch` compaction fork step on the old model (`started.model !=
+  def.model`) that fails with `Rejected` HTTP 403 or 404 (not `Refused`)
+  completes as `Error` without pausing, so the loop can fall back to the
+  new model (`core/compaction.md`, "Unroutable old model"). The tail renders
   nothing for it (`core/context.md`). After a resume, the loop calls the
   model again.
 - `run_parallel(calls) -> Vec<StepCompleted>`: one step per call, each with its
