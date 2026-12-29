@@ -77,6 +77,68 @@ fn a_stacking_table_on_a_phone() {
     assert_eq!(shown(markup, 44), text);
 }
 
+/// The agents table of `/` (`fleetd`'s `ui::table`): one agent, its Def
+/// cell `def` and its cost cell `cost`.
+fn agents(def: &str, cost: &str) -> String {
+    format!(
+        r#"<table id="agents" class="g full"><thead><tr><th class="st"><input type="checkbox" data-all="agents" hidden></th><th class="id">Agent</th><th class="st">Status</th><th class="id wide">VM</th><th class="id">Def</th><th class="num wide">Seq</th><th class="num">Lag</th><th class="id wide">Last event</th><th class="time wide">Age</th><th class="num">Inbox</th><th class="st wide">Steps / day</th><th class="num">Cost 24h</th><th class="num wide">Cache</th><th class="num">Alerts</th></tr></thead><tbody>
+<tr id="agent-pm"><td class="st"><input type="checkbox" name="agents" value="pm" form="bulk"></td><td class="id"><a href="/agents/pm">pm</a></td><td class="st"><span class="grn">IDLE</span></td><td class="id wide">vm-7f3c2a91</td><td class="id">{def}</td><td class="num wide">12</td><td class="num">0</td><td class="id wide">step_completed</td><td class="time wide">14m</td><td class="num">2</td><td class="st wide"><svg class="spark"><rect x="0%" width="50%" y="50%" height="50%"></rect></svg></td><td class="num">{cost}</td><td class="num wide">73%</td><td class="num">0</td></tr></tbody></table>"#
+    )
+}
+
+#[test]
+fn the_agents_table_keeps_a_short_cell_on_one_line() {
+    let cost = "$0.42 (42% of $1.00)";
+    for width in [100, 120] {
+        let text = shown(&agents("pm/v13", cost), width);
+        assert!(text.contains("pm/v13"), "at {width}:\n{text}");
+    }
+    // The long cost is the cell that gives way at 120 columns, so the
+    // drifted Def keeps its line.
+    let text = shown(&agents("v5 (v6 saved)", cost), 120);
+    assert!(text.contains("v5 (v6 saved)"), "{text}");
+    assert!(text.contains("vm-7f3c2a91") && text.contains("step_completed"), "{text}");
+    assert!(!text.contains(cost), "the long cost wraps:\n{text}");
+}
+
+#[test]
+fn the_agents_table_fits_a_narrow_page_and_a_wide_one() {
+    let markup = agents("pm/v13", "$0.42 (42% of $1.00)");
+    for width in [80, 100, 120, 152] {
+        let text = shown(&markup, width);
+        let wide = text.lines().find(|l| l.chars().count() > width);
+        assert_eq!(wide, None, "at {width}:\n{text}");
+    }
+    // A phone drops the wide columns and keeps every value whole.
+    let phone = shown(&markup, 80);
+    assert!(!phone.contains("vm-7f3c2a91"), "{phone}");
+    assert!(phone.contains("$0.42 (42% of $1.00)"), "{phone}");
+    // Room for every column: one line a row, nothing wrapped.
+    let wide = shown(&markup, 152);
+    assert_eq!(wide.lines().count(), 3, "{wide}");
+    assert!(wide.contains("vm-7f3c2a91") && wide.contains("$0.42 (42% of $1.00)"), "{wide}");
+}
+
+#[test]
+fn a_table_gives_way_in_its_prose_before_its_short_cells() {
+    let detail = "the operator reviews each lane before merge, and a failing gate stops the push \
+                  for every agent in turn";
+    let markup = format!(
+        r#"<table class="g"><thead><tr><th>Agent</th><th class="num">Seq</th><th class="prose">Detail</th></tr></thead><tbody>
+<tr><td class="id">pm</td><td class="num">659</td><td class="prose">{detail}</td></tr></tbody></table>"#
+    );
+    let narrow = shown(&markup, 100);
+    let wide = shown(&markup, 120);
+    // The short cells keep their line; the prose takes the room the page
+    // has left and wraps in it.
+    for text in [&narrow, &wide] {
+        let row = text.lines().find(|l| l.contains("pm")).unwrap();
+        assert!(row.contains("pm") && row.contains("659"), "{text}");
+    }
+    assert_eq!((narrow.lines().count(), wide.lines().count()), (4, 3), "{narrow}\n{wide}");
+    assert!(wide.contains(detail) && !narrow.contains(detail), "{narrow}\n{wide}");
+}
+
 #[test]
 fn a_heatmap_with_its_ramp() {
     let markup = r#"<figure class="chart"><figcaption>Steps by agent and day</figcaption><div class="plot"><table class="heat"><thead><tr><th></th><th class="time" colspan="3">12-21</th><th class="time" colspan="3">12-24</th></tr></thead><tbody><tr><th class="id">code-1</th><td class="h0"></td><td class="h1"></td><td class="h2"></td><td class="h3"></td><td class="h4"></td><td class="h5"></td></tr><tr><th class="id"><a href="/agents/pm">pm</a></th><td class="h5"></td><td class="h0"></td><td class="h0"></td><td class="h0"></td><td class="h0"></td><td class="h1"></td></tr></tbody></table></div><div class="ramp"><span class="num">0</span><i class="h0"></i><i class="h3"></i><i class="h5"></i><span class="num">200</span></div></figure>"#;
