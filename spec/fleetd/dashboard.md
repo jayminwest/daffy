@@ -214,6 +214,7 @@ part of the loop the field changes, not the file that owns it.
 | `identity` | Context |
 | `model` | Model |
 | `thinking` | Model |
+| `reasoning` | Model |
 | `max_tokens` | Model |
 | `cache_ttl` | Model |
 | `timezone` | Context |
@@ -356,8 +357,8 @@ Below 700 px: the summary, the Control fieldset, the five cells stacked
   age, before → after); failures since; a running compaction.
 - **Next compaction.** Each prefix input (`core/context.md`, "Prefix
   source") whose value from the running definition differs from the
-  head's: model, thinking, tools array, identity text. One line each,
-  with the version that changed it. None: `The prefix is up to date.`
+  head's: model, thinking, reasoning, tools array, identity text. One
+  line each, with the version that changed it. None: `The prefix is up to date.`
 - **`state.md`.** Path (`files::state_path`), version, size against
   `limits.state_bytes`, last change (seq, cause), and its text, read
   from the VM as the files page reads it: a preview, clamped as a prose

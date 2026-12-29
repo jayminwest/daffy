@@ -157,6 +157,7 @@ impl Runner<'_> {
         let bytes = serialize(req, &self.def.provider);
         let input = ModelInput {
             model: ModelId(req.model.clone()),
+            reasoning: req.reasoning,
             request_hash: Hash::of(&bytes),
             bytes: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
         };

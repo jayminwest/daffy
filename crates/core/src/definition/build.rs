@@ -13,7 +13,7 @@ use super::read::Reader;
 use super::{
     Background, Bash, Channels, Children, CliChannel, Codemode, Context, Definition,
     DefinitionSync, Family, FieldError, Files, Hooks, Limits, Loop, Operator, Plugins, Provider,
-    Replication, RequireView, State, Tools, hooks,
+    Replication, RequireView, State, Tools, hooks, reasoning,
 };
 use crate::channels::Address;
 use crate::fleet::AgentName;
@@ -92,6 +92,7 @@ pub(super) fn build(root: &toml::Table, errors: &mut Vec<FieldError>) -> Definit
     let model = r.required("model", "\"anthropic/claude-opus-5.5\"");
     let role = r.string("role", "", "\"project manager for Daffy\"");
     let thinking = r.get("thinking").cloned().and_then(|v| thinking(&mut r, &v));
+    let reasoning = reasoning::read(&mut r);
     let max_tokens = r.int("max_tokens", 32_000u32);
     let cache_ttl = cache_ttl(&mut r);
     let timezone = checked(&mut r, "timezone", "UTC", is_zone, "\"UTC\", \"America/Los_Angeles\"");
@@ -140,6 +141,7 @@ pub(super) fn build(root: &toml::Table, errors: &mut Vec<FieldError>) -> Definit
         identity,
         model,
         thinking,
+        reasoning,
         max_tokens,
         cache_ttl,
         timezone,

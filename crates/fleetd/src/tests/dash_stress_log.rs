@@ -69,6 +69,7 @@ fn prefix() -> Prefix {
         upstream: Some("anthropic".into()),
         thinking: None,
         cache_ttl: "1h".into(),
+        reasoning: None,
         identity: prose("You are pm.", 9000),
         tools: serde_json::to_string(&tools).unwrap(),
         system: None,

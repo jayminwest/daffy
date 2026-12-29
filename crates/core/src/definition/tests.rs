@@ -343,6 +343,38 @@ fn thinking_is_kept_as_written() {
 }
 
 #[test]
+fn reasoning_is_a_level_left_out_by_default_and_kept_as_written() {
+    assert_eq!(parse(M0).unwrap().reasoning, None);
+    for (level, want) in [
+        ("low", Reasoning::Low),
+        ("medium", Reasoning::Medium),
+        ("high", Reasoning::High),
+        ("max", Reasoning::Max),
+    ] {
+        let def = parse(&with(&format!("reasoning = \"{level}\""), "")).unwrap();
+        assert_eq!(def.reasoning, Some(want), "{level}");
+        assert_eq!(serde_json::to_value(want).unwrap(), serde_json::json!(level));
+    }
+    // Every level is in the error's valid text.
+    assert_eq!(Reasoning::valid(), "\"low\", \"medium\", \"high\", \"max\"");
+}
+
+#[test]
+fn a_reasoning_level_that_is_not_one_is_an_error_that_lists_them() {
+    let e = errors(&with("reasoning = \"extreme\"", ""));
+    assert_eq!(
+        e[0],
+        "reasoning = \"extreme\": is not a reasoning level. Valid: \"low\", \"medium\", \
+         \"high\", \"max\"."
+    );
+    for text in ["reasoning = 3", "reasoning = { level = \"high\" }"] {
+        let e = errors(&with(text, ""));
+        assert!(e[0].starts_with("reasoning = "), "{text}: {e:?}");
+        assert!(e[0].contains("is not a reasoning level"), "{text}: {e:?}");
+    }
+}
+
+#[test]
 fn a_wrong_thinking_type_gives_more_than_one_shape_and_says_the_model_decides() {
     let e = errors(&with("thinking = \"on\"", ""));
     let line = &e[0];

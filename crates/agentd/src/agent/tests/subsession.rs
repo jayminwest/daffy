@@ -36,6 +36,7 @@ fn parent(extra: &str) -> (Harness, PathBuf) {
         task: TASK,
         context: ChildContext::Fresh,
         model: "m",
+        reasoning: None,
     };
     let seed = children::seed(&store, &def, &spawn, None).unwrap().0;
     let tools = children::tools_for(&def, None).unwrap();
@@ -92,7 +93,14 @@ async fn a_subsession_runs_its_task_to_the_first_go_idle_and_writes_its_result()
 }
 
 fn spawn_of() -> Spawn<'static> {
-    Spawn { parent: "a", step_id: Seq(12), task: TASK, context: ChildContext::Fresh, model: "m" }
+    Spawn {
+        parent: "a",
+        step_id: Seq(12),
+        task: TASK,
+        context: ChildContext::Fresh,
+        model: "m",
+        reasoning: None,
+    }
 }
 
 // core/children.md, Tests: a data directory with a log exits 3.

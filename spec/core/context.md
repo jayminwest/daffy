@@ -38,7 +38,7 @@ definition or the current binary.
 
 | part | from `compaction_completed` |
 |---|---|
-| model, thinking | `prefix.model`, `prefix.thinking` |
+| model, thinking, reasoning | `prefix.model`, `prefix.thinking`, `prefix.reasoning` |
 | tools | `prefix.tools`: the array bytes |
 | identity | `prefix.identity`: the rendered text |
 | state snapshot | the text of `state_version` |
@@ -116,7 +116,7 @@ return { system: [identity + "\n\nReply in English, in short lines.", state + "\
   sends its parent's bytes: no run.
 - **What it sets.** The `system` blocks only: 1 to 3 blocks, each a
   text that is not empty. It cannot change the tools array, `model`,
-  `thinking`, `cache_ttl`, the tail or the envelope: the tools array
+  `thinking`, `reasoning`, `cache_ttl`, the tail or the envelope: the tools array
   changes only at a compaction from `tools.enabled` (R8), and the tail
   and the envelope are stored text (rule 2).
 - **Stored, never run again.** The blocks are `Prefix.system` in
@@ -244,13 +244,15 @@ struct Request {
     messages: Vec<Message>,
     max_tokens: u32,         // from the current definition
     thinking: Json,          // prefix.thinking
+    reasoning: Option<Reasoning>, // prefix.reasoning
     cache_ttl: CacheTtl,     // prefix.cache_ttl: 5m or 1h, on every breakpoint
 }
 ```
 
 The exact JSON is in `core/provider.md`. A change to the definition's
-`model` or `thinking` is a compaction (R17). A change to `max_tokens` takes
-effect at the next request: it is not part of the cached prefix.
+`model`, `thinking` or `reasoning` is a compaction (R17). A change to
+`max_tokens` takes effect at the next request: it is not part of the cached
+prefix.
 
 ## Functions
 
@@ -299,6 +301,7 @@ effect at the next request: it is not part of the cached prefix.
 | Request is over the model's window | Must not occur: compaction runs first, and tool output has a cap (`core/log.md`, "Blobs"). If the provider rejects the request, the agent pauses. The operator runs an emergency compaction (`core/compaction.md`). |
 | Provider rejects a thinking signature | Means that the model or upstream changed without a compaction. The step completes as `Error` (rejected class), and the agent pauses; the `paused` alert names the definition's `thinking` field (`core/step.md`, "Calls to fleetd"). |
 | Provider rejects the `thinking` object | The model does not take that shape, and the object is the provider's and depends on the model. The step completes as `Error` (rejected class), the agent pauses, and the `paused` alert names the definition's `thinking` field. |
+| Provider rejects the effort level | The model does not take that `reasoning` level. The step completes as `Error` (rejected class), the agent pauses, and the `paused` alert names the definition's `reasoning` field (`core/step.md`, "Calls to fleetd"). |
 | Provider reports fewer cache-read tokens than expected | Not an error. The log records it per call (R9). The dashboard shows the cache hit rate. |
 | A blob that the tail refers to is missing | `check_integrity` fails at startup (`core/log.md`). |
 
@@ -369,6 +372,7 @@ effect at the next request: it is not part of the cached prefix.
 | `identity` | none, required | identity text in `system` block 1 |
 | `model` | none, required | model id. A change is a compaction (R17). |
 | `thinking` | not set | the provider's `thinking` object, sent as is. The shape is the provider's and depends on the model: `{type = "adaptive"}` and `{type = "enabled", budget_tokens = 16000}` are two of them, and models of other families take neither. Not set → left out of the request. A change is a compaction. |
+| `reasoning` | not set | how hard the model reasons: `"low"`, `"medium"`, `"high"` or `"max"`, sent as the request's effort level (`core/provider.md`, "Request"). Not set → no level, and the model runs at its provider's default, which differs by model and changes between versions. A value the model does not take is the provider's rejection. A change is a compaction. |
 | `max_tokens` | 32000 | output tokens per model call |
 | `cache_ttl` | `1h` | TTL on each cache breakpoint (R10). `5m` or `1h`. A change is a compaction. |
 | `timezone` | `UTC` | IANA zone for every time that the model sees |
@@ -378,7 +382,7 @@ effect at the next request: it is not part of the cached prefix.
 ## Not in scope
 
 - A plug-in that renders the tail or the envelope, or sets the tools
-  array, the model or `thinking` (H8).
+  array, the model, `thinking` or `reasoning` (H8).
 - When compaction runs and what it writes: `core/compaction.md`.
 - The content and the versions of `state.md`: `core/state.md`.
 - The envelope format: `core/inbox.md`.

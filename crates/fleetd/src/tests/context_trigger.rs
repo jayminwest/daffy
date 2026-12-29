@@ -38,6 +38,7 @@ async fn pm_with(state: &str, version: &str) -> World {
         upstream: None,
         thinking: None,
         cache_ttl: "1h".into(),
+        reasoning: None,
         identity: identity.into(),
         tools: "[]".into(),
         system: Some(vec!["who you are".into(), "the rules".into()]),

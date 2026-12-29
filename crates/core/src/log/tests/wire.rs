@@ -4,6 +4,9 @@
 use serde_json::Value;
 
 use super::{fixture, samples};
+use crate::Hash;
+use crate::definition::Reasoning;
+use crate::log::payloads::{ModelInput, Prefix};
 use crate::log::{EventKind, NewEvent};
 use crate::wire::null_path;
 
@@ -50,6 +53,35 @@ fn every_payload_follows_the_wire_rules() {
     assert_eq!(get("compaction_started")["reason"], "model_switch");
     assert!(get("state_changed")["hash"].as_str().unwrap().starts_with("sha256:"));
     assert!(get("file_changed")["mtime"].is_i64());
+}
+
+#[test]
+fn a_prefix_and_a_model_input_from_before_reasoning_decode_with_no_level() {
+    // A log from before `reasoning` was recorded: no key, and none written
+    // back (`core/log.md`, "Versions").
+    let prefix: Prefix = serde_json::from_value(serde_json::json!({
+        "definition": "v1",
+        "model": "m",
+        "cache_ttl": "1h",
+        "identity": "i",
+        "tools": "[]",
+    }))
+    .unwrap();
+    assert_eq!(prefix.reasoning, None);
+    assert!(!serde_json::to_string(&prefix).unwrap().contains("reasoning"));
+    let input: ModelInput = serde_json::from_value(serde_json::json!({
+        "model": "m",
+        "request_hash": Hash::of(b"x"),
+        "bytes": 1,
+    }))
+    .unwrap();
+    assert_eq!(input.reasoning, None);
+    assert!(!serde_json::to_string(&input).unwrap().contains("reasoning"));
+    // A level goes in and comes back.
+    let level = ModelInput { reasoning: Some(Reasoning::Max), ..input };
+    let text = serde_json::to_string(&level).unwrap();
+    assert!(text.contains(r#""reasoning":"max""#), "{text}");
+    assert_eq!(serde_json::from_str::<ModelInput>(&text).unwrap(), level);
 }
 
 #[test]

@@ -16,6 +16,7 @@ mod compaction;
 mod error;
 mod hooks;
 mod read;
+mod reasoning;
 mod schema;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,6 +31,7 @@ use crate::units::{self, Percent, Size, Usd};
 
 pub use error::FieldError;
 pub use hooks::{Hook, HookMatch, HookPoint};
+pub use reasoning::Reasoning;
 pub(crate) use schema::suggest;
 pub use schema::{CHANNEL_FAMILIES, field_names};
 
@@ -47,6 +49,10 @@ pub struct Definition {
     /// The provider's `thinking` object, sent as is. `None`: left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thinking: Option<Json>,
+    /// How hard the model reasons (`core/context.md`, "Config"). `None`: the
+    /// provider's own default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<Reasoning>,
     /// Output tokens per model call.
     pub max_tokens: u32,
     /// TTL of each cache breakpoint: 5 minutes or 1 hour.

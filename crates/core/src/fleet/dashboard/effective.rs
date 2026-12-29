@@ -83,6 +83,7 @@ pub fn effective(subject: &Subject, data: &Path) -> Result<Option<Effective>, Lo
         task: &task,
         context: started.context,
         model: &started.model.0,
+        reasoning: None,
     };
     let Ok(text) =
         subsession::definition(&base_text, &spawn, &started.tools, started.worktree.as_deref())

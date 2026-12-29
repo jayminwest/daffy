@@ -165,6 +165,7 @@ script is a function of `input`, the run's seed and the journal (K2):
 | `prompt` | string | required | the call's one inbox item |
 | `definition` | string, an agent name | none | start from that agent's latest saved definition |
 | `model` | string | the base definition's | the call's `model`; required with no `definition` |
+| `reasoning` | `"low"`, `"medium"`, `"high"` or `"max"` | the base definition's | the call's `reasoning` (`core/context.md`) |
 | `context` | `{identity?, js?}` | the base's | the identity text, and the source of the context function (`core/context.md`, "Context function") |
 | `tools` | list of tool names | the base's `tools.enabled` | the call's `tools.enabled` |
 | `harness` | object of tables | `{}` | the definition tables `loop`, `limits`, `compaction`, `hooks`, `plugins` and `provider`, as JSON; each key it sets replaces the base's |

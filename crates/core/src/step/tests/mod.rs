@@ -319,6 +319,7 @@ fn request() -> Request {
         upstream: None,
         max_tokens: 100,
         thinking: Value::Null,
+        reasoning: None,
         system: System::new("i".into(), "s".into(), "h".into()),
         tools: serde_json::value::RawValue::from_string("[]".into()).unwrap(),
         messages: vec![Message {

@@ -3,6 +3,7 @@
 
 use serde_json::json;
 
+use crate::definition::Reasoning;
 use crate::log::payloads::*;
 use crate::log::{EventKind, Source};
 use crate::{Hash, Seq, Timestamp};
@@ -25,6 +26,7 @@ fn prefix(full: bool) -> Prefix {
         model: ModelId("anthropic/claude-opus-5.5".into()),
         upstream: None,
         thinking: full.then(|| json!({"type": "enabled", "budget_tokens": 1024})),
+        reasoning: full.then_some(Reasoning::High),
         cache_ttl: "1h".into(),
         identity: "You are pm.".into(),
         tools: "[]".into(),
