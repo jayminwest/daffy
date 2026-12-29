@@ -182,7 +182,7 @@ async fn refresh_all_reports_each_backend() {
     add(f, "alpha", &w.server.url, Actor::Operator).await.unwrap();
     w.server.knobs().tools.push(tool("f"));
     let all = refresh_all(f, &Actor::Dashboard("op@example.com".into())).await.unwrap();
-    let fleet = Counts { tools: 11, added: 0, gone: 0 };
+    let fleet = Counts { tools: 13, added: 0, gone: 0 };
     assert_eq!(all[1], ("fleet".to_owned(), Ok(fleet)), "the built-in backend refreshes too");
     let got: Vec<_> =
         all.into_iter().filter(|(n, _)| n != "fleet").map(|(n, c)| (n, c.unwrap())).collect();

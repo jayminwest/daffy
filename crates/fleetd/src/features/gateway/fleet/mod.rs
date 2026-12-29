@@ -6,12 +6,15 @@
 //!
 //! - `fleet.status` and `fleet.children`: the views of `daffy fleet
 //!   status` and `daffy fleet children` ([`supervision`]).
+//! - `fleet.alerts` and `fleet.events`: the fleet's alerts and events
+//!   ([`reads`]).
 //! - `fleet.proc_*`: [`procs`] (`fleetd/procedures.md`, "Agent tools").
 //!
 //! A bad input, an unknown name or a refusal is the call's `tool_error`;
 //! a `fleet.db` that cannot be read or written is `backend_failed`.
 
 mod procs;
+mod reads;
 
 use daffy_core::control::ErrorBody;
 use daffy_core::fleet::gateway::Reply;
@@ -30,13 +33,20 @@ const FAILED: [&str; 4] = ["error", "db_corrupt", "disk_full", "internal"];
 /// Answers `tool` (the name after `fleet.`) with `args` for `caller`,
 /// the call's verified path.
 pub(super) async fn call(fleet: &Fleet, caller: &str, tool: &str, args: &Value) -> Reply {
-    let call = match builtin::parse(tool, args) {
+    let max_rows = u64::from(fleet.settings().fleet_tools_max_rows);
+    let call = match builtin::parse(tool, args, max_rows) {
         Ok(call) => call,
         Err(text) => return Reply::ToolError(text),
     };
     let done = match call {
         Call::Status { agent } => status(fleet, agent).await,
         Call::Children { agent } => children(fleet, agent).await,
+        Call::Alerts { open, since, agent, limit } => {
+            reads::alerts(fleet, open, since, agent, limit).await
+        }
+        Call::Events { agent, after, kinds, limit } => {
+            reads::events(fleet, agent, after, kinds, limit).await
+        }
         other => procs::call(fleet, caller, other).await,
     };
     match done {

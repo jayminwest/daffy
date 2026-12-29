@@ -263,6 +263,7 @@ fn the_dashboard_settings_come_from_flags_or_the_host_name() {
         (s.refresh_every, s.backend_hosts.as_slice()),
         (Duration::from_hours(24), &["*.int.exe.xyz".to_owned()][..])
     );
+    assert_eq!(s.fleet_tools_max_rows, 200);
     let cli = parse(&[
         "fleetd",
         "--operators",
@@ -300,6 +301,8 @@ fn the_dashboard_settings_come_from_flags_or_the_host_name() {
         "1h",
         "--gateway-backend-hosts",
         "*.int.exe.xyz, 127.0.0.1,",
+        "--fleet-tools-max-rows",
+        "50",
     ]);
     let s = crate::settings(&cli, host).unwrap();
     assert_eq!(
@@ -309,6 +312,12 @@ fn the_dashboard_settings_come_from_flags_or_the_host_name() {
     assert_eq!((s.call_timeout, s.max_result.bytes()), (Duration::from_secs(30), 1024));
     assert_eq!(s.refresh_every, Duration::from_hours(1));
     assert_eq!(s.backend_hosts, ["*.int.exe.xyz", "127.0.0.1"]);
+    assert_eq!(s.fleet_tools_max_rows, 50);
+    assert_zero_flags_refused();
+}
+
+fn assert_zero_flags_refused() {
+    use clap::Parser;
     for bad in [
         ["--dashboard-ping", "0s"],
         ["--dashboard-page-events", "0"],
@@ -316,6 +325,7 @@ fn the_dashboard_settings_come_from_flags_or_the_host_name() {
         ["--dashboard-file-max", "256"],
         ["--gateway-call-timeout", "0s"],
         ["--gateway-refresh-every", "0s"],
+        ["--fleet-tools-max-rows", "0"],
     ] {
         assert!(crate::Cli::try_parse_from(["fleetd", bad[0], bad[1]]).is_err(), "{bad:?}");
     }

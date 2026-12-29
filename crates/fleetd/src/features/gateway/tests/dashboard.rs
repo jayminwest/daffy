@@ -69,8 +69,8 @@ async fn the_tools_page_shows_the_backends_and_the_catalog_with_who_has_each_too
         "http-proxy integration",
         "<form id=\"search\" class=\"bar\" method=\"get\" action=\"/tools\">",
         "placeholder=\"words of a name or description\"",
-        "<h2>Catalog (14 tools)</h2>",
-        "<div id=\"catalog\">\n<details class=\"more\" open><summary>fleet (11 tools)</summary>",
+        "<h2>Catalog (16 tools)</h2>",
+        "<div id=\"catalog\">\n<details class=\"more\" open><summary>fleet (13 tools)</summary>",
         "</details>\n<details class=\"more\" open><summary>github (3 tools)</summary>",
         "<tr id=\"tool-github.get_me\"><td class=\"prose\"><details><summary>github.get_me</summary>\
          <div class=\"prose\">Get the authenticated user.</div><div class=\"json\">",

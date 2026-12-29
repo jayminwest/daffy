@@ -1097,11 +1097,13 @@ Every core module builds on these. Reuse them; do not add parallel types.
   `kill_switch` without holds, no agent budget.
 - `fleet::gateway::builtin` (`fleetd/fleet-tools.md`; `fleetd/procedures.md`, "Agent tools"): the
   built-in backend `fleet` (`NAME`, `URL` = `fleetd:builtin`), pure. `catalog()` is the compiled
-  tool list (`status`, `children` and the nine `proc_*` tools; `proc_run|cancel|save|revert|delete`
-  have `read_only` false); `parse(tool, args)` gives a `Call` or the `tool_error` text;
-  `render` turns an op's JSON into the tool's (ms to RFC 3339, `cost_micros` to `cost`,
-  `dashboard:<email>` to `dashboard`); `ensure(db)` is the start upsert and refresh,
-  `refresh(tx, actor)` any later one. `admin::remove` refuses the name (`GatewayError::Builtin`).
+  tool list (`status`, `alerts`, `children`, `events` and the nine `proc_*` tools;
+  `proc_run|cancel|save|revert|delete` have `read_only` false); `parse(tool, args, max_rows)` gives
+  a `Call` or the `tool_error` text (`max_rows` is `fleet_tools.max_rows`; `Since` is a parsed
+  `since`, `READABLE_KINDS` the 20 kinds `events` answers); `render` turns an op's JSON into the
+  tool's (ms to RFC 3339, `cost_micros` to `cost`, `dashboard:<email>` to `dashboard`);
+  `ensure(db)` is the start upsert and refresh, `refresh(tx, actor)` any later one.
+  `admin::remove` refuses the name (`GatewayError::Builtin`).
 - `fleet::gateway` (`fleetd/gateway.md`): `SCHEMA` (`tool_backends`,
   `tool_catalog`, `tool_catalog_fts` (FTS5: tool, description, the input
   schema's property names; rowid = the catalog row's), `tool_grants`,
@@ -1655,7 +1657,9 @@ module adds its own line.
   (`256KB`), `--gateway-refresh-every` (`24h`, over 0) and
   `--gateway-backend-hosts <host,...>` (`*.int.exe.xyz`)
   (`Settings::call_timeout`, `max_result`, `refresh_every`,
-  `backend_hosts`).
+  `backend_hosts`), and the `fleet` backend's `--fleet-tools-max-rows`
+  (`200`, `fleet_tools.max_rows`; `fleetd/fleet-tools.md`, "Config";
+  `Settings::fleet_tools_max_rows`).
   The GitHub App's flags (`fleetd/github-app.md`, "NixOS options"):
   `--github-app-id` (none: no App), `--github-api-url`, `--github-git-url`,
   `--github-refresh-before` (`10m`), `--github-gateway-permissions
@@ -1988,7 +1992,10 @@ module adds its own line.
   `send` answers a `Target` whose URL is `builtin::URL` with `fleet::call` instead of the `Backend`
   seam, under the same `call_timeout`; `FEATURE.recover` runs `builtin::ensure` after
   `gateway::recover`. `mod.rs`: `status` and `children` through `supervision::status_of` and
-  `children_of`; `procs.rs`: the `proc_*` tools on `fleet::procedures` and
+  `children_of`; `reads.rs`: `alerts` on `sup::acks::open` (newest first, `more`) and on the
+  `alert` rows since a `since`, each with its delivery and ack, and `events` on the
+  `fleet_events` rows of the call's kinds after a seq (oldest first, `last_seq`); `procs.rs`: the
+  `proc_*` tools on `fleet::procedures` and
   `proc_runner::start_run`/`cancel_run`, the caller an agent (a child is its root) or a run's
   script. A refusal is `Reply::ToolError` (error, then hint); a DB failure `Reply::NotSent`.
   `backends::add|set` refuse the name `fleet`; `backends::refresh` of it writes the compiled list.

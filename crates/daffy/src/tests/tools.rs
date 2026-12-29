@@ -58,7 +58,7 @@ fn with_switch() -> (Fleet, Arc<AtomicBool>) {
     assert_eq!(r.code, exit::OK, "{}", r.err);
     let r = f.daffy(&["tools", "backends"]);
     // Only fleetd's built-in backend (`fleetd/fleet-tools.md`).
-    assert!(r.out.starts_with("fleet  fleetd:builtin  11 tools  refreshed 20"), "{}", r.out);
+    assert!(r.out.starts_with("fleet  fleetd:builtin  13 tools  refreshed 20"), "{}", r.out);
     assert_eq!(r.out.lines().count(), 1, "{}", r.out);
     let r = f.daffy(&["tools", "backend", "add", "github", GITHUB]);
     assert_eq!((r.code, r.out.as_str()), (exit::OK, "github: 2 tools\n"), "{}", r.err);
@@ -91,7 +91,7 @@ fn backend_add_checks_the_name_and_url_and_lists_first() {
 fn a_failed_refresh_keeps_the_catalog_and_shows_its_error() {
     let (f, down) = with_switch();
     let r = f.daffy(&["tools", "refresh"]);
-    let all = "fleet: 11 tools, 0 new, 0 gone\ngithub: 2 tools, 0 new, 0 gone\n";
+    let all = "fleet: 13 tools, 0 new, 0 gone\ngithub: 2 tools, 0 new, 0 gone\n";
     assert_eq!(r.out, all, "{}", r.err);
     down.store(true, Ordering::SeqCst);
     let r = f.daffy(&["tools", "refresh", "github"]);
@@ -113,7 +113,7 @@ fn the_catalog_is_listed_and_a_removed_backend_s_tools_are_gone() {
     let f = with_github();
     let r = f.daffy(&["tools", "list"]);
     // The built-in backend's tools come first, by name.
-    assert!(r.out.starts_with("fleet.children  ro  "), "{}", r.out);
+    assert!(r.out.starts_with("fleet.alerts  ro  "), "{}", r.out);
     assert!(
         r.out.ends_with(
             "github.create_issue  rw  Create a new issue.\ngithub.get_me  ro  Get the authenticated user.\n"
@@ -174,7 +174,7 @@ fn the_built_in_backend_cannot_be_removed_added_or_set() {
         f.daffy(&["tools", "backend", "set", "fleet", "--auth", "integration", "--url", GITHUB]);
     assert_eq!(r.code, exit::CONFLICT, "{}", r.err);
     let r = f.daffy(&["tools", "backends"]);
-    assert!(r.out.starts_with("fleet  fleetd:builtin  11 tools"), "{}", r.out);
+    assert!(r.out.starts_with("fleet  fleetd:builtin  13 tools"), "{}", r.out);
 }
 
 #[test]

@@ -149,6 +149,9 @@ struct Cli {
     /// Hosts a tool backend URL may have; `*.<suffix>` for any under it (`gateway.backend_hosts`)
     #[arg(long, value_name = "HOST,...", value_delimiter = ',', default_value = BACKEND_HOSTS)]
     gateway_backend_hosts: Vec<String>,
+    /// The highest `limit` of `fleet.alerts` and `fleet.events` (`fleet_tools.max_rows`)
+    #[arg(long, value_name = "N", default_value = "200", value_parser = clap::value_parser!(u32).range(1..))]
+    fleet_tools_max_rows: u32,
     /// The GitHub App's id (`daffy.fleet.githubApp.appId`); none: no App
     #[arg(long, value_name = "ID")]
     github_app_id: Option<u64>,
@@ -304,6 +307,9 @@ pub struct Settings {
     pub refresh_every: Duration,
     /// `gateway.backend_hosts`: the hosts a backend URL may have.
     pub backend_hosts: Vec<String>,
+    /// `fleet_tools.max_rows`: the highest `limit` of `fleet.alerts` and
+    /// `fleet.events` (`fleetd/fleet-tools.md`, "Config").
+    pub fleet_tools_max_rows: u32,
     /// How long a stop waits for the HTTP requests in flight
     /// (`fleetd/supervision.md`, "Stop").
     pub drain: Duration,
@@ -352,6 +358,7 @@ impl Settings {
             max_result: Size(256 * 1024),
             refresh_every: Duration::from_hours(24),
             backend_hosts: vec![BACKEND_HOSTS.to_owned()],
+            fleet_tools_max_rows: 200,
             drain: Duration::from_secs(5),
             github: None,
             edge_secrets: daffy_core::fleet::auth::edge::EdgeSecrets::default(),
@@ -508,6 +515,7 @@ fn settings(cli: &Cli, host: impl FnOnce() -> Result<String, String>) -> Result<
             credentials.as_deref(),
         )),
         edge_enforce: cli.edge_secret_enforce,
+        fleet_tools_max_rows: cli.fleet_tools_max_rows,
         proc: cli.proc.settings(credentials.as_deref(), host_name)?,
         ..Settings::new(public_url)
     })
