@@ -24,6 +24,10 @@ const TIMEOUT: Duration = Duration::from_secs(35);
 /// 2026-10-27): a command on a VM names its binary by absolute path.
 pub const SW: &str = "/run/current-system/sw/bin";
 
+/// sudo on an agent VM: the setuid wrappers are in `/run/wrappers/bin`, not
+/// in [`SW`].
+pub const SUDO: &str = "/run/wrappers/bin/sudo";
+
 /// How many bytes of stderr an [`ExecError::Exit`] keeps.
 const STDERR_MAX: usize = 500;
 

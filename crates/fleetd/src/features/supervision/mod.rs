@@ -17,10 +17,12 @@
 //!
 //! [`raise`] is the alert path of other features: one `alert` row, which
 //! the pusher sends. [`view`] is one agent's status and view for the
-//! dashboard. It also mounts the dashboard's action routes
-//! (`features::dashboard::actions`) with a [`Control`] (of [`Sup::of`]),
-//! so a kill from the page goes through the same `daffy-exe-api` handle
-//! and wakes the same long-polls as `daffy fleet`.
+//! dashboard, and [`note_exe_api`] another feature's call of
+//! `daffy-exe-api`: the watch's own path, so an outage on the files page
+//! raises `exe_api_down` too. The feature also mounts the dashboard's
+//! action routes (`features::dashboard::actions`) with a [`Control`] (of
+//! [`Sup::of`]), so a kill from the page goes through the same
+//! `daffy-exe-api` handle and wakes the same long-polls as `daffy fleet`.
 
 mod disk;
 mod ops;
@@ -144,6 +146,14 @@ impl Sup {
             self.contact(vm.as_str());
         }
     }
+
+    /// Records whether `daffy-exe-api` answered a call another feature made
+    /// (`ok`), as the watch's own calls do: the first failure of an outage
+    /// raises `exe_api_down` once per `supervision.alert_quiet`, and the
+    /// first answer after it ends the outage.
+    pub(crate) async fn note_exe_api(&self, ok: bool) {
+        watch::exe_api(self, ok).await;
+    }
 }
 
 /// The dashboard's handle on this feature: kill and start one agent
@@ -255,6 +265,14 @@ pub(crate) async fn raise_every(
             .map_err(|e| error_body(&e))
     })
     .await;
+}
+
+/// Another feature's call of `daffy-exe-api` (`ok`), as the watch's own:
+/// the first failure of an outage raises `exe_api_down` once per
+/// `supervision.alert_quiet` (`fleetd/supervision.md`, "Failures"). The
+/// dashboard's files page notes each call it makes.
+pub(crate) async fn note_exe_api(fleet: &Fleet, ok: bool) {
+    Sup::of(fleet).note_exe_api(ok).await;
 }
 
 #[derive(Deserialize)]
