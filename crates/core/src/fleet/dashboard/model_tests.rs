@@ -7,11 +7,52 @@ use crate::children::ChildPath;
 use crate::context::tests::{Fx, def_text, parse};
 use crate::fleet::dashboard::fixture::{call, fleet_db};
 use crate::fleet::{Actor, AgentName, supervision};
+use crate::log::payloads::{
+    EffectPolicy, Outcome, Response, StepCompleted, StepKind, StepOutput, StepStarted, StopReason,
+    Usage,
+};
+use crate::log::{EventKind, NewEvent, StepLink};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
 
 fn subject(path: &str) -> Subject {
     Subject::of(ChildPath::parse(path).unwrap())
+}
+
+/// Appends a model step that stopped at `max_tokens` to `fx`'s log.
+fn cut(fx: &mut Fx) {
+    let started = StepStarted {
+        kind: StepKind::Model,
+        input: json!({}),
+        policy: EffectPolicy::Rerun,
+        attempt: 1,
+    };
+    let start = NewEvent::new(EventKind::StepStarted(started)).step(StepLink::This);
+    let id = fx.store.append(start).unwrap();
+    let output = StepOutput::Model(Response {
+        id: "msg_cut".into(),
+        content: json!([{"type": "text", "text": "cut"}]),
+        stop_reason: StopReason::MaxTokens,
+        usage: Usage::default(),
+        upstream: None,
+    });
+    let done = StepCompleted { outcome: Outcome::Ok, output, duration_ms: 1, verified: false };
+    fx.store.append(NewEvent::new(EventKind::StepCompleted(done)).step(StepLink::Of(id))).unwrap();
+}
+
+#[test]
+fn the_cuts_at_max_tokens_of_the_last_day_are_visible() {
+    let mut fx = Fx::new();
+    cut(&mut fx);
+    cut(&mut fx);
+    let dir = tempfile::tempdir().unwrap();
+    let db = fleet_db(dir.path());
+    let now = Timestamp(crate::FakeClock::START.as_millis() + 1000);
+    let v = model_view(&fx.store, db.db(), &subject("pm"), &fx.def, now).unwrap();
+    assert_eq!(v.cuts, 2, "both cuts are in the last 24 h");
+    let later = Timestamp(now.0 + 2 * DAY);
+    let v = model_view(&fx.store, db.db(), &subject("pm"), &fx.def, later).unwrap();
+    assert_eq!(v.cuts, 0, "a cut older than the day is not counted");
 }
 
 #[test]

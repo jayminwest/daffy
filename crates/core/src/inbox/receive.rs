@@ -18,8 +18,11 @@ pub fn wake_policy(item: &InboxItem) -> WakeVerdict {
 
 /// The "wake" column of the system items table for the event `cause`:
 /// `Wake` for a `hook_verdict` with `continue` and for a mid-turn
-/// `compaction_completed`, `Defer` for every other
-/// event. A restart notice must not cost a model call.
+/// `compaction_completed`, `Defer` for every other event. A restart notice
+/// must not cost a model call. A `max_tokens` cut with no tool call wakes
+/// through [`Tx::receive_system_wake`](crate::log::Tx::receive_system_wake)
+/// instead: the step counts the cuts in a row (`core/step.md`, "A response
+/// cut at `max_tokens`").
 #[must_use]
 pub fn system_verdict(cause: Option<&EventKind>) -> WakeVerdict {
     match cause {

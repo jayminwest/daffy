@@ -32,6 +32,9 @@ pub struct ModelView {
     pub max_tokens: u32,
     pub cache_ttl: Duration,
     pub upstream: String,
+    /// The model steps of the subject's log in the last 24 h that stopped at
+    /// `max_tokens`: a `max_tokens` too low shows here.
+    pub cuts: u32,
     /// The upstreams the proxy answered the subject's calls with in the
     /// last 24 h.
     pub upstreams: Vec<String>,
@@ -148,6 +151,7 @@ pub fn model_view(
         max_tokens: def.max_tokens,
         cache_ttl: def.cache_ttl,
         upstream: def.provider.upstream.clone(),
+        cuts: cuts(store, since)?,
         upstreams,
         usage,
         total,
@@ -228,6 +232,20 @@ fn budget(
         fleet_budget: fleet_budget.map(count),
         fleet_cost_micros: count(fleet_cost),
     })
+}
+
+/// The model steps of the replica that stopped at `max_tokens` since
+/// `since` (`core/provider.md`, "Stop reasons"): a `max_tokens` too low
+/// shows here. A fork's steps are not the agent's own.
+fn cuts(store: &Store, since: i64) -> crate::log::Result<u32> {
+    let n: i64 = store.db().query_row(
+        "SELECT COUNT(*) FROM events
+         WHERE kind = 'step_completed' AND ts > ?1 AND source NOT LIKE 'compaction:%'
+           AND json_extract(payload, '$.output.stop_reason') = 'max_tokens'",
+        [since],
+        |r| r.get(0),
+    )?;
+    Ok(u32::try_from(count(n)).unwrap_or(u32::MAX))
 }
 
 pub(super) fn calls(db: &Connection, path: &str) -> rusqlite::Result<Vec<Call>> {

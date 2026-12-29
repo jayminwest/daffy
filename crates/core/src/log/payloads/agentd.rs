@@ -88,6 +88,7 @@ pub enum AlertCode {
     ReplicationRejected,
     UnsentReply,
     ModelRefused,
+    MaxTokensCuts,
     ContextPluginFailed,
 }
 

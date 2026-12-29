@@ -38,6 +38,7 @@ impl AlertCode {
             Self::ReplicationRejected => "replication_rejected",
             Self::UnsentReply => "unsent_reply",
             Self::ModelRefused => "model_refused",
+            Self::MaxTokensCuts => "max_tokens_cuts",
             Self::ContextPluginFailed => "context_plugin_failed",
         }
     }
@@ -252,6 +253,18 @@ impl AlertRaised {
         Self::new(AlertCode::ModelRefused, text)
     }
 
+    /// `max_tokens_cuts`, raised by core/step: the last `cuts` model steps
+    /// stopped at `max_tokens`, the cap `max_tokens`, with no tool call, so
+    /// the turn ended instead of looping (`core/inbox.md`, "System items").
+    #[must_use]
+    pub fn max_tokens_cuts(step: Seq, cuts: u32, max_tokens: u32) -> Self {
+        let text = format!(
+            "step {step}: the last {cuts} model steps stopped at max_tokens ({max_tokens}) with \
+             no tool call. The turn ended instead of looping. Raise max_tokens in the definition."
+        );
+        Self::new(AlertCode::MaxTokensCuts, text)
+    }
+
     /// The line agentd writes on stderr: `alert <code>: <text>`.
     #[must_use]
     pub fn line(&self) -> String {
@@ -423,6 +436,17 @@ mod tests {
             without.text,
             "step 7: the model refused to answer. Nothing was sent; the next turn tells the model."
         );
+    }
+
+    #[test]
+    fn max_tokens_cuts_names_the_cuts_and_the_cap() {
+        let alert = AlertRaised::max_tokens_cuts(Seq(7), 2, 32_000);
+        let text = "step 7: the last 2 model steps stopped at max_tokens (32000) with no tool \
+                    call. The turn ended instead of looping. Raise max_tokens in the definition.";
+        assert_eq!(alert.code.as_str(), "max_tokens_cuts");
+        assert_eq!(serde_json::to_value(alert.code).unwrap(), "max_tokens_cuts");
+        assert_eq!(alert.text, text);
+        assert_eq!(alert.line(), format!("alert max_tokens_cuts: {text}"));
     }
 
     #[test]

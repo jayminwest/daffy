@@ -481,6 +481,31 @@ fn unsent(agent: &Agent) -> usize {
     codes.filter(|c| *c == AlertCode::UnsentReply).count()
 }
 
+// core/inbox.md, "System items" (daffy-8f26ea): a cut at max_tokens with
+// no tool call wakes the agent, and the second cut in a row ends the turn.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_cut_at_max_tokens_with_no_tool_call_goes_on_and_stops_at_the_cap() {
+    let h = Harness::new("");
+    let cut = json!([{"type": "text", "text": "half a thought"}]);
+    let script = vec![
+        super::reply(cut.clone(), StopReason::MaxTokens),
+        super::reply(cut, StopReason::MaxTokens),
+        done(),
+    ];
+    let mut agent = h.start(script);
+    receive(&agent, "k1", "hi");
+    assert_eq!(settle(&mut agent).await, ["call_model", "call_model"]);
+    assert_eq!(steps(&agent), ["model", "model"], "the cap ends the turn, not the loop");
+    let envelopes = deliveries(&agent);
+    assert!(
+        envelopes[1].text.contains("stopped at max_tokens"),
+        "the second call goes on from the cut item alone: {:?}",
+        envelopes[1]
+    );
+    assert!(h.lines().iter().any(|l| l.starts_with("alert max_tokens_cuts: ")), "{:?}", h.lines());
+    assert_eq!(next_of(&agent), Action::GoIdle, "the second cut defers the turn");
+}
+
 // core/inbox.md, "Unsent replies" (daffy-9079).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dashboard_item_answered_with_text_and_no_send_raises_unsent_reply_once() {
