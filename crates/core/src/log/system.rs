@@ -1,11 +1,12 @@
 //! `system` items (`core/inbox.md`, "System items"): how a fact that the tail
 //! does not render reaches the model. A module appends its event, then calls
-//! [`Tx::receive_system`] in the same transaction. This is the one path for
-//! a `system` item; its texts are in [`crate::inbox::text`].
+//! [`Tx::receive_system`] in the same transaction, or
+//! [`Tx::receive_system_wake`] when the item must wake the agent. This is the
+//! one path for a `system` item; its texts are in [`crate::inbox::text`].
 
 use serde_json::json;
 
-use super::payloads::{InboxItem, WakeDecided};
+use super::payloads::{InboxItem, WakeDecided, WakeVerdict};
 use super::{EventKind, NewEvent, Result, Source, Tx, store};
 use crate::Seq;
 use crate::inbox::system_verdict;
@@ -28,6 +29,29 @@ impl Tx<'_> {
         let at = i64::try_from(about.get()).unwrap_or(i64::MAX);
         let cause = store::read_on(self.db(), at, at)?.pop();
         let verdict = system_verdict(cause.as_ref().map(|e| &e.kind));
+        self.push_system(about, body, verdict, "system item")
+    }
+
+    /// Receives a `system` item that wakes the agent, whatever the table
+    /// says for the kind of `about`: a model step cut at `max_tokens` with
+    /// no tool call, below the cap of cuts in a row (`core/inbox.md`,
+    /// "System items"). The model then goes on at once.
+    ///
+    /// # Errors
+    ///
+    /// As [`Tx::receive_system`].
+    pub fn receive_system_wake(&mut self, about: Seq, body: String) -> Result<Seq> {
+        self.push_system(about, body, WakeVerdict::Wake, "a cut at max_tokens with no tool call")
+    }
+
+    /// The item and its `wake_decided`, in this transaction.
+    fn push_system(
+        &mut self,
+        about: Seq,
+        body: String,
+        verdict: WakeVerdict,
+        reason: &str,
+    ) -> Result<Seq> {
         let item = InboxItem {
             source: Source::new(SYSTEM),
             sender: None,
@@ -39,7 +63,7 @@ impl Tx<'_> {
         };
         let seq =
             self.append(NewEvent::new(EventKind::InboxReceived(item)).source(Source::new(SYSTEM)))?;
-        let decided = WakeDecided { item: seq, verdict, reason: "system item".into() };
+        let decided = WakeDecided { item: seq, verdict, reason: reason.into() };
         self.append(NewEvent::new(EventKind::WakeDecided(decided)))?;
         Ok(seq)
     }
@@ -48,7 +72,7 @@ impl Tx<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::log::payloads::{AlertRaised, HookPoint, HookVerdict, Verdict, WakeVerdict};
+    use crate::log::payloads::{AlertRaised, HookPoint, HookVerdict, Verdict};
     use crate::log::tests::fixture;
 
     fn decided(store: &crate::log::Store, item: Seq) -> WakeVerdict {
@@ -68,6 +92,16 @@ mod tests {
         assert_eq!((got.body.as_str(), got.dedupe_key.as_str()), ("hello", "system:9"));
         assert_eq!(got.meta, json!({"event": 9}));
         assert_eq!(decided(&store, item), WakeVerdict::Defer);
+    }
+
+    #[test]
+    fn a_waking_system_item_commits_with_wake_and_its_reason() {
+        let (_fx, mut store) = fixture();
+        let item = store.transaction(|tx| tx.receive_system_wake(Seq(9), "hello".into())).unwrap();
+        let next = store.read(item.next()..=item.next()).unwrap().pop().unwrap();
+        let EventKind::WakeDecided(w) = next.kind else { unreachable!("wake_decided") };
+        assert_eq!(w.verdict, WakeVerdict::Wake);
+        assert_eq!(w.reason, "a cut at max_tokens with no tool call");
     }
 
     #[test]

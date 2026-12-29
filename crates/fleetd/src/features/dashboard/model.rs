@@ -122,8 +122,8 @@ fn running_item(label: &str, prefix: Option<&str>, def: &str) -> Item {
 }
 
 /// "Running" (`model-running`): model and thinking of the prefix and of the
-/// definition, `max_tokens`, `cache_ttl`, the upstream and those that
-/// answered in the last 24 h.
+/// definition, `max_tokens` and the cuts at it in the last 24 h, `cache_ttl`,
+/// the upstream and those that answered in the last 24 h.
 fn running(v: &ModelView) -> Html {
     let prefix_thinking = v.prefix_model.as_ref().map(|_| thinking(v.prefix_thinking.as_ref()));
     let answered = if v.upstreams.is_empty() {
@@ -131,12 +131,15 @@ fn running(v: &ModelView) -> Html {
     } else {
         format!("; answered by {}", v.upstreams.join(", "))
     };
+    let cuts = Item::new("max_tokens cuts (24 h)", Content::Status, count(v.cuts.into()));
+    let cuts = if v.cuts == 0 { cuts } else { cuts.note("raise max_tokens") };
     KeyValues::new(Some("model-running"))
         .items([
             running_item("Model", v.prefix_model.as_deref(), &v.model),
             running_item("Thinking", prefix_thinking.as_deref(), &thinking(v.thinking.as_ref())),
             Item::new("Upstream", Content::Prose, format!("{}{answered}", v.upstream)),
             Item::new("max_tokens", Content::Status, v.max_tokens.to_string()),
+            cuts,
             Item::new("cache_ttl", Content::Status, format_duration(v.cache_ttl)),
         ])
         .render()

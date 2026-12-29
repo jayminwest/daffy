@@ -83,6 +83,7 @@ comes from one source:
 | the request now: its parts, their bytes and tokens, cache breakpoints, the head | the replica, through `core/context.md` `build` at the head and `context::size()`, read only: no model call (M9) |
 | files in view, `state.md` | the replica's views (`agentd/files.md`) and the VM through `daffy files` ("Files") |
 | model calls, tokens, cost of one agent or child | `model_calls` rows whose `agent` is its path (`fleetd/model-proxy.md`) (M9) |
+| model steps cut at `max_tokens` (24 h) | the replica's `step_completed` events whose `output.stop_reason` is `max_tokens`, not a compaction fork's (`core/provider.md`, "Stop reasons") (M9) |
 | hooks and their verdicts | the running definition's `hooks.*`, the replica's `hook_verdict` events (`core/hooks.md`) (M9) |
 | channels' state | the running definition's `channels.enabled`, the agent's open `channel_down` alerts (M9) |
 | steps in flight, background jobs, tool steps | the replica: `step_started` with no `step_completed`; background start steps whose job has no end item (`core/step.md`, "Backgrounded tools") (M9) |
@@ -374,8 +375,10 @@ Context in bold.
 
 - **Running.** The prefix's model and thinking (from the head), the
   definition's `model` and `thinking` (a difference is `next
-  compaction`), `max_tokens`, `cache_ttl`, `provider.upstream`, and
-  the upstreams the proxy answered with in the last 24 h.
+  compaction`), `max_tokens`, the model steps cut at `max_tokens` in the
+  last 24 h (above zero it says `raise max_tokens`), `cache_ttl`,
+  `provider.upstream`, and the upstreams the proxy answered with in the
+  last 24 h.
 - **Last 24 h.** One row for the agent and one per child that called
   (`model_calls` by path, the agent's subtree): calls, input tokens,
   cache read, cache write, output tokens, cache hit rate, cost. A total

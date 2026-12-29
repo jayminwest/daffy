@@ -107,6 +107,17 @@ Retries are safe: model calls are `Rerun`, and gateway calls carry the
 `<agent>/<epoch>/<step_id>/<n>` key. Inbox items keep arriving during a wait and wait for
 delivery. The exact refusal response is in `fleetd/model-proxy.md`.
 
+### A response cut at `max_tokens`
+
+A response can stop at `max_tokens` before any tool call or final text,
+especially when the model's reasoning counts against the output cap. The
+step is `Ok`, and its `system` item (`core/inbox.md`, "System items") wakes
+the agent when the response has no `tool_use` block, so the model goes on at
+once. The second such cut in a row defers the turn and raises
+`max_tokens_cuts` (`core/log.md`, "Alerts"): a model that always overruns
+cannot loop, and the operator sees the cap. A cut that has a `tool_use`
+block defers: its tool steps carry the turn.
+
 ## Functions
 
 - `run(kind, input) -> StepCompleted`

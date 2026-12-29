@@ -8,7 +8,7 @@ use super::tool::{hook, says};
 use super::*;
 use crate::log::NewEvent;
 use crate::log::payloads::{
-    AgentPaused, AlertCode, InboxDelivered, ModelInput, Outcome, PauseBy, StepKind,
+    AgentPaused, AlertCode, InboxDelivered, ModelInput, Outcome, PauseBy, StepKind, WakeVerdict,
 };
 use crate::provider::{ProviderError, TimeoutPhase};
 use crate::step::ModelRequest;
@@ -100,6 +100,17 @@ fn alerts(fx: &Fixture) -> Vec<AlertCode> {
         .into_iter()
         .filter_map(|e| match e.kind {
             EventKind::AlertRaised(a) => Some(a.code),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The verdict of every `wake_decided` in the log, in order.
+fn verdicts(fx: &Fixture) -> Vec<WakeVerdict> {
+    fx.events()
+        .into_iter()
+        .filter_map(|e| match e.kind {
+            EventKind::WakeDecided(w) => Some(w.verdict),
             _ => None,
         })
         .collect()
@@ -375,7 +386,7 @@ fn a_post_step_hook_runs_once_on_a_model_step_and_its_verdict_commits_with_it() 
 }
 
 #[test]
-fn a_response_cut_at_max_tokens_adds_a_deferred_system_item_in_its_commit() {
+fn a_cut_at_max_tokens_with_no_tool_call_wakes_the_agent_in_its_commit() {
     let mut fx = Fixture::new();
     let cut = Response { stop_reason: StopReason::MaxTokens, ..response() };
     let ran = model(&mut fx, vec![Ok(cut)]);
@@ -384,10 +395,50 @@ fn a_response_cut_at_max_tokens_adds_a_deferred_system_item_in_its_commit() {
     let EventKind::InboxReceived(item) = &fx.events()[2].kind else { panic!("no item") };
     let n = fx.def.max_tokens;
     assert_eq!(item.body, format!("your last response stopped at max_tokens ({n})."));
+    assert_eq!(verdicts(&fx), [WakeVerdict::Wake], "the model goes on at once");
     assert!(
-        !crate::inbox::should_wake(&fx.store(), None, crate::Timestamp(0)).unwrap(),
-        "a system item defers"
+        crate::inbox::should_wake(&fx.store(), None, crate::Timestamp(0)).unwrap(),
+        "a cut with no tool call wakes the agent"
     );
+    assert_eq!(alerts(&fx), Vec::<AlertCode>::new(), "one cut is under the cap");
+}
+
+#[test]
+fn a_second_cut_in_a_row_defers_the_turn_and_raises_max_tokens_cuts() {
+    let mut fx = Fixture::new();
+    let cut = Response { stop_reason: StopReason::MaxTokens, ..response() };
+    model(&mut fx, vec![Ok(cut.clone())]);
+    let second = model(&mut fx, vec![Ok(cut)]);
+    assert_eq!(
+        verdicts(&fx),
+        [WakeVerdict::Wake, WakeVerdict::Defer, WakeVerdict::Defer],
+        "the cap stops the loop, and the alert's own item defers"
+    );
+    assert_eq!(alerts(&fx), [AlertCode::MaxTokensCuts]);
+    let step = second.step_id;
+    let n = fx.def.max_tokens;
+    let line = format!(
+        "alert max_tokens_cuts: step {step}: the last 2 model steps stopped at max_tokens ({n}) \
+         with no tool call. The turn ended instead of looping. Raise max_tokens in the definition."
+    );
+    assert_eq!(fx.lines(), [line]);
+}
+
+#[test]
+fn a_cut_with_a_tool_call_defers_and_the_next_cut_without_one_wakes() {
+    let mut fx = Fixture::new();
+    let tools = json!([{"type": "tool_use", "id": "toolu_1", "name": "echo", "input": {}}]);
+    let with = Response { content: tools, stop_reason: StopReason::MaxTokens, ..response() };
+    model(&mut fx, vec![Ok(with)]);
+    assert_eq!(verdicts(&fx), [WakeVerdict::Defer], "the tool calls carry the turn");
+    let cut = Response { stop_reason: StopReason::MaxTokens, ..response() };
+    model(&mut fx, vec![Ok(cut)]);
+    assert_eq!(
+        verdicts(&fx),
+        [WakeVerdict::Defer, WakeVerdict::Wake],
+        "a cut with a tool call does not count toward the cap"
+    );
+    assert_eq!(alerts(&fx), Vec::<AlertCode>::new(), "no alert under the cap");
 }
 
 #[test]

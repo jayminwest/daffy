@@ -119,14 +119,25 @@ transaction as each of these events. This table is the full list.
 | `definition_loaded` | `definition changed to <version>: <changed fields>.` Then, if `tools.enabled` changed: `Tools enabled: <names>. Tools disabled: <names>.` Then, if a prefix field changed: `<fields> take effect at the next compaction.` No item at the first load. | defer |
 | `hook_verdict` with `continue` (`core/hooks.md`) | `hook <name>: <reason>` | wake |
 | `alert_raised` (`core/log.md`, "Alerts") | the alert text | defer |
-| `step_completed` of a `max_tokens` model step (`core/provider.md`) | `your last response stopped at max_tokens (<n>).` | defer |
+| `step_completed` of a `max_tokens` model step (`core/provider.md`) | `your last response stopped at max_tokens (<n>).` | wake, unless the model step before it was also cut at `max_tokens` with no tool call: then defer, and the step raises `max_tokens_cuts` (`core/log.md`, "Alerts") |
 | `step_completed` of a `refusal` model step (`core/provider.md`) | `your last response stopped at refusal, and nothing was sent.` | defer |
 | `compaction_completed` whose new head is at `compaction_started` while the old tail ended in the middle of a turn (`core/compaction.md`) | `compaction <seq> moved the head in the middle of your turn. Go on from the handoff.` | wake |
 
 `meta` is `{event: <seq>}`. The dedupe key is `system:<seq>`. `wake_policy`
 returns the verdict in the "wake" column. A `defer` item goes out with the
-next delivery and does not cost a model call. A `continue` item wakes the
-agent, so the model gets the hook's reason at once.
+next delivery and does not cost a model call. A `wake` item wakes the agent,
+so the model gets the item at once.
+
+A response cut at `max_tokens` with no `tool_use` block has nothing to go on
+with: the loop would end the turn and the agent would go idle in the middle
+of its work. Its item wakes the agent instead, and the model calls again at
+once. To keep a model whose reasoning counts against the output cap from
+looping, the second such cut in a row defers: the model step before it was
+also cut at `max_tokens` with no `tool_use` block, and both are steps of the
+agent's own source, not of a compaction fork. The step then raises
+`max_tokens_cuts`, so the operator sees a `max_tokens` that is too low. A cut
+response that has a `tool_use` block defers: its tool steps carry the turn,
+and they do not count toward the cap.
 
 ### Ambient items
 

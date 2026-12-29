@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use rusqlite::OptionalExtension as _;
+
 use super::backoff::{Backoff, signalled};
 use super::{ModelRequest, Ran, Remodel, Runner, in_flight, text};
 use crate::hooks::StepInfo;
@@ -10,7 +12,7 @@ use crate::log::payloads::{
     AgentPaused, AlertRaised, EffectPolicy, ModelId, ModelInput, Outcome, PauseBy, Response,
     StepCompleted, StepKind, StepOutput, StepStarted,
 };
-use crate::log::{EventKind, NewEvent, Result, StepLink};
+use crate::log::{EventKind, NewEvent, Result, StepLink, Store};
 use crate::provider::{ErrorClass, ProviderError, StopReason, serialize};
 use crate::{Hash, Seq, Timestamp, failpoint};
 
@@ -355,6 +357,28 @@ impl Runner<'_> {
         Ok(())
     }
 
+    /// The `max_tokens` cut of this step's response, if it stopped there
+    /// (`core/inbox.md`, "System items"): its `system` item, which wakes the
+    /// agent while fewer than [`CUTS_IN_A_ROW`] cuts in a row had no tool
+    /// call, and the `max_tokens_cuts` alert at the cap (`core/log.md`,
+    /// "Alerts").
+    fn cut(&self, step_id: Seq, output: &StepOutput) -> Result<Option<Cut>> {
+        let StepOutput::Model(r) = output else { return Ok(None) };
+        if r.stop_reason != StopReason::MaxTokens {
+            return Ok(None);
+        }
+        let body = crate::inbox::text::max_tokens(self.def.max_tokens);
+        // A cut response with a tool call goes on through its tool steps,
+        // and a fork's cut is not the agent's turn.
+        if has_tool_use(&r.content) || self.fork() {
+            return Ok(Some(Cut { body, wake: false, alert: None }));
+        }
+        let cuts = self.write(|s| cuts_in_a_row(s, step_id, self.source.as_str()))? + 1;
+        let alert = (cuts >= CUTS_IN_A_ROW)
+            .then(|| AlertRaised::max_tokens_cuts(step_id, cuts, self.def.max_tokens));
+        Ok(Some(Cut { body, wake: cuts < CUTS_IN_A_ROW, alert }))
+    }
+
     /// Step 7 of a model step: hook verdicts, `step_completed`, and the
     /// pause of a step that did not end `Ok`, in one transaction. A pause
     /// by `Agentd` raises `paused` (`agentd/loop.md`, "Pause"). A step that
@@ -377,8 +401,7 @@ impl Runner<'_> {
             _ => None,
         };
         // `core/inbox.md`, system items: a response cut at `max_tokens`.
-        let cut = matches!(&completed.output, StepOutput::Model(r) if r.stop_reason == StopReason::MaxTokens)
-            .then(|| crate::inbox::text::max_tokens(self.def.max_tokens));
+        let cut = self.cut(step_id, &completed.output)?;
         // `core/provider.md`, "Stop reasons": the model's own refusal is not
         // a silent end: the operator gets an alert, the model a system item.
         let refused = match &completed.output {
@@ -387,17 +410,26 @@ impl Runner<'_> {
             }
             _ => None,
         };
+        let cuts_alert = cut.as_ref().and_then(|c| c.alert.as_ref());
         self.write(|s| {
             s.transaction(|tx| {
                 for e in events {
                     tx.append(e)?;
                 }
                 let done_seq = tx.append(done)?;
-                if let Some(body) = cut {
-                    tx.receive_system(done_seq, body)?;
+                if let Some(cut) = &cut {
+                    let body = cut.body.clone();
+                    if cut.wake {
+                        tx.receive_system_wake(done_seq, body)?;
+                    } else {
+                        tx.receive_system(done_seq, body)?;
+                    }
                 }
                 if let Some(alert) = &refused {
                     tx.receive_system(done_seq, crate::inbox::text::model_refused())?;
+                    tx.raise(alert)?;
+                }
+                if let Some(alert) = cuts_alert {
                     tx.raise(alert)?;
                 }
                 if let Some((by, reason)) = pause {
@@ -409,12 +441,74 @@ impl Runner<'_> {
                 Ok(())
             })
         })?;
-        if let Some(alert) = &alert {
-            (self.stderr)(&alert.line());
-        }
-        if let Some(alert) = &refused {
+        for alert in [alert.as_ref(), refused.as_ref(), cuts_alert].into_iter().flatten() {
             (self.stderr)(&alert.line());
         }
         Ok(Ran { step_id, completed })
     }
+}
+
+/// The `max_tokens` cuts in a row with no tool call that wake the agent
+/// (`core/inbox.md`, "System items"): the second one defers the turn, and
+/// raises `max_tokens_cuts`.
+const CUTS_IN_A_ROW: u32 = 2;
+
+/// The `system` item of a model response cut at `max_tokens`: its body,
+/// whether it wakes the agent, and the alert that the cuts in a row raise at
+/// the cap (`core/inbox.md`, "System items"; `core/log.md`, "Alerts").
+struct Cut {
+    body: String,
+    wake: bool,
+    alert: Option<AlertRaised>,
+}
+
+/// Whether `content` has a `tool_use` block. A response cut with one goes on
+/// through its tool steps.
+fn has_tool_use(content: &serde_json::Value) -> bool {
+    content.as_array().is_some_and(|blocks| blocks.iter().any(is_tool_use))
+}
+
+/// Whether `block` is a `tool_use` block.
+fn is_tool_use(block: &serde_json::Value) -> bool {
+    block.get("type").and_then(serde_json::Value::as_str) == Some("tool_use")
+}
+
+/// Whether `kind` is a model step cut at `max_tokens` with no tool call.
+fn cut_without_tool(kind: &EventKind) -> bool {
+    let EventKind::StepCompleted(c) = kind else { return false };
+    let StepOutput::Model(r) = &c.output else { return false };
+    r.stop_reason == StopReason::MaxTokens && !has_tool_use(&r.content)
+}
+
+/// The seq of the `step_completed` before `before`, if the log has one.
+fn completed_before(store: &Store, before: Seq) -> Result<Option<Seq>> {
+    let at = i64::try_from(before.get()).unwrap_or(i64::MAX);
+    let seq = store
+        .db()
+        .query_row(
+            "SELECT seq FROM events WHERE kind = 'step_completed' AND seq < ?1
+             ORDER BY seq DESC LIMIT 1",
+            [at],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?;
+    Ok(seq.map(|n| Seq(u64::try_from(n).unwrap_or(0))))
+}
+
+/// The cuts in a row of `source` that end just before `before`: the
+/// `step_completed` events back from it while each is a model step cut at
+/// `max_tokens` with no tool call, at most [`CUTS_IN_A_ROW`]. A tool step, a
+/// response that ended another way, or another source ends the row.
+fn cuts_in_a_row(store: &Store, before: Seq, source: &str) -> Result<u32> {
+    let (mut cuts, mut at) = (0, before);
+    while cuts < CUTS_IN_A_ROW {
+        let Some(seq) = completed_before(store, at)? else { break };
+        let Some(event) = store.read(seq..=seq)?.pop() else { break };
+        if event.source.as_str() != source || !cut_without_tool(&event.kind) {
+            break;
+        }
+        cuts += 1;
+        at = seq;
+    }
+    Ok(cuts)
 }
