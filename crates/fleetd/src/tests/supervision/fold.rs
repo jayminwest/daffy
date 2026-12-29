@@ -39,11 +39,10 @@ async fn an_open_exe_api_down_is_one_push_and_the_agents_own_are_quiet() {
     }
     until("the budget's push", async || w.pushes().len() == 2).await;
     tokio::time::sleep(Duration::from_millis(1200)).await;
-    let want = [
-        "daffy fleet: exe_api_down\nfleetd cannot reach daffy-exe-api",
-        "daffy pm: budget\ntext",
-    ];
-    assert_eq!(w.pushes(), want);
+    let pushes = w.pushes();
+    assert_eq!(pushes.len(), 2, "{pushes:?}");
+    assert_eq!(pushes[0], "daffy fleet: exe_api_down\nfleetd cannot reach daffy-exe-api");
+    assert_eq!(pushes[1], "daffy pm: budget\ntext");
     let rows: Vec<(String, Value)> = w
         .alerts()
         .await
