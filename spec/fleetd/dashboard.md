@@ -726,6 +726,9 @@ Each action is a `POST` (`fleetd/auth.md`, "Writes"). A success answers
 303 to the page it came from. A refusal answers 409 with the page and an
 error box: what failed, the values, and what to do. Every error box (a
 refusal, a failed read, a 404) is the artboards' alert box (`.box.alert`).
+An agent not in `agents` answers the 404 page; a failed write of
+`fleet.db` the 500 page, never a refusal. The definition editor's Save
+and Revert answer so too.
 A post with no `Content-Type` (a script's bare `POST`) is read as a form,
 so an empty one gets the action's refusal, not 415. A number field that is
 missing or not a number (Save's `base`, Revert's `version`) is 0, so it
@@ -748,8 +751,8 @@ gets the action's refusal, not 422.
 | Bulk | `/fleet/bulk {op, agents}` | one of pause, resume, hold, release per agent | as each action |
 | Send | `/agents/<a>/send {msg_id, text}` | "The dashboard channel" | see there |
 | Validate | `/agents/<a>/definition/validate {text}` | the save checks, no row | |
-| Save | `/agents/<a>/definition {text, comment, base}` | `definitions::save` | base not latest, checks fail |
-| Revert | `/agents/<a>/definition/revert {version}` | as `daffy def revert` | |
+| Save | `/agents/<a>/definition {text, comment, base}` | `definitions::save_on` | base not latest, checks fail |
+| Revert | `/agents/<a>/definition/revert {version}` | `definitions::revert_by` | no such version |
 | Add backend | `/tools/backends {name, url}` | as `daffy tools backend add` | name used, URL not an integration, first refresh fails |
 | Remove backend | `/tools/backends/<b>/remove` | as `daffy tools backend rm` | no such backend |
 | Refresh | `/tools/backends/<b>/refresh` | as `daffy tools refresh <b>` | no such backend |
@@ -1441,6 +1444,7 @@ agent and a child, and later a procedure's agents.
 | File larger than `dashboard.file_max` | The first `file_max` bytes, and `truncated` with the size. |
 | Stream drops | `live: disconnected`. `EventSource` reconnects with `Last-Event-ID`. No event is lost or shown twice. |
 | Save with a stale `base` | 409 with the diff. No row. The text stays in the editor. |
+| A write of `fleet.db` fails on Save or Revert | 500: the error box. No row. |
 | agentd down when a command or a message is sent | The row waits. agentd applies it when it polls. The page shows the command as queued. |
 | A child with no replica (a subsession killed before its log was whole, `core/children.md`) | Its pages show its row of the Children table and `no log: it was stopped before its log was whole.` No 404. |
 | A subsession's base definition is not in the parent's replica | The Harness page's error box names the spawn step; the other pages show the replica. |
@@ -1470,6 +1474,9 @@ pushes to a real fleetd, unless marked **live**.
   and the agent's log has `definition_loaded` with `v<n+1>` (M4 test 2).
 - Given a save with `base` = 4 when the latest is 5, then 409, the diff
   from 4 to 5, and no row.
+- Given a `fleet.db` that refuses the insert, when the operator saves or
+  reverts, then 500 with the error box, not 409, and no row (M4;
+  `tests::editor`).
 - Given a procedure's editor, when the operator saves from the latest
   `base`, then the next version with `saved_by` `dashboard:<email>`; from
   an older `base`, then 409, the diff and the draft on the latest; Revert,
