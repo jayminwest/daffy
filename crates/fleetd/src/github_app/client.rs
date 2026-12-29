@@ -1,6 +1,7 @@
 //! GitHub's App API (`fleetd/github-app.md`, "Tokens"): the installation id
-//! of an owner (`GET /app/installations`, once per owner), a token for a
-//! [`Scope`] (`POST /app/installations/<id>/access_tokens`) and its revoke
+//! of an owner (`GET /app/installations`, kept in memory and asked again at
+//! most once a minute while it is not exactly one), a token for a [`Scope`]
+//! (`POST /app/installations/<id>/access_tokens`) and its revoke
 //! (`DELETE /installation/token`). The JWT and the token go in headers
 //! only; no error text holds either.
 
@@ -21,6 +22,11 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How much of GitHub's message an error keeps.
 const MESSAGE_MAX: usize = 300;
+
+/// How long the installation list stands before GitHub is asked again: the
+/// extra installation removed, or the App installed, is noticed within this,
+/// and a GitHub that refuses the list is asked at most once a minute.
+pub const REFETCH_AFTER: Duration = Duration::from_secs(60);
 
 /// GitHub's REST API version.
 const API_VERSION: &str = "2022-11-28";
@@ -71,7 +77,19 @@ struct Inner {
     app_id: u64,
     key: Key,
     clock: Arc<dyn Clock>,
-    installations: Mutex<HashMap<String, u64>>,
+    installs: Mutex<Installs>,
+}
+
+/// The App's installations as `GET /app/installations` last answered: the
+/// memory of [`GitHub`], and the bound on asking again.
+#[derive(Default)]
+struct Installs {
+    /// Owner to installation id.
+    by_owner: HashMap<String, u64>,
+    /// When the last fetch ran; `None` before the first.
+    at: Option<Timestamp>,
+    /// Why it failed, while it did.
+    error: Option<MintError>,
 }
 
 impl fmt::Debug for GitHub {
@@ -102,13 +120,13 @@ impl GitHub {
             app_id,
             key,
             clock,
-            installations: Mutex::default(),
+            installs: Mutex::default(),
         };
         Self { inner: Arc::new(inner) }
     }
 
     /// The installation id of `owner`'s account: from memory, else from
-    /// `GET /app/installations`, which fills every owner's.
+    /// `GET /app/installations`, which replaces the memory.
     ///
     /// # Errors
     ///
@@ -131,25 +149,72 @@ impl GitHub {
     /// "Tokens": the gateway's token reaches the installation's repos):
     /// from memory, else from `GET /app/installations`.
     ///
+    /// A list that is not one owner is fetched again, at most once per
+    /// [`REFETCH_AFTER`]: removing the extra installation, or installing the App,
+    /// needs no restart, and a GitHub that keeps refusing is not asked on every
+    /// call. The error names the installations, for the operator: it goes in the
+    /// `github_mint_failed` row and the alert, never to an agent.
+    ///
     /// # Errors
     ///
     /// GitHub's refusal; no installation, or more than one.
     pub async fn sole_owner(&self) -> Result<String, MintError> {
-        let mut owners: Vec<String> = self.installations().into_iter().map(|(o, _)| o).collect();
-        if owners.is_empty() {
-            owners = self.fetch().await?.into_keys().collect();
-            owners.sort();
+        if let Ok(owner) = sole(&self.owners()) {
+            return Ok(owner);
         }
-        sole(&owners)
+        self.refresh().await?;
+        sole(&self.owners())
     }
 
-    /// Every installation by owner, from `GET /app/installations`, kept in
-    /// memory.
+    /// Asks `GET /app/installations` unless the last fetch is younger than
+    /// [`REFETCH_AFTER`]: then the list in memory is what it said.
+    ///
+    /// # Errors
+    ///
+    /// The last fetch's error, while it stands, or this fetch's.
+    async fn refresh(&self) -> Result<(), MintError> {
+        if let Some(answer) = self.recent() {
+            return answer;
+        }
+        self.fetch().await?;
+        Ok(())
+    }
+
+    /// What the last fetch left, while it is younger than [`REFETCH_AFTER`]:
+    /// `Some(Ok(()))` for a list, `Some(Err)` for its error. `None` when
+    /// GitHub must be asked again.
+    fn recent(&self) -> Option<Result<(), MintError>> {
+        let installs = self.inner.installs.lock().unwrap_or_else(PoisonError::into_inner);
+        let age = self.inner.clock.now().saturating_since(installs.at?);
+        if age >= REFETCH_AFTER {
+            return None;
+        }
+        Some(match &installs.error {
+            Some(e) => Err(e.clone()),
+            None => Ok(()),
+        })
+    }
+
+    /// Every installation by owner, from `GET /app/installations`, which
+    /// replaces the memory, and when and why it failed.
     async fn fetch(&self) -> Result<HashMap<String, u64>, MintError> {
+        let found = self.request().await;
+        let mut installs = self.inner.installs.lock().unwrap_or_else(PoisonError::into_inner);
+        installs.at = Some(self.inner.clock.now());
+        installs.error = found.as_ref().err().cloned();
+        if let Ok(by_owner) = &found {
+            installs.by_owner.clone_from(by_owner);
+        }
+        drop(installs);
+        found
+    }
+
+    /// The JSON of `GET /app/installations`: every installation by owner.
+    async fn request(&self) -> Result<HashMap<String, u64>, MintError> {
         let url = format!("{}/app/installations?per_page=100", self.inner.api);
         let req = self.inner.http.get(url).bearer_auth(self.jwt()?);
         let body = answer(headers(req), 200).await?;
-        let found: HashMap<String, u64> = body
+        Ok(body
             .as_array()
             .into_iter()
             .flatten()
@@ -157,11 +222,7 @@ impl GitHub {
                 let login = i["account"]["login"].as_str()?.to_ascii_lowercase();
                 Some((login, i["id"].as_u64()?))
             })
-            .collect();
-        let mut known = self.inner.installations.lock().unwrap_or_else(PoisonError::into_inner);
-        known.extend(found.clone());
-        drop(known);
-        Ok(found)
+            .collect())
     }
 
     /// A new token for `scope`.
@@ -207,15 +268,26 @@ impl GitHub {
     /// The installation ids found so far, by owner.
     #[must_use]
     pub fn installations(&self) -> Vec<(String, u64)> {
-        let known = self.inner.installations.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut all: Vec<(String, u64)> = known.iter().map(|(k, v)| (k.clone(), *v)).collect();
-        drop(known);
+        let installs = self.inner.installs.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all: Vec<(String, u64)> =
+            installs.by_owner.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        drop(installs);
+        all.sort();
+        all
+    }
+
+    /// Every owner found so far, sorted.
+    fn owners(&self) -> Vec<String> {
+        let installs = self.inner.installs.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all: Vec<String> = installs.by_owner.keys().cloned().collect();
+        drop(installs);
         all.sort();
         all
     }
 
     fn known(&self, owner: &str) -> Option<u64> {
-        self.inner.installations.lock().unwrap_or_else(PoisonError::into_inner).get(owner).copied()
+        let installs = self.inner.installs.lock().unwrap_or_else(PoisonError::into_inner);
+        installs.by_owner.get(owner).copied()
     }
 
     fn jwt(&self) -> Result<String, MintError> {
@@ -263,7 +335,9 @@ fn no_answer(e: reqwest::Error) -> MintError {
 }
 
 /// The one owner of `owners`: the gateway's token is for one installation
-/// (`fleetd/github-app.md`, Q-B).
+/// (`fleetd/github-app.md`, Q-B). The text names the logins, for the
+/// operator: it goes in a `github_mint_failed` row and an alert, and an
+/// agent gets the generic text instead.
 ///
 /// # Errors
 ///

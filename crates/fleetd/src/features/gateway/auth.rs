@@ -6,8 +6,9 @@
 //!
 //! [`Credential`] is the seam to the token: the App of this fleetd
 //! ([`crate::features::github::app`]) unless a test plugs in another with
-//! [`use_credential`]. No text here holds a token: a mint's error is
-//! GitHub's status and message.
+//! [`use_credential`]. No text here holds a token or an installation's owner
+//! login: a failed mint's cause is in the `github_mint_failed` row and the
+//! `github_app_down` alert, and an agent gets [`MINT_FAILED`].
 
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -19,7 +20,7 @@ use super::backend::{Bearer, Endpoint};
 use crate::Fleet;
 use crate::feature::BoxFuture;
 use crate::features::github;
-use crate::github_app::{App, down_text};
+use crate::github_app::{App, MINT_FAILED};
 
 /// Why a `github-app` backend has no token on a fleetd with no App.
 pub const NO_APP: &str = "fleetd has no GitHub App: daffy.fleet.githubApp.appId is not set, \
@@ -28,7 +29,7 @@ pub const NO_APP: &str = "fleetd has no GitHub App: daffy.fleet.githubApp.appId 
 /// The source of the gateway's token.
 pub trait Credential: Send + Sync {
     /// A token with at least `github.refresh_before` left. The error text
-    /// holds no secret.
+    /// holds no secret and no owner login.
     fn token(&self) -> BoxFuture<Result<Bearer, String>>;
 }
 
@@ -36,7 +37,7 @@ impl Credential for Arc<App> {
     fn token(&self) -> BoxFuture<Result<Bearer, String>> {
         let app = self.clone();
         Box::pin(async move {
-            let token = app.gateway_token().await.map_err(|e| down_text(&e))?;
+            let token = app.gateway_token().await.map_err(|_| MINT_FAILED.to_owned())?;
             Ok(Bearer::new(token.secret().to_owned()))
         })
     }
@@ -116,10 +117,10 @@ pub(crate) mod tests {
     use crate::features;
 
     /// What [`Fixed`] answers once it fails: a mint's error text.
-    pub(crate) const MINT_FAILED: &str =
+    pub(crate) const MINT_FAILED_TEXT: &str =
         "the GitHub App cannot mint a token: GitHub answered 500: boom.";
 
-    /// A credential that answers one token, or [`MINT_FAILED`] once it
+    /// A credential that answers one token, or [`MINT_FAILED_TEXT`] once it
     /// fails, and counts its asks.
     pub(crate) struct Fixed {
         token: Mutex<Option<String>>,
@@ -144,7 +145,8 @@ pub(crate) mod tests {
         fn token(&self) -> BoxFuture<Result<Bearer, String>> {
             self.asked.fetch_add(1, Ordering::SeqCst);
             let token = self.token.lock().unwrap().clone();
-            Box::pin(async move { token.map(Bearer::new).ok_or_else(|| MINT_FAILED.to_owned()) })
+            let res = token.map(Bearer::new).ok_or_else(|| MINT_FAILED_TEXT.to_owned());
+            Box::pin(async move { res })
         }
     }
 
@@ -198,7 +200,7 @@ pub(crate) mod tests {
         assert!(e.contains("daffy.fleet.githubApp.mcpHosts"), "{e}");
         assert_eq!(fixed.asked(), 1, "a refused URL mints no token");
         fixed.fail();
-        assert_eq!(endpoint(f, url, Auth::GithubApp).await.unwrap_err(), MINT_FAILED);
+        assert_eq!(endpoint(f, url, Auth::GithubApp).await.unwrap_err(), MINT_FAILED_TEXT);
         fleetd.stop().await;
     }
 }

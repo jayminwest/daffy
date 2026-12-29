@@ -66,7 +66,11 @@ every token and every remembered failure.
 
 The gateway's token is for the App's one installation (Q-B). An App with
 no installation, or with more than one, mints none: a `github-app`
-backend's refresh and calls fail and name the installations.
+backend's refresh and calls fail, with a `github_mint_failed` row and the
+`github_app_down` alert naming the installations for the operator; the
+text an agent gets names none of them. While the list is not exactly one
+installation, it is fetched again at most once a minute, so the fix (the
+extra installation removed, or the App installed) needs no restart.
 
 The App has no `administration` and no `workflows` permission. No token
 can change a ruleset, and no push can change `.github/workflows/`

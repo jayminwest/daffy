@@ -10,14 +10,19 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use daffy_core::fleet::FleetDb;
+use daffy_core::fleet::gateway::backends::Auth;
 use daffy_core::{Clock, FakeClock, Timestamp};
 use ring::signature::{RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey};
 use serde_json::Value;
 
 use super::check::{self, first_ref};
 use super::tokens::FAIL_TTL;
-use super::{Config, Key, KeyError, Mint, MintError, Scope, Token, Tokens, Use, jwt, perms};
+use super::{
+    Config, Key, KeyError, MINT_FAILED, Mint, MintError, REFETCH_AFTER, Scope, Token, Tokens, Use,
+    jwt, perms,
+};
 use crate::feature::BoxFuture;
+use crate::features::gateway::auth;
 use crate::{Feature, features};
 
 /// RFC 9500, 2.2: `testRSA2048`, PKCS#1 PEM. A test key, never a real one.
@@ -346,6 +351,17 @@ fn count(db: &FleetDb, sql: &str) -> i64 {
     db.db().query_row(sql, [], |r| r.get(0)).unwrap()
 }
 
+/// The App of `fleet`, once fleetd has loaded its key, for up to 2 s.
+async fn wait_app(fleet: &crate::Fleet) -> Option<Arc<super::App>> {
+    for _ in 0..200 {
+        if let Some(app) = features::github::app(fleet) {
+            return Some(app);
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    None
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn each_mint_is_a_row_and_an_outage_one_alert() {
     let fake = fake_github();
@@ -356,15 +372,7 @@ async fn each_mint_is_a_row_and_an_outage_one_alert() {
     let mut o = crate::tests::options(data.path(), &clock, FEATURES);
     o.settings.github = Some(config(&url, Some(creds.path())));
     let fleetd = crate::start(o).await.unwrap();
-    let mut app = None;
-    for _ in 0..200 {
-        app = features::github::app(fleetd.fleet());
-        if app.is_some() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    let app = app.expect("the App loads its key at start");
+    let app = wait_app(fleetd.fleet()).await.expect("the App loads its key at start");
     assert_eq!(app.config().app_id, 6_003_610);
     let token = app.gateway("o").await.unwrap();
     assert_eq!(app.gateway("o").await.unwrap(), token, "cached");
@@ -463,16 +471,102 @@ fn the_github_flags_make_the_config() {
 }
 
 /// Given the App's installations, then the gateway's token is for its one
-/// installation, and more than one is refused by name.
+/// installation, and more than one is refused by name, once a minute.
 #[tokio::test]
 async fn the_gateway_token_needs_exactly_one_installation() {
     assert_eq!(super::sole(&["o".to_owned()]).unwrap(), "o");
     assert_eq!(super::sole(&[]).unwrap_err().status, Some(404));
     let fake = fake_github();
-    let url = fake::serve(fake).await;
+    let url = fake::serve(fake.clone()).await;
     let github = super::GitHub::new(&url, 6_003_610, key(), Arc::new(FakeClock::default()));
     let two = github.sole_owner().await.unwrap_err();
     assert!(two.message.starts_with("the App has 2 installations (o, someone-else)"), "{two}");
     assert_eq!(github.installation("O").await.unwrap(), fake::INSTALLATION);
-    assert!(github.sole_owner().await.is_err(), "from memory too");
+    assert_eq!(github.sole_owner().await.unwrap_err(), two, "from memory, within the minute");
+    assert_eq!(fake.fetches.load(Ordering::SeqCst), 1, "one ask");
+}
+
+/// Given the App has two installations, then `sole_owner` fails and asks
+/// GitHub again only after [`REFETCH_AFTER`]: once the operator removes the
+/// second installation, the next ask finds one, so the failure clears
+/// without a restart.
+#[tokio::test]
+async fn a_removed_installation_is_noticed_after_the_bound() {
+    let fake = fake_github();
+    let url = fake::serve(fake.clone()).await;
+    let clock = Arc::new(FakeClock::default());
+    let github = super::GitHub::new(&url, 6_003_610, key(), clock.clone());
+    assert!(github.sole_owner().await.is_err(), "two installations");
+    fake.installs.lock().unwrap().retain(|(login, _)| login.as_str() == "O");
+    assert!(github.sole_owner().await.is_err(), "the minute keeps the list");
+    assert_eq!(fake.fetches.load(Ordering::SeqCst), 1, "one ask a minute");
+    clock.advance(REFETCH_AFTER);
+    assert_eq!(github.sole_owner().await.unwrap(), "o", "the removal is noticed");
+    assert_eq!(fake.fetches.load(Ordering::SeqCst), 2);
+}
+
+/// Given GitHub refuses the installation list, then `sole_owner` fails with
+/// that answer and keeps it for the bound without asking again; the ask
+/// after the bound recovers.
+#[tokio::test]
+async fn a_refused_installation_list_is_kept_for_the_bound() {
+    let fake = fake_github();
+    let url = fake::serve(fake.clone()).await;
+    let clock = Arc::new(FakeClock::default());
+    let github = super::GitHub::new(&url, 6_003_610, key(), clock.clone());
+    fake.installs_fail.store(true, Ordering::SeqCst);
+    let e = github.sole_owner().await.unwrap_err();
+    assert_eq!((e.status, e.message.as_str()), (Some(500), "boom"));
+    assert_eq!(github.sole_owner().await.unwrap_err(), e, "the same answer, no ask");
+    assert_eq!(fake.fetches.load(Ordering::SeqCst), 1);
+    fake.installs_fail.store(false, Ordering::SeqCst);
+    fake.installs.lock().unwrap().retain(|(login, _)| login.as_str() == "O");
+    clock.advance(REFETCH_AFTER);
+    assert_eq!(github.sole_owner().await.unwrap(), "o", "the outage ends");
+    assert_eq!(fake.fetches.load(Ordering::SeqCst), 2);
+}
+
+/// Given the App has two installations, then the gateway's token fails: a
+/// `github_mint_failed` row and one `github_app_down` alert name both logins
+/// for the operator, and the text an agent gets names neither.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sole_owner_failure_alerts_with_the_logins_and_tells_an_agent_none() {
+    let fake = fake_github();
+    let url = fake::serve(fake.clone()).await;
+    let (data, creds) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(creds.path().join("github-app.pem"), TEST_KEY).unwrap();
+    let mut o = crate::tests::options(data.path(), &Arc::new(FakeClock::default()), FEATURES);
+    o.settings.github = Some(config(&url, Some(creds.path())));
+    let fleetd = crate::start(o).await.unwrap();
+    let app = wait_app(fleetd.fleet()).await.expect("the App loads its key at start");
+    let e = app.gateway_token().await.unwrap_err();
+    assert!(e.message.contains("someone-else"), "the operator's error names both: {e}");
+    assert!(app.gateway_token().await.is_err(), "the same failure again");
+    assert_eq!(fake.fetches.load(Ordering::SeqCst), 1, "one ask a minute");
+    let db = fleetd.fleet().reader().unwrap();
+    let count_kind =
+        |k: &str| count(&db, &format!("SELECT COUNT(*) FROM fleet_events WHERE kind = '{k}'"));
+    assert_eq!(count_kind("github_mint_failed"), 2, "a row a failure");
+    let down = "SELECT COUNT(*) FROM fleet_events WHERE kind = 'alert' \
+                AND json_extract(payload, '$.code') = 'github_app_down'";
+    assert_eq!(count(&db, down), 1, "one alert an outage");
+    let payload = |sql: &str| -> String { db.db().query_row(sql, [], |r| r.get(0)).unwrap() };
+    let row: Value = serde_json::from_str(&payload(
+        "SELECT payload FROM fleet_events WHERE kind = 'github_mint_failed' LIMIT 1",
+    ))
+    .unwrap();
+    assert_eq!(row["use"], "gateway");
+    assert!(row["message"].as_str().unwrap().contains("someone-else"), "{row}");
+    let alert: Value = serde_json::from_str(&payload(
+        "SELECT payload FROM fleet_events WHERE kind = 'alert' \
+         AND json_extract(payload, '$.code') = 'github_app_down'",
+    ))
+    .unwrap();
+    let text = alert["text"].as_str().unwrap();
+    assert!(text.contains("someone-else") && text.contains("uninstall the others"), "{text}");
+    let url = "https://api.githubcopilot.com/mcp/";
+    let e = auth::endpoint(fleetd.fleet(), url, Auth::GithubApp).await.unwrap_err();
+    assert_eq!(e, MINT_FAILED);
+    assert!(!e.contains("someone-else") && !e.contains("installations"), "{e}");
+    fleetd.stop().await;
 }

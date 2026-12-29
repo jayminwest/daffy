@@ -24,8 +24,10 @@ use base64::Engine as _;
 use ring::rand::SystemRandom;
 use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
 
-pub use client::{GitHub, MintError, sole};
-pub use record::{App, GithubMintFailed, GithubTokenMinted, NO_KEY, Recorded, down_text};
+pub use client::{GitHub, MintError, REFETCH_AFTER, sole};
+pub use record::{
+    App, GithubMintFailed, GithubTokenMinted, MINT_FAILED, NO_KEY, Recorded, down_text,
+};
 pub use tokens::{FAIL_TTL, Mint, Scope, Token, Tokens, Use, perms};
 
 /// The key's name in `$CREDENTIALS_DIRECTORY` (`LoadCredential=`).
