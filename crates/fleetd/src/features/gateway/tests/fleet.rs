@@ -325,6 +325,34 @@ fn ack(w: &World, seq: Seq, by: &Actor) {
     assert_eq!(done.unwrap().unwrap(), [seq]);
 }
 
+/// Checks an open `agent_down` alert returned by `fleet.alerts`.
+fn assert_open_alert(open: &Value, seq: Seq) {
+    let alert = &open["alerts"][0];
+    assert_eq!(
+        (&alert["seq"], &alert["code"], &alert["agent"], &alert["raised_at"]),
+        (&json!(seq.get()), &json!("agent_down"), &json!("pm"), &json!("2026-11-02T14:00:00Z")),
+        "{open}"
+    );
+    assert_eq!(
+        (&alert["text"], &alert["acked"], &open["more"]),
+        (&json!("pm is down: unit inactive"), &Value::Null, &json!(false)),
+        "{open}"
+    );
+}
+
+/// Acks `seq` as a dashboard operator and checks `fleet.alerts` omits email.
+async fn assert_acked_alert(w: &World, seq: Seq) {
+    ack(w, seq, &Actor::Dashboard("op@example.com".into()));
+    assert_eq!(w.ok(4, "alerts", json!({})).await["alerts"], json!([]));
+    let acked = w.ok(5, "alerts", json!({"open": false, "since": "7d"})).await;
+    let alert = &acked["alerts"][0];
+    assert_eq!(
+        (&alert["acked"]["by"], &alert["acked"]["note"], &alert["acked"]["at"], &acked["more"]),
+        (&json!("dashboard"), &json!("seen"), &json!("2026-11-02T14:00:00Z"), &json!(false)),
+        "{acked}"
+    );
+}
+
 /// `fleet.alerts` (`fleetd/fleet-tools.md`, "Tests"): no grant, an open
 /// alert, an acked one, and the dashboard's ack with no email.
 #[tokio::test(flavor = "multi_thread")]
@@ -341,32 +369,12 @@ async fn fleet_alerts_reads_open_and_acked_alerts_with_no_email() {
     let seq = raise(&w, Some("pm"), "agent_down", "pm is down: unit inactive");
     let (calls, events) = (w.count("gateway_calls"), w.count("fleet_events"));
     let open = w.ok(2, "alerts", json!({})).await;
-    let alert = &open["alerts"][0];
-    assert_eq!(
-        (&alert["seq"], &alert["code"], &alert["agent"], &alert["raised_at"]),
-        (&json!(seq.get()), &json!("agent_down"), &json!("pm"), &json!("2026-11-02T14:00:00Z")),
-        "{open}"
-    );
-    assert_eq!(
-        (&alert["text"], &alert["acked"], &open["more"]),
-        (&json!("pm is down: unit inactive"), &Value::Null, &json!(false)),
-        "{open}"
-    );
+    assert_open_alert(&open, seq);
     assert_eq!((w.count("gateway_calls"), w.count("fleet_events")), (calls + 1, events));
     let status = w.ok(3, "status", json!({"agent": "pm"})).await;
     let codes = status["open_alerts"].as_array().unwrap();
     assert!(codes.iter().any(|c| c.as_str() == Some("agent_down")), "{status}");
-    // The dashboard acks it: the open list leaves it out, `open: false`
-    // has it with the ack, and the ack's actor is `dashboard`, no email.
-    ack(&w, seq, &Actor::Dashboard("op@example.com".into()));
-    assert_eq!(w.ok(4, "alerts", json!({})).await["alerts"], json!([]));
-    let acked = w.ok(5, "alerts", json!({"open": false, "since": "7d"})).await;
-    let alert = &acked["alerts"][0];
-    assert_eq!(
-        (&alert["acked"]["by"], &alert["acked"]["note"], &alert["acked"]["at"], &acked["more"]),
-        (&json!("dashboard"), &json!("seen"), &json!("2026-11-02T14:00:00Z"), &json!(false)),
-        "{acked}"
-    );
+    assert_acked_alert(&w, seq).await;
     w.fleetd.stop().await;
 }
 
