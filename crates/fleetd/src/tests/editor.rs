@@ -302,6 +302,12 @@ async fn a_storage_failure_on_save_or_revert_is_500_not_409() {
     let fleetd = probe(dir.path()).await;
     let addr = fleetd.agent_addr();
     add_agent(&fleetd, "pm").await;
+    // Save v2 first so reverting to v1 actually attempts an INSERT (reverting
+    // to the current version is a no-op that inserts no row).
+    let v2 = format!("{PM}role = \"v2\"\n");
+    let form = [("text", v2.as_str()), ("base", "1")];
+    let a = send(addr, "/agents/pm/definition", Some(&form)).await;
+    assert_eq!(a.status, 303, "{}", a.body);
     // The next row's insert fails, as a full disk or a corrupt `fleet.db`'s
     // write does; the reads still work, so the page renders.
     let fleet = fleetd.fleet().clone();
@@ -311,7 +317,7 @@ async fn a_storage_failure_on_save_or_revert_is_500_not_409() {
     sql("CREATE TRIGGER refuse BEFORE INSERT ON definition_versions
          BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
     let next = format!("{PM}role = \"r\"\n");
-    let form = [("text", next.as_str()), ("base", "1")];
+    let form = [("text", next.as_str()), ("base", "2")];
     let a = send(addr, "/agents/pm/definition", Some(&form)).await;
     assert_eq!(a.status, 500, "{}", a.body);
     assert!(a.body.contains("<h1>Error</h1>"), "{}", a.body);
@@ -320,13 +326,13 @@ async fn a_storage_failure_on_save_or_revert_is_500_not_409() {
     let form = [("version", "1")];
     let a = send(addr, "/agents/pm/definition/revert", Some(&form)).await;
     assert_eq!(a.status, 500, "{}", a.body);
-    assert_eq!(saved(&fleetd).0.len(), 1, "no row");
+    assert_eq!(saved(&fleetd).0.len(), 2, "no row");
     // The write works again: the same save goes in.
     sql("DROP TRIGGER refuse");
-    let form = [("text", next.as_str()), ("base", "1")];
+    let form = [("text", next.as_str()), ("base", "2")];
     let a = send(addr, "/agents/pm/definition", Some(&form)).await;
     assert_eq!((a.status, a.location.as_str()), (303, "/agents/pm/harness"), "{}", a.body);
-    assert_eq!(saved(&fleetd).0.len(), 2, "the row");
+    assert_eq!(saved(&fleetd).0.len(), 3, "the row");
     fleetd.stop().await;
 }
 
