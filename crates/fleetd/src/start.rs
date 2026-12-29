@@ -2,7 +2,7 @@
 //! fleetd it returns.
 //!
 //! 1. Lock. Held → exit 4. Remove the edge secret's match records
-//!    (`edge::forget`).
+//!    (`edge::forget`; fail → 1).
 //! 2. Open `fleet.db`, `check_integrity`, migrate every feature. Fail → 7.
 //! 3. Each feature's `recover`.
 //! 4. Append `fleetd_started`.
@@ -112,7 +112,14 @@ pub async fn start(o: Options) -> Result<Fleetd, Exit> {
     }
     let lock = Lock::acquire(&o.data.join(fleet::LOCK))
         .map_err(|e| Exit::fleet("step 1 (lock)", &e.into()))?;
-    edge::forget(&o.data);
+    edge::forget(&o.data).map_err(|e| {
+        Exit::new(
+            exit::ERROR,
+            "step 1 (edge secret)",
+            format!("cannot remove the edge secret match records in {shown}: {e}"),
+            "make the data directory writable by fleetd, then start it again",
+        )
+    })?;
     let mut db = open(&o)?;
     for feature in o.features {
         (feature.recover)(&mut db)

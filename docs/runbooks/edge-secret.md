@@ -33,7 +33,9 @@ matched=current`.
 The lines are **coalesced** per claimed VM and outcome: the first is
 written, then at most one a minute, which ends with `repeats=<n>`, the
 like requests not logged since. So count by `vm=`, not by lines, and
-wait a minute for a fresh line.
+wait a minute for a fresh line. A claimed name that is no VM's name
+(`[a-z0-9-]+`) is journaled as `vm=-`: fleetd keeps none of its bytes,
+so a forged value can forge neither a field nor the `vm=*` line below.
 
 fleetd keeps at most 256 such keys a minute. Past them, a VM that is no
 attached agent (not in fleetd's `agents`) shares one key per outcome,

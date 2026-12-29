@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use daffy_core::fleet::auth::edge;
 use daffy_core::fleet::{DB, FleetdStarted, SOURCE_VM};
 use daffy_core::{FakeClock, Seq};
 
@@ -71,6 +72,18 @@ async fn a_corrupt_db_exits_7_and_a_missing_directory_3() {
     };
     assert_eq!(e.code, exit::NOT_FOUND);
     assert!(e.hint.contains("--data"), "{}", e.hint);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_match_record_that_cannot_be_removed_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    // A directory where a record belongs: `remove_file` fails on it.
+    std::fs::create_dir(dir.path().join(edge::MATCHED_CURRENT_FILE)).unwrap();
+    let Err(e) = crate::start(options(dir.path(), &Arc::default(), TEST_FEATURES)).await else {
+        panic!("started with a record it cannot remove");
+    };
+    assert_eq!((e.code, e.check.as_str()), (exit::ERROR, "step 1 (edge secret)"));
+    assert!(e.error.contains("match records"), "{}", e.error);
 }
 
 #[tokio::test(flavor = "multi_thread")]

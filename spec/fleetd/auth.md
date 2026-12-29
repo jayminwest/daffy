@@ -246,11 +246,14 @@ only root on the fleet VM and exe.dev hold.
     the like lines not written since; past 256 keys, a new VM that is no
     attached agent (no row in `agents`) shares one key per outcome, and
     that key's lines say `vm=*`, so a flood of forged
-    `X-Exedev-Source-Vm` cannot fill the journal. An attached agent
-    always keeps its own key (fleetd reads the names from `agents` at
-    most once a minute), so a flood cannot hide its first refused line;
-    any `vm=*` line fails the runbook's check. A refusal writes no
-    `fleet_events` row.
+    `X-Exedev-Source-Vm` cannot fill the journal. A claimed value that is
+    no VM's name (`[a-z0-9-]+`) is no name: its line says `vm=-`, so only
+    fleetd writes `vm=*` and a forged value forges no field. An attached
+    agent always keeps its own key (fleetd reads the names from `agents`
+    at most once a minute, off its async threads, and does not cache a
+    failed read, so the next request asks again), so a flood cannot hide
+    its first refused line; any `vm=*` line fails the runbook's check. A
+    refusal writes no `fleet_events` row.
   - Match records: on each pass fleetd writes the unix time (seconds)
     to `edge-secret-matched-current` or `edge-secret-matched-previous`
     in its data directory (`/var/lib/fleetd`), at most once a minute
