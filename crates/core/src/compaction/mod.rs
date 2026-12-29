@@ -166,6 +166,7 @@ pub fn prefix(
         model: ModelId(def.model.clone()),
         upstream: Some(def.provider.upstream.clone()),
         thinking: def.thinking.clone(),
+        reasoning: def.reasoning,
         cache_ttl: CacheTtl::from_duration(def.cache_ttl).unwrap_or_default().as_str().to_owned(),
         identity: identity(def, slack_bot),
         tools: String::from_utf8_lossy(&registry.array()).into_owned(),

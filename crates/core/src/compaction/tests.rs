@@ -3,10 +3,12 @@
 use std::io::sink;
 
 use crate::context::tests::{Fx, def_text, parse, registry};
+use crate::definition::Reasoning;
 use crate::log::EventKind;
 use crate::log::payloads::{ChangeCause, CompactionReason};
 use crate::{Hash, Seq, definition, state};
 
+use super::head::switched;
 use super::{Direct, identity, prefix, run_direct};
 
 fn completed(fx: &Fx) -> Vec<(Seq, EventKind)> {
@@ -60,6 +62,19 @@ fn an_identity_change_reaches_the_prefix_only_at_the_next_compaction() {
     let after = fx.request();
     assert!(after.system.identity().contains("You build."), "{}", after.system.identity());
     assert!(after.system.handoff().ends_with("\n\ngone"), "{}", after.system.handoff());
+}
+
+#[test]
+fn a_reasoning_change_is_a_model_switch_and_the_request_sends_the_level() {
+    let mut fx = Fx::new();
+    let text = def_text("").replace("model = \"m\"", "model = \"m\"\nreasoning = \"high\"");
+    let def = parse(&text);
+    let old = prefix(&fx.def, "v1", &registry(&fx.def), None);
+    let new = prefix(&def, "v2", &registry(&def), None);
+    assert!(switched(&old, &new), "a level ties the context to another request");
+    assert_eq!(fx.request().reasoning, None);
+    run_direct(&mut fx.store, Direct::Emergency { handoff: "h".into() }, new, &mut sink()).unwrap();
+    assert_eq!(fx.request().reasoning, Some(Reasoning::High));
 }
 
 #[test]

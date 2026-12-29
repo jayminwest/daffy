@@ -281,8 +281,8 @@ and `context.timeout` (`core/context.md`).
 - Plug-ins with effects: a plug-in that needs the world is a tool, or a
   step of a procedure (`core/procedure.md`).
 - Plug-ins that render the tail or the envelope, or change the tools
-  array, the model or `thinking`: `core/context.md`, "Context
-  function".
+  array, the model, `thinking` or `reasoning`: `core/context.md`,
+  "Context function".
 - The procedure runner, `agent()` and the run journal: `core/procedure.md`,
   `fleetd/procedures.md`.
 - JS at the notify hook points: `core/hooks.md`, "JS hooks".

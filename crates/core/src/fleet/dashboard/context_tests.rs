@@ -108,6 +108,15 @@ fn next_compaction_names_each_prefix_input_the_definition_changes() {
 }
 
 #[test]
+fn a_reasoning_level_the_definition_sets_is_a_prefix_input_of_the_next_compaction() {
+    let fx = Fx::new();
+    let text = def_text("").replace("model = \"m\"", "model = \"m\"\nreasoning = \"high\"");
+    let v = context_view(&fx.store, &parse(&text)).unwrap();
+    let row = v.next.iter().find(|n| n.input == "reasoning").unwrap();
+    assert_eq!((row.head.as_str(), row.next.as_str()), ("(none)", "high"));
+}
+
+#[test]
 fn an_identity_change_shows_the_first_line_that_differs() {
     let line = |a: &str, b: &str| first_difference(a, b);
     let same = "You are pm.

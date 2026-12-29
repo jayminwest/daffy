@@ -16,10 +16,10 @@ use crate::{Seq, Timestamp};
 
 /// `should_compact()`, at a step boundary before `inbox::deliver`. In this
 /// order: `ModelSwitch` (`now`, the prefix of the definition in effect,
-/// differs from the head's prefix in model, thinking or `cache_ttl`),
-/// `Operator` (`operator`: a `daffy compact` is pending), `Threshold`
-/// (`context::size()` at `compaction.compact_at`, with a step in the tail:
-/// a fresh context over the threshold has nothing to cut; see
+/// differs from the head's prefix in model, thinking, reasoning or
+/// `cache_ttl`), `Operator` (`operator`: a `daffy compact` is pending),
+/// `Threshold` (`context::size()` at `compaction.compact_at`, with a step in
+/// the tail: a fresh context over the threshold has nothing to cut; see
 /// [`rearm_at`] for a compaction that left the context over it).
 ///
 /// # Errors

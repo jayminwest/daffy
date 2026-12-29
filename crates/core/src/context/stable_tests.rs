@@ -60,6 +60,7 @@ fn an_in_flight_model_step_rebuilds_its_request_after_a_kill() {
     let bytes = serialize(&req, &fx.def.provider);
     let input = ModelInput {
         model: ModelId(req.model.clone()),
+        reasoning: None,
         request_hash: Hash::of(&bytes),
         bytes: bytes.len() as u64,
     };

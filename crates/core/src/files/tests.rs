@@ -225,6 +225,7 @@ fn compacted(new_head: Seq) -> CompactionCompleted {
             upstream: None,
             thinking: None,
             cache_ttl: "1h".into(),
+            reasoning: None,
             identity: "pm".into(),
             tools: "[]".into(),
             system: None,

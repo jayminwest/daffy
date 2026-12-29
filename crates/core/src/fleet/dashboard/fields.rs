@@ -20,6 +20,7 @@ const MAP: &[(&str, Primitive, &str)] = &[
     ("identity", C, "core/context.md"),
     ("model", M, "core/context.md"),
     ("thinking", M, "core/context.md"),
+    ("reasoning", M, "core/context.md"),
     ("max_tokens", M, "core/context.md"),
     ("cache_ttl", M, "core/context.md"),
     ("timezone", C, "core/context.md"),

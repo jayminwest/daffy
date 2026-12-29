@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::definition::{self, FieldError};
+use crate::definition::{self, FieldError, Reasoning};
 
 /// The tools the procedure profile lacks: removed from `tools.enabled`
 /// and named in the call's `args.removed`, never an error.
@@ -36,6 +36,10 @@ pub struct Opts {
     pub definition: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// How hard the model reasons (`core/context.md`). `None`: the base
+    /// definition's level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<Reasoning>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<CallContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -67,8 +71,8 @@ impl Opts {
     pub fn from_json(value: &Value) -> Result<Self, String> {
         let opts: Self = serde_json::from_value(value.clone()).map_err(|e| {
             format!(
-                "agent(opts): {e}. Valid keys: prompt, definition, model, context, tools, harness, \
-                 label"
+                "agent(opts): {e}. Valid keys: prompt, definition, model, reasoning, context, \
+                 tools, harness, label"
             )
         })?;
         if opts.label.as_ref().is_some_and(|l| l.chars().count() > MAX_LABEL) {
@@ -107,6 +111,9 @@ pub fn call_definition(
     table.insert("name".into(), path.into());
     if let Some(model) = &opts.model {
         table.insert("model".into(), model.as_str().into());
+    }
+    if let Some(reasoning) = &opts.reasoning {
+        table.insert("reasoning".into(), reasoning.as_str().into());
     }
     if let Some(context) = &opts.context {
         if let Some(identity) = &context.identity {

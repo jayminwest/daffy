@@ -321,8 +321,14 @@ fn a_fresh_seed_has_the_functions_blocks_with_reason_seed() {
         .find(|e| matches!(&e.kind, EventKind::StepStarted(s) if matches!(s.kind, StepKind::Tool { .. })))
         .unwrap()
         .seq;
-    let spawn =
-        Spawn { parent: "pm", step_id, task: "count", context: ChildContext::Fresh, model: "m" };
+    let spawn = Spawn {
+        parent: "pm",
+        step_id,
+        task: "count",
+        context: ChildContext::Fresh,
+        model: "m",
+        reasoning: None,
+    };
     let runner = two();
     let f = render(&fx, &runner).function.unwrap();
     let (s, alert) = seed(&fx.store, &fx.def, &spawn, Some(&f)).unwrap();
@@ -348,8 +354,14 @@ fn a_failed_function_on_a_fresh_seed_gives_the_default_blocks_and_the_alert() {
         .find(|e| matches!(&e.kind, EventKind::StepStarted(s) if matches!(s.kind, StepKind::Tool { .. })))
         .unwrap()
         .seq;
-    let spawn =
-        Spawn { parent: "pm", step_id, task: "count", context: ChildContext::Fresh, model: "m" };
+    let spawn = Spawn {
+        parent: "pm",
+        step_id,
+        task: "count",
+        context: ChildContext::Fresh,
+        model: "m",
+        reasoning: None,
+    };
     let plain = seed(&fx.store, &fx.def, &spawn, None).unwrap().0;
     let f = render(&fx, &fake(|_| Err(ErrorKind::Exception))).function.unwrap();
     let (s, alert) = seed(&fx.store, &fx.def, &spawn, Some(&f)).unwrap();

@@ -341,6 +341,19 @@ fn a_rejection_that_names_thinking_points_the_pause_at_the_definition_field() {
 }
 
 #[test]
+fn a_rejection_that_names_the_effort_level_points_the_pause_at_reasoning() {
+    let mut fx = Fixture::new();
+    let body = "output_config.effort: Input tag 'extreme' not in enum [low, medium, high, max]";
+    let rejected = Err(ProviderError::from_status(400, None, body));
+    let ran = model(&mut fx, vec![rejected]);
+    assert_eq!(ran.completed.outcome, Outcome::Error);
+    let reason = pauses(&fx)[0].reason.clone();
+    assert!(reason.contains("the definition's `reasoning` field"), "{reason}");
+    let StepOutput::Failed { error } = &ran.completed.output else { panic!("no failure") };
+    assert!(!error.contains("`reasoning` field"), "{error}");
+}
+
+#[test]
 fn a_pre_step_hook_that_blocks_a_model_step_calls_no_model_and_pauses() {
     let mut fx =
         Fixture::with(&hook("pre_step", "budget", &says("hook.ran", "block", "over budget")));

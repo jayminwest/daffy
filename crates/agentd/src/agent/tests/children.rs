@@ -190,6 +190,26 @@ async fn spawns_of_one_turn_start_one_unit_each_and_each_result_arrives_once() {
     assert_eq!(settle(&mut agent).await, ["call_model"]);
 }
 
+// core/children.md, "Tools": a fresh subsession takes a reasoning level; a
+// fork keeps the parent's and may not set one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fresh_spawn_sets_the_reasoning_level_and_a_fork_may_not() {
+    let h = parent("children.worktree = false\n");
+    let inputs = [
+        json!({"task": "a", "context": "fresh", "reasoning": "max"}),
+        json!({"task": "b", "context": "fork", "reasoning": "low"}),
+    ];
+    let agent = spawned(&h, &inputs, 0).await;
+    let (s, _) = started(&agent).remove(0);
+    let data = units(&h).subsession(&s.unit).unwrap().data;
+    let job: Value = serde_json::from_slice(&std::fs::read(data.join(JOB)).unwrap()).unwrap();
+    assert_eq!(job["seed"]["reasoning"], json!("max"));
+    let out = outputs(&agent, "spawn_subsession");
+    assert!(out[0].as_ref().is_ok_and(|t| t.starts_with("started subsession ")));
+    let err = out[1].as_ref().unwrap_err();
+    assert!(err.contains("a forked subsession keeps your reasoning level"), "{err}");
+}
+
 // core/children.md, "Tests": a killed unit gives one lost item.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_unit_that_dies_gives_one_lost_item() {

@@ -3,6 +3,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::definition::Reasoning;
 
 const BASE: &str = "name = \"pm\"\nidentity = \"you plan\"\nmodel = \"m\"\nversion = 4\n\
                     provider.upstream = \"x\"\n\
@@ -44,6 +45,21 @@ fn each_option_is_set_over_the_base() {
     assert_eq!((def.model.as_str(), def.identity.as_str()), ("m2", "you review"));
     assert_eq!(def.limits.turn_steps, Some(3));
     assert!(def.context.js.is_some());
+}
+
+#[test]
+fn a_reasoning_level_is_set_over_the_base_and_a_bad_one_is_bad_args() {
+    let o = opts(&json!({"prompt": "p", "reasoning": "high"}));
+    let (text, _) = call_definition(Some(BASE), &o, "run-1/c1-1").unwrap();
+    assert_eq!(definition::parse(&text).unwrap().reasoning, Some(Reasoning::High));
+    // Not set: the base's level stands.
+    let base = format!("{BASE}reasoning = \"low\"\n");
+    let (text, _) =
+        call_definition(Some(&base), &opts(&json!({"prompt": "p"})), "run-1/c1-1").unwrap();
+    assert_eq!(definition::parse(&text).unwrap().reasoning, Some(Reasoning::Low));
+    let err = Opts::from_json(&json!({"prompt": "p", "reasoning": "extreme"})).unwrap_err();
+    assert!(err.contains("unknown variant"), "{err}");
+    assert!(err.contains("reasoning"), "{err}");
 }
 
 #[test]

@@ -343,6 +343,38 @@ fn thinking_is_kept_as_written() {
 }
 
 #[test]
+fn reasoning_is_a_level_left_out_by_default_and_kept_as_written() {
+    assert_eq!(parse(M0).unwrap().reasoning, None);
+    for (level, want) in [
+        ("low", Reasoning::Low),
+        ("medium", Reasoning::Medium),
+        ("high", Reasoning::High),
+        ("max", Reasoning::Max),
+    ] {
+        let def = parse(&with(&format!("reasoning = \"{level}\""), "")).unwrap();
+        assert_eq!(def.reasoning, Some(want), "{level}");
+        assert_eq!(serde_json::to_value(want).unwrap(), serde_json::json!(level));
+    }
+    // Every level is in the error's valid text.
+    assert_eq!(Reasoning::valid(), "\"low\", \"medium\", \"high\", \"max\"");
+}
+
+#[test]
+fn a_reasoning_level_that_is_not_one_is_an_error_that_lists_them() {
+    let e = errors(&with("reasoning = \"extreme\"", ""));
+    assert_eq!(
+        e[0],
+        "reasoning = \"extreme\": is not a reasoning level. Valid: \"low\", \"medium\", \
+         \"high\", \"max\"."
+    );
+    for text in ["reasoning = 3", "reasoning = { level = \"high\" }"] {
+        let e = errors(&with(text, ""));
+        assert!(e[0].starts_with("reasoning = "), "{text}: {e:?}");
+        assert!(e[0].contains("is not a reasoning level"), "{text}: {e:?}");
+    }
+}
+
+#[test]
 fn a_wrong_thinking_type_gives_more_than_one_shape_and_says_the_model_decides() {
     let e = errors(&with("thinking = \"on\"", ""));
     let line = &e[0];
@@ -463,8 +495,13 @@ fn every_field_is_a_field_of_the_definition() {
         parse(&plus("[compaction]\nprompt = \"p\"\n[limits]\nturn_steps = 50\ndaily_cost = \"5\"\n[children]\nmodels = [\"m\"]\n[context]\njs = \"return 1\""))
             .unwrap();
     let operator = Operator { slack: Some("U0123".into()), ..def.operator.clone() };
-    let def =
-        Definition { thinking: Some(serde_json::json!({})), version: Some(1), operator, ..def };
+    let def = Definition {
+        thinking: Some(serde_json::json!({})),
+        reasoning: Some(Reasoning::High),
+        version: Some(1),
+        operator,
+        ..def
+    };
     let names = schema::leaves(&def);
     for f in field_names().iter().filter(|f| !f.contains('<')) {
         assert!(names.contains_key(*f), "{f} is not in Definition");

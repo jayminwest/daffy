@@ -126,6 +126,7 @@ impl World {
     fn step(&mut self, agent: &str, bytes: &[u8]) -> Seq {
         let input = ModelInput {
             model: ModelId("m4".into()),
+            reasoning: None,
             request_hash: Hash::of(bytes),
             bytes: bytes.len() as u64,
         };
