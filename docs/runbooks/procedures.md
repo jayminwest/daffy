@@ -5,13 +5,32 @@ procedures in `procedures/` run on the project's fleet:
 
 | procedure | started by | reads | reports to |
 |---|---|---|---|
-| `nightly-review` | schedule, 03:00 America/Los_Angeles | merged PRs, `.seeds/issues.jsonl` (GitHub) | `agent:daffy-pm` |
+| `nightly-review` | schedule, 03:00 America/Los_Angeles | merged PRs, `.seeds/issues.jsonl` (GitHub), while one call can carry it | `agent:daffy-pm` |
 | `ci-failure` | the trigger URL: one curl in `ci.yml` job `diagnose` when `check-all` or `vm-tests` fails on `main` | the failed jobs' logs (GitHub) | `agent:daffy-pm` |
 | `alert-triage` | a fleet alert (`agent_down`, `replication_lag`, `budget`, `disk_low`, ...; never `proc_failed`) | `fleet.status`, `fleet.alerts`, `fleet.events` | `agent:daffy-pm` |
 
 Each reads only, and a failed run pushes to the operator. Each file's
 header lists its grants. `cargo test -p daffy-core --test procedures`
 checks that all three parse and compile.
+
+The tracker is the one read a run VM cannot make once it is large.
+`github.get_file_contents` answers the whole file at once, and two caps
+then bite (daffy-47999b): a call whose result is over
+`daffy.fleet.proc.maxResult` (`64KB`) is journaled as the error
+`bad_value`, and an answer over `gateway.max_result` (`256KB`) reaches the
+script cut, with a `[cut: showed …]` marker, so the step would read a
+prefix of the file. `.seeds/issues.jsonl` is past 700KB and only grows, so
+`nightly-review` reads the size in the `.seeds` listing first and makes no
+doomed read: its result says `seeds: not read: the tracker is <n> bytes,
+over the 20KB one call can carry`, and its report names the seed ids the
+merged PRs name, leaving the matching against open seeds to `daffy-pm`,
+which reads the tracker in its own clone every night. That is the normal
+state, not a failure: the run succeeds and the report still goes out.
+Raising `maxResult` only moves the day the read fails again. A tracker one
+call can carry is read as before, and the result says `seeds: read`; if
+the backend does not list a directory, a cut answer or a journaled
+`bad_value` is still reported as `not read`, never as a prefix or an empty
+tracker.
 
 ## Before
 
