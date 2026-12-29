@@ -480,24 +480,28 @@ mod tests {
         assert_eq!(tone(&Status::Stopped), (warn, inline::Tone::Amber));
         assert_eq!(tone(&Status::Working), (None, inline::Tone::Blue));
         assert_eq!(tone(&Status::Idle), (None, inline::Tone::Gray));
-        let wait = Waiting { upstream: "anthropic".into(), since: Timestamp(0), tries: 2 };
-        let waiting = Status::Waiting(wait.clone());
-        assert_eq!(tone(&waiting), (None, inline::Tone::Gray), "a wait is not colored");
         assert_eq!(status_text(&Status::Idle, Timestamp(0)), "idle");
         assert_eq!(status_text(&Status::CrashLoop, Timestamp(0)), "CRASH_LOOP");
-        assert_eq!(status_text(&waiting, Timestamp(600_000)), "WAITING on anthropic since 10m");
-        assert_eq!(wait_cell(&wait, Timestamp(600_000)), "anthropic since 10m");
-        assert_eq!((tries(&wait), next_try()), ("2 tries".into(), "within 1m".into()));
-        let one = Waiting { tries: 1, ..wait };
-        assert_eq!(tries(&one), "1 try");
         assert!(needs_operator(&Status::Paused) && !needs_operator(&Status::Idle));
-        assert!(!needs_operator(&waiting), "a wait needs no one");
         assert!(drift(Some(5), Some(6)) && drift(None, Some(1)) && !drift(Some(5), Some(5)));
         let now = Timestamp(3 * 3_600_000 + 600_000);
         assert_eq!(age(Timestamp(0), now), "3h");
         assert_eq!(age(Timestamp(3 * 3_600_000), now), "10m");
         assert_eq!(age(now, now), "<1m");
         assert_eq!(age(Timestamp(now.0 + 1), now), "<1m", "a clock ahead is not an age");
+    }
+
+    #[test]
+    fn a_waiting_status_is_not_colored_and_needs_no_operator() {
+        let wait = Waiting { upstream: "anthropic".into(), since: Timestamp(0), tries: 2 };
+        let waiting = Status::Waiting(wait.clone());
+        assert_eq!(tone(&waiting), (None, inline::Tone::Gray), "a wait is not colored");
+        assert_eq!(status_text(&waiting, Timestamp(600_000)), "WAITING on anthropic since 10m");
+        assert_eq!(wait_cell(&wait, Timestamp(600_000)), "anthropic since 10m");
+        assert_eq!((tries(&wait), next_try()), ("2 tries".into(), "within 1m".into()));
+        let one = Waiting { tries: 1, ..wait };
+        assert_eq!(tries(&one), "1 try");
+        assert!(!needs_operator(&waiting), "a wait needs no one");
     }
 
     #[test]
