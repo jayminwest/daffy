@@ -158,6 +158,9 @@ pub enum AgentCommand {
         /// Only these event kinds, comma-separated
         #[arg(long, value_name = "K,...", value_delimiter = ',')]
         kinds: Vec<String>,
+        /// Only the kinds of these groups (the dashboard log's filter bar), comma-separated
+        #[arg(long, visible_alias = "group", value_name = "G,...", value_delimiter = ',')]
+        groups: Vec<String>,
     },
     /// Ask for a compaction of the agent's context
     Compact {

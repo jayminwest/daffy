@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use std::io::BufRead;
 
 use daffy_core::control::{PausedView, Purged, Request, Status, StepView};
+use daffy_core::log::KindGroup;
 use serde_json::json;
 
 use crate::cli::AgentCommand as Command;
@@ -47,8 +48,8 @@ pub fn execute(
             let s = client.status()?;
             Ok(Some(Output::new(serde_json::to_value(&s)?, human(&s))))
         }
-        Command::Log { since, follow, kinds } => {
-            let kinds = (!kinds.is_empty()).then(|| kinds.clone());
+        Command::Log { since, follow, kinds, groups } => {
+            let kinds = log_kinds(groups, kinds)?;
             stream::log(client, daffy_core::Seq(*since), kinds, *follow, ctx)
         }
         Command::Chat { since, steps } => {
@@ -60,6 +61,52 @@ pub fn execute(
 
 fn reason_of(words: &[String]) -> String {
     if words.is_empty() { "no reason given".into() } else { words.join(" ") }
+}
+
+/// `daffy log`'s kinds: those of its groups and its `--kinds`, each once, the
+/// groups' first. `None` when it named none: every kind.
+fn log_kinds(groups: &[String], kinds: &[String]) -> anyhow::Result<Option<Vec<String>>> {
+    let groups = kind_groups(groups)?;
+    if groups.is_empty() && kinds.is_empty() {
+        return Ok(None);
+    }
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |kind: &str| {
+        if out.iter().all(|have| have != kind) {
+            out.push(kind.to_owned());
+        }
+    };
+    for group in groups {
+        for kind in group.kinds() {
+            push(kind);
+        }
+    }
+    for kind in kinds {
+        push(kind);
+    }
+    Ok(Some(out))
+}
+
+/// `--groups` as [`KindGroup`]s, each once. An unknown name is an error that
+/// names every valid one.
+fn kind_groups(names: &[String]) -> anyhow::Result<Vec<KindGroup>> {
+    let mut groups = Vec::new();
+    for name in names {
+        let group = KindGroup::parse(name).ok_or_else(|| unknown_group(name))?;
+        if !groups.contains(&group) {
+            groups.push(group);
+        }
+    }
+    Ok(groups)
+}
+
+/// The error for a `--groups` name this binary does not know.
+fn unknown_group(name: &str) -> daffy_core::Error {
+    let valid: Vec<&str> = KindGroup::names().collect();
+    daffy_core::Error::Invalid {
+        message: format!("unknown event group {name:?}"),
+        hint: Some(format!("use one of: {}", valid.join(", "))),
+    }
 }
 
 /// `status` for people: one `name: value` line per field.

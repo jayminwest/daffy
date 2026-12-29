@@ -263,6 +263,38 @@ fn log_prints_events_and_json_is_one_envelope() {
     assert_eq!(r.code, exit::INVALID);
 }
 
+/// The kinds of a `daffy log --json` run's events.
+fn logged_kinds(r: &super::Run) -> Vec<String> {
+    let doc = json(r);
+    let events = doc["events"].as_array().unwrap();
+    events.iter().map(|e| e["kind"].as_str().unwrap().to_owned()).collect()
+}
+
+#[test]
+fn log_groups_select_their_kinds_and_combine_with_kinds() {
+    let a = Agent::new();
+    a.run(&["send", "hello"]);
+    a.run(&["pause", "x"]);
+    let trigger = a.run(&["log", "--json", "--groups", "trigger"]);
+    assert_eq!(logged_kinds(&trigger), ["inbox_received", "wake_decided"]);
+    // `--group` is the same flag; a group and `--kinds` combine, each kind once.
+    let both = a.run(&["log", "--json", "--group", "lifecycle", "--kinds", "inbox_received"]);
+    assert_eq!(logged_kinds(&both), ["inbox_received", "agent_paused"]);
+    // A group that names no kind (the dashboard's Other) selects no event.
+    let other = a.run(&["log", "--json", "--groups", "other"]);
+    assert_eq!(logged_kinds(&other), Vec::<String>::new());
+}
+
+#[test]
+fn an_unknown_log_group_names_the_valid_ones() {
+    let a = Agent::new();
+    let r = a.run(&["log", "--group", "nope"]);
+    assert_eq!(r.code, exit::INVALID);
+    assert!(r.err.contains("unknown event group \"nope\""), "{}", r.err);
+    let valid = "use one of: lifecycle, steps, gateway, trigger, context, children, app, other";
+    assert!(r.err.contains(valid), "{}", r.err);
+}
+
 #[test]
 fn log_follow_into_a_closed_pipe_exits_0() {
     let a = Agent::new();
