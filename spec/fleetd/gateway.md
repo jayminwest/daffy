@@ -265,7 +265,10 @@ Upsert each tool with `seen_at` and `read_only` (1 if its
 gets `gone_at` if it has none. A tool in the list again clears
 `gone_at`. A failure sets
 `tool_backends.error` and raises `tool_backend_down` (once per outage,
-as other fleetd alerts) and leaves the catalog as it was.
+as other fleetd alerts) and leaves the catalog as it was. The alert's
+hint names the credential of the backend's `auth`: an exe.dev
+integration, or for `github-app` the App's key and installation
+(`daffy github status`).
 
 Runs when a backend is added, on `daffy tools refresh`, from the
 dashboard, and every `gateway.refresh_every`.

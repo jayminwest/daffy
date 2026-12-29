@@ -129,6 +129,49 @@ async fn a_failed_refresh_raises_tool_backend_down_once_per_outage() {
     assert_eq!(w.downs().len(), 2);
 }
 
+/// Given each `auth`, then the hint of a `tool_backend_down` alert names
+/// the credential it uses: the exe.dev integration, or the GitHub App's
+/// key and installation with `daffy github status`.
+#[test]
+fn a_down_hint_names_the_credential_of_its_auth() {
+    let integration = down_hint("fake", Auth::Integration);
+    assert!(
+        integration.starts_with("Check its integration on the fleet VM (exe.dev integrations)"),
+        "{integration}"
+    );
+    assert!(integration.ends_with("then run daffy tools refresh fake."), "{integration}");
+    let app = down_hint("github", Auth::GithubApp);
+    for part in ["GitHub App", "App key", "installation", "daffy github status"] {
+        assert!(app.contains(part), "{part}: {app}");
+    }
+    assert!(!app.contains("exe.dev integrations"), "{app}");
+    assert!(app.ends_with("then run daffy tools refresh github."), "{app}");
+}
+
+/// Given a `github-app` backend whose refresh fails, then its
+/// `tool_backend_down` alert names the App's key and installation and
+/// `daffy github status`, not an exe.dev integration.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_github_app_backend_down_names_the_app_s_auth() {
+    let w = world_with(app_on_localhost).await;
+    let f = w.fleet();
+    add(f, "github", &w.server.url, Actor::Operator).await.unwrap();
+    let fixed = auth::tests::Fixed::new("ghs_down");
+    super::super::use_credential(f, fixed);
+    w.server.knobs().bearer = Some("ghs_down".into());
+    set(f, "github", &w.server.url, Auth::GithubApp, Actor::Operator).await.unwrap();
+    w.server.knobs().fail_all = Some(StatusCode::BAD_GATEWAY);
+    refresh(f, "github", Actor::Operator).await.unwrap_err();
+    let downs = w.downs();
+    assert_eq!(downs.len(), 1, "{downs:?}");
+    let text = &downs[0].text;
+    for part in ["GitHub App", "App key", "installation", "daffy github status"] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    assert!(!text.contains("exe.dev integrations"), "{text}");
+    assert!(text.ends_with("then run daffy tools refresh github."), "{text}");
+}
+
 /// Given two backends, then `refresh_all` refreshes each in name order and
 /// reports each one's result.
 #[tokio::test(flavor = "multi_thread")]
