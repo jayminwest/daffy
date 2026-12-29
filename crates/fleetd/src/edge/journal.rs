@@ -7,7 +7,9 @@
 //! Past [`KEYS_MAX`] keys a new VM shares the key of [`OVERFLOW_VM`], and
 //! its line says `vm=*`. An attached agent (a VM in `fleet.db`'s `agents`,
 //! as the caller says) never does: it always gets its own key, so a flood
-//! of fresh forged names cannot hide its first refused line.
+//! of fresh forged names cannot hide its first refused line. That answer
+//! may cost a read, so [`Coalesce::admit`] asks for it ([`Admit::Ask`])
+//! rather than calling out from under its lock.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -38,6 +40,19 @@ pub(crate) struct Admitted {
     pub(crate) shared: bool,
 }
 
+/// What [`Coalesce::admit`] did, or what it needs first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Admit {
+    /// Write this line.
+    Line(Admitted),
+    /// Counted in its key's window: no line.
+    Counted,
+    /// The map is full and this VM's key is new: it needs the answer to
+    /// whether the VM is an attached agent, which its caller may have to
+    /// read. Nothing was added, so the call that gives the answer decides.
+    Ask,
+}
+
 /// The windows of the keys seen.
 #[derive(Default)]
 pub(crate) struct Coalesce {
@@ -46,35 +61,40 @@ pub(crate) struct Coalesce {
 
 impl Coalesce {
     /// Whether to write the line of an event of `vm` with `outcome` at
-    /// `now`: `Some`, or `None`: counted, no line. `attached` says whether
-    /// `vm` is an attached agent; it is asked only when the map is full.
+    /// `now`, or what it needs first. `attached` is the answer to an
+    /// [`Admit::Ask`]: whether `vm` is an attached agent. It is asked only
+    /// when the map is full and `vm`'s key is new, since the answer may
+    /// cost a read, and that read must not run under this map's lock.
     pub(crate) fn admit(
         &mut self,
         vm: &str,
         outcome: &'static str,
         now: Instant,
-        attached: impl FnOnce(&str) -> bool,
-    ) -> Option<Admitted> {
+        attached: Option<bool>,
+    ) -> Admit {
         let mut key = (vm.to_owned(), outcome);
         let mut shared = key.0 == OVERFLOW_VM;
         if !self.slots.contains_key(&key) && self.slots.len() >= KEYS_MAX {
             self.slots.retain(|_, s| now.saturating_duration_since(s.since) < WINDOW);
-            if self.slots.len() >= KEYS_MAX && !attached(vm) {
-                OVERFLOW_VM.clone_into(&mut key.0);
-                shared = true;
+            if self.slots.len() >= KEYS_MAX {
+                let Some(attached) = attached else { return Admit::Ask };
+                if !attached {
+                    OVERFLOW_VM.clone_into(&mut key.0);
+                    shared = true;
+                }
             }
         }
         if let Some(s) = self.slots.get_mut(&key) {
             if now.saturating_duration_since(s.since) < WINDOW {
                 s.skipped += 1;
-                return None;
+                return Admit::Counted;
             }
             let repeats = s.skipped;
             *s = Slot { since: now, skipped: 0 };
-            return Some(Admitted { repeats, shared });
+            return Admit::Line(Admitted { repeats, shared });
         }
         self.slots.insert(key, Slot { since: now, skipped: 0 });
-        Some(Admitted { repeats: 0, shared })
+        Admit::Line(Admitted { repeats: 0, shared })
     }
 
     /// How many keys it holds.
@@ -88,24 +108,21 @@ impl Coalesce {
 mod tests {
     use super::*;
 
-    const fn line(repeats: u64) -> Admitted {
-        Admitted { repeats, shared: false }
+    const fn line(repeats: u64) -> Admit {
+        Admit::Line(Admitted { repeats, shared: false })
     }
 
-    const SHARED: Option<Admitted> = Some(Admitted { repeats: 0, shared: true });
+    const SHARED: Admit = Admit::Line(Admitted { repeats: 0, shared: true });
 
-    fn stranger(_: &str) -> bool {
-        false
+    /// `admit` for a VM that is no attached agent.
+    fn stranger(c: &mut Coalesce, vm: &str, outcome: &'static str, t: Instant) -> Admit {
+        c.admit(vm, outcome, t, Some(false))
     }
 
     /// The map of `c` full of fresh forged keys of `outcome` at `t`.
     fn flood(c: &mut Coalesce, outcome: &'static str, t: Instant) {
         for i in 0..KEYS_MAX {
-            assert_eq!(
-                c.admit(&format!("vm{i}"), outcome, t, stranger),
-                Some(line(0)),
-                "a new key"
-            );
+            assert_eq!(stranger(c, &format!("vm{i}"), outcome, t), line(0), "a new key");
         }
     }
 
@@ -113,28 +130,16 @@ mod tests {
     fn the_first_line_then_one_per_minute_with_the_count() {
         let mut c = Coalesce::default();
         let t = Instant::now();
-        assert_eq!(c.admit("pm", "current", t, stranger), Some(line(0)), "the first is written");
+        assert_eq!(stranger(&mut c, "pm", "current", t), line(0), "the first is written");
         for i in 1..=5 {
             let at = t + Duration::from_secs(i);
-            assert_eq!(c.admit("pm", "current", at, stranger), None, "counted");
+            assert_eq!(stranger(&mut c, "pm", "current", at), Admit::Counted, "counted");
         }
-        assert_eq!(
-            c.admit("pm", "wrong", t, stranger),
-            Some(line(0)),
-            "another outcome: its own key"
-        );
-        assert_eq!(
-            c.admit("other", "current", t, stranger),
-            Some(line(0)),
-            "another VM: its own key"
-        );
+        assert_eq!(stranger(&mut c, "pm", "wrong", t), line(0), "another outcome: its own key");
+        assert_eq!(stranger(&mut c, "other", "current", t), line(0), "another VM: its own key");
         let later = t + WINDOW;
-        assert_eq!(
-            c.admit("pm", "current", later, stranger),
-            Some(line(5)),
-            "a minute on: the count"
-        );
-        assert_eq!(c.admit("pm", "current", later, stranger), None, "a new window");
+        assert_eq!(stranger(&mut c, "pm", "current", later), line(5), "a minute on: the count");
+        assert_eq!(stranger(&mut c, "pm", "current", later), Admit::Counted, "a new window");
     }
 
     #[test]
@@ -142,16 +147,12 @@ mod tests {
         let mut c = Coalesce::default();
         let t = Instant::now();
         flood(&mut c, "missing", t);
-        assert_eq!(c.admit("forged-1", "missing", t, stranger), SHARED, "the shared key: vm=*");
-        assert_eq!(c.admit("forged-2", "missing", t, stranger), None, "the shared key: counted");
-        assert_eq!(c.admit("forged-3", "wrong", t, stranger), SHARED, "one shared key per outcome");
+        assert_eq!(stranger(&mut c, "forged-1", "missing", t), SHARED, "the shared key: vm=*");
+        assert_eq!(stranger(&mut c, "forged-2", "missing", t), Admit::Counted, "counted");
+        assert_eq!(stranger(&mut c, "forged-3", "wrong", t), SHARED, "one shared key per outcome");
         assert_eq!(c.keys(), KEYS_MAX + 2, "bounded");
         let later = t + WINDOW;
-        assert_eq!(
-            c.admit("fresh", "missing", later, stranger),
-            Some(line(0)),
-            "expired keys dropped"
-        );
+        assert_eq!(stranger(&mut c, "fresh", "missing", later), line(0), "expired keys dropped");
         assert_eq!(c.keys(), 1, "only the new one");
     }
 
@@ -160,17 +161,26 @@ mod tests {
         let mut c = Coalesce::default();
         let t = Instant::now();
         flood(&mut c, "wrong", t);
-        assert_eq!(c.admit("forged", "wrong", t, stranger), SHARED, "a stranger: vm=*");
-        let pm = |vm: &str| vm == "pm";
-        assert_eq!(c.admit("pm", "wrong", t, pm), Some(line(0)), "the agent's first refused line");
-        assert_eq!(c.admit("pm", "wrong", t, pm), None, "then coalesced as any key");
-        assert_eq!(c.admit("pm", "missing", t, pm), Some(line(0)), "each outcome of the agent");
+        assert_eq!(stranger(&mut c, "forged", "wrong", t), SHARED, "a stranger: vm=*");
+        assert_eq!(c.admit("pm", "wrong", t, Some(true)), line(0), "the agent's first line");
+        assert_eq!(c.admit("pm", "wrong", t, Some(true)), Admit::Counted, "then coalesced");
+        assert_eq!(c.admit("pm", "missing", t, Some(true)), line(0), "each outcome of the agent");
         assert_eq!(c.keys(), KEYS_MAX + 3, "the shared key and the agent's two");
-        let mut asked = false;
-        let _ = Coalesce::default().admit("pm", "wrong", t, |_| {
-            asked = true;
-            true
-        });
-        assert!(!asked, "not asked while the map has room");
+    }
+
+    #[test]
+    fn the_answer_is_asked_only_when_the_map_is_full_and_the_key_is_new() {
+        let mut c = Coalesce::default();
+        let t = Instant::now();
+        assert_eq!(c.admit("pm", "wrong", t, None), line(0), "room: no answer needed");
+        for i in 0..KEYS_MAX - 1 {
+            assert_eq!(stranger(&mut c, &format!("vm{i}"), "wrong", t), line(0), "a new key");
+        }
+        assert_eq!(c.keys(), KEYS_MAX, "full");
+        assert_eq!(c.admit("forged", "wrong", t, None), Admit::Ask, "full: it asks");
+        assert_eq!(c.keys(), KEYS_MAX, "and adds nothing");
+        assert_eq!(c.admit("forged", "wrong", t, Some(true)), line(0), "told: its own key");
+        assert_eq!(c.keys(), KEYS_MAX + 1, "the VM's key");
+        assert_eq!(c.admit("vm0", "wrong", t, None), Admit::Counted, "a key it holds needs none");
     }
 }

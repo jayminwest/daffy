@@ -73,7 +73,7 @@ pub(crate) async fn check(State(fleet): State<Fleet>, mut req: Request, next: Ne
         let headers = Headers::new(req.headers().iter().map(|(n, v)| (n.as_str(), v.as_bytes())));
         let peer = req.extensions().get::<Peer>().map(|p| p.0);
         let caller = auth::caller_of(&headers, &settings.operators, &settings.proc.fleet_vm);
-        let verdict = edge::check(&fleet, &headers, peer).and_then(|()| {
+        let verdict = edge::check(&fleet, &headers, peer).await.and_then(|()| {
             auth::allow(&caller, &path, req.method().as_str(), &headers, &settings.dashboard_url)
         });
         (caller, verdict)

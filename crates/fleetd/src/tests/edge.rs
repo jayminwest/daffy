@@ -120,6 +120,23 @@ async fn without_enforce_a_wrong_or_missing_secret_is_answered() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_forged_source_vm_is_answered_and_is_no_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = fleetd(dir.path(), EdgeSecrets::new(Some(CUR), None), false).await;
+    // Values that are no VM's name: answered as any other VM that is no
+    // agent (404), and journaled as `vm=-` (the unit tests check the line),
+    // never as fleetd's own `vm=*`.
+    for name in ["*", "PM", "pm peer=127.0.0.1:1"] {
+        let (status, body) = whoami(&f, &[("X-Exedev-Source-Vm", name)]).await;
+        assert_eq!(status, 404, "{name:?}: {body}");
+    }
+    let long = "a".repeat(200);
+    assert_eq!(whoami(&f, &[("X-Exedev-Source-Vm", long.as_str())]).await, (200, long));
+    assert_eq!(whoami(&f, &[VM]).await, (200, "pm".into()), "an agent's name as before");
+    f.stop().await;
+}
+
 async fn whoami_path(f: &Fleetd, path: &str, headers: &[(&str, &str)]) -> (u16, String) {
     let mut req = reqwest::Client::new().get(format!("http://{}{path}", f.agent_addr()));
     for (name, value) in headers {

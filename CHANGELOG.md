@@ -150,6 +150,7 @@ bullet with the area in bold.
 ### Security
 
 - **Gateway**: a `github-app` backend's token can no longer leak through a call: an HTTP error body is redacted before it is cut to 200 characters, so a token across the cut leaves no prefix, and a result that echoes the token comes back with `<redacted>` in every string it holds, at any depth. (daffy-fef66e)
+- **fleetd**: the edge secret's leftovers from the operator's assistant's review of #68. A start now fails (exit 1, `step 1 (edge secret)`) when fleetd cannot remove its edge secret match records, instead of ignoring the failure, since a record left behind could open `retire`'s gate for a secret this fleetd never loaded. The attached agents that a full journal asks about are read off the async threads, never under the journal's lock or across an await, so a request no longer blocks the executor. A claimed `X-Exedev-Source-Vm` that is no VM's name (`[a-z0-9-]+`) is journaled as `vm=-`, so only fleetd writes `vm=*` (which runbook A3 step 2 reads as a fail) and a forged value can no longer forge a field. And a failed read of the agents is no longer cached as "no agent" for a minute: the last good names stay, or none, and the next request asks again. (daffy-66b8f0)
 
 ## [0.1.0] - 2026-12-04
 
