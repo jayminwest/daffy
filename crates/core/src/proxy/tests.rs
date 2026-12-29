@@ -16,12 +16,12 @@ use super::calls::{self, Call, End};
 use super::*;
 use crate::fleet::{Actor, AgentName, BASE, CommandQueued, FleetDb, definitions, procedures};
 use crate::log::payloads::{
-    CompactionCompleted, DefinitionLoaded, EffectPolicy, ModelId, ModelInput, Outcome, Prefix,
-    StepCompleted, StepKind, StepOutput, StepStarted,
+    AgentPaused, AgentResumed, CompactionCompleted, DefinitionLoaded, EffectPolicy, ModelId,
+    ModelInput, Outcome, PauseBy, Prefix, StepCompleted, StepKind, StepOutput, StepStarted,
 };
 use crate::log::{EventKind, NewEvent, StepLink, Store};
 use crate::procedure::runs;
-use crate::replica::{After, Replica, batch, check_start};
+use crate::replica::{self, After, Replica, batch, check_start};
 use crate::units::Usd;
 use crate::{Clock, FakeClock, Hash, Seq, Timestamp};
 
@@ -31,7 +31,7 @@ const DEF: &str = "name = \"pm\"\nidentity = \"x\"\nmodel = \"m4\"\nmax_tokens =
                    provider.upstream = \"anthropic\"\n[limits]\ndaily_cost = \"5\"\n";
 
 struct Fx {
-    _dir: TempDir,
+    dir: TempDir,
     clock: Arc<FakeClock>,
     agent: Store,
     replica: Replica,
@@ -42,13 +42,16 @@ fn fx() -> Fx {
     let dir = tempfile::tempdir().unwrap();
     let clock = Arc::new(FakeClock::default());
     let agent = Store::create(&dir.path().join("agent.db"), "pm", clock.clone()).unwrap();
-    let replica = Replica::create(&dir.path().join("pm.db"), 1, clock.clone()).unwrap();
+    // A replica where fleetd keeps it, so a pause in it is the pause of
+    // `pm` that fleetd sees (`replica::file`).
+    std::fs::create_dir_all(dir.path().join(replica::DIR)).unwrap();
+    let replica = Replica::create(&replica::file(dir.path(), "pm"), 1, clock.clone()).unwrap();
     let mut fleet = FleetDb::open(&dir.path().join("fleet.db"), clock.clone()).unwrap();
     fleet.migrate(&[BASE, definitions::SCHEMA, SCHEMA]).unwrap();
     // A run's checks read its row and its procedure's caps.
     let procs = [procedures::SCHEMA, runs::SCHEMA, procedures::caps::SCHEMA];
     fleet.migrate(&procs).unwrap();
-    let mut fx = Fx { _dir: dir, clock, agent, replica, fleet };
+    let mut fx = Fx { dir, clock, agent, replica, fleet };
     fx.load(DEF);
     fx
 }
@@ -104,6 +107,27 @@ impl Fx {
                 return;
             }
         }
+    }
+
+    /// The operator's pause of `pm`, in its log and replicated. fleetd
+    /// reads a pause in the replica alone (`fleetd/supervision.md`,
+    /// "Agent status").
+    fn pause(&mut self) {
+        let e = AgentPaused { by: PauseBy::Operator, reason: "waiting on review".into() };
+        self.agent.append(NewEvent::new(EventKind::AgentPaused(e))).unwrap();
+        self.sync();
+    }
+
+    /// The operator's resume of `pm`, in its log and replicated.
+    fn resume(&mut self) {
+        let e = AgentResumed { by: PauseBy::Operator };
+        self.agent.append(NewEvent::new(EventKind::AgentResumed(e))).unwrap();
+        self.sync();
+    }
+
+    /// [`calls::resume_due`] at the fixture's clock: the paths it resumed.
+    fn resume_due(&mut self) -> Vec<String> {
+        calls::resume_due(&mut self.fleet, self.clock.now(), self.dir.path()).unwrap()
     }
 
     fn check(&mut self, step: Seq, bytes: &[u8]) -> Result<Checked, Stop> {
@@ -410,10 +434,10 @@ fn an_auto_budget_wait_queues_a_resume_once_the_oldest_calls_leave_the_window() 
     let room = calls::room_at(fx.fleet.db(), Some("pm"), 5_000_000, fx.clock.now()).unwrap();
     assert_eq!(room, Timestamp(FakeClock::START.as_millis() + DAY_MS));
     fx.clock.advance(Duration::from_hours(22));
-    assert_eq!(calls::resume_due(&mut fx.fleet, fx.clock.now()).unwrap(), Vec::<String>::new());
+    assert_eq!(fx.resume_due(), Vec::<String>::new());
     fx.clock.advance(Duration::from_hours(1));
-    assert_eq!(calls::resume_due(&mut fx.fleet, fx.clock.now()).unwrap(), ["pm"]);
-    assert_eq!(calls::resume_due(&mut fx.fleet, fx.clock.now()).unwrap(), Vec::<String>::new());
+    assert_eq!(fx.resume_due(), ["pm"]);
+    assert_eq!(fx.resume_due(), Vec::<String>::new());
     let events = fx.fleet.events(Seq(0), 10).unwrap();
     let alert = events.iter().find(|e| e.kind == "alert").unwrap();
     assert_eq!(alert.agent.as_deref(), Some("pm"));

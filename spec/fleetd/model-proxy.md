@@ -215,6 +215,17 @@ CREATE TABLE budget_waits (          -- an `auto` refusal, until room
 - While the operator holds the path or an ancestor (check 3), fleetd
   queues no budget resume: the wait stays, and its resume comes after
   the release, so a budget resume never undoes the pause of a hold.
+- While the path or an ancestor is paused, fleetd queues no budget
+  resume either (daffy-15f2b1): a pause is not fleetd's to undo, and a
+  subagent woken while its parent is paused runs with no parent. The
+  pause is the replica's projection, the one behind the `paused` status
+  (`fleetd/supervision.md`, "Agent status"): the last `agent_paused` of
+  that path with no later `agent_resumed`, read from its replica in
+  fleetd's data directory. A path with no replica, or with one fleetd
+  cannot read, has no known pause and resumes as before; a pause the
+  replica has not replicated yet is the same. agentd's `resume` clears
+  only a pause by `Fleetd` (`fleetd/supervision.md`, "Commands to
+  agentd"), so an operator's pause still holds.
 - A subsession has no command long-poll and fleetd never resumes it: its
   refusal raises the alert and leaves no wait, and its message says that
   its parent ends it (`end_child`) and spawns it again.
