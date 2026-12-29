@@ -86,18 +86,30 @@ async fn world() -> World {
     w
 }
 
-/// Checks the Fleet page while `pm` waits on `anthropic` and `ops` works.
-fn assert_fleet_waiting(page: &str) {
+/// Fetches `path` and asserts HTTP 200.
+async fn get_ok(w: &World, path: &str) -> String {
+    let (status, page) = w.get(path).await;
+    assert_eq!(status, 200, "{page}");
+    page
+}
+
+/// Checks the Fleet page rows while `pm` waits on `anthropic` and `ops` works.
+fn assert_waiting_rows(page: &str) {
     let pm = row(page, "pm");
     assert!(pm.contains("<td class=\"st\"><span class=\"gray\">"), "{pm}");
     assert!(pm.contains("WAITING on anthropic since 5m</span>"), "{pm}");
-    assert!(!pm.contains("class=\"bad\"") && !pm.contains("class=\"warn\""), "not stuck: {pm}");
+    assert!(!pm.contains("class=\"bad\""), "not stuck: {pm}");
+    assert!(!pm.contains("class=\"warn\""), "not stuck: {pm}");
     let ops = row(page, "ops");
     assert!(ops.contains("<span class=\"blu\">WORKING</span>"), "{ops}");
     assert!(
         page.find("<tr id=\"agent-pm\"") < page.find("<tr id=\"agent-ops\""),
         "waiting before working: {page}"
     );
+}
+
+/// Checks the outage tile and phone summary while `pm` waits on `anthropic`.
+fn assert_waiting_tile_and_phone(page: &str) {
     // The open outage is the first tile, with the agents that wait on it.
     let tile = "<div id=\"tile-upstream-down\"><span>Upstream down</span>\
                 <b class=\"amb\">anthropic since 5m</b>\
@@ -110,35 +122,22 @@ fn assert_fleet_waiting(page: &str) {
 
 /// Checks `pm`'s Overview and Model pages while it waits on `anthropic`.
 async fn assert_agent_waiting(w: &World) {
-    let (status, page) = w.get("/agents/pm").await;
-    assert_eq!(status, 200, "{page}");
+    let page = get_ok(w, "/agents/pm").await;
     for part in [
         "<dt>Status</dt><dd class=\"st\"><b>WAITING on anthropic since 5m</b></dd>",
         "<dt>Waiting</dt><dd class=\"st\">1 try, next try within 1m</dd>",
     ] {
         assert!(page.contains(part), "{part}\n{page}");
     }
-    let (status, page) = w.get("/agents/pm/model").await;
-    assert_eq!(status, 200, "{page}");
+    let model = get_ok(w, "/agents/pm/model").await;
     let outage = "<dt>Outage</dt><dd class=\"prose\">anthropic since 5m (1 try); \
                   next try within 1m</dd>";
-    assert!(page.contains(outage), "{outage}\n{page}");
+    assert!(model.contains(outage), "{outage}\n{model}");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_wait_on_a_down_upstream_is_waiting_and_names_it() {
-    let w = world().await;
-    let (status, page) = w.get("/").await;
-    assert_eq!(status, 200, "{page}");
-    assert_fleet_waiting(&page);
-    assert_agent_waiting(&w).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_answered_call_returns_the_agent_to_working_and_clears_the_tile() {
-    let w = world().await;
-    // The upstream answers pm's next call, which ends the outage.
-    call(&w, "pm", "anthropic", Some("anthropic"), Some(200), None, 0);
+/// Ends the `anthropic` outage with an answered call for `pm`.
+fn clear_outage(w: &World) {
+    call(w, "pm", "anthropic", Some("anthropic"), Some(200), None, 0);
     w.fleetd
         .fleet()
         .write(|db| {
@@ -146,14 +145,32 @@ async fn an_answered_call_returns_the_agent_to_working_and_clears_the_tile() {
             Ok(())
         })
         .unwrap();
-    let (status, page) = w.get("/").await;
-    assert_eq!(status, 200, "{page}");
-    assert!(row(&page, "pm").contains("<span class=\"blu\">WORKING</span>"), "{page}");
-    assert!(!page.contains("tile-upstream-down"), "no outage, no tile\n{page}");
-    let (status, page) = w.get("/agents/pm").await;
-    assert_eq!(status, 200, "{page}");
-    assert!(!page.contains("<dt>Waiting</dt>") && !page.contains("WAITING"), "{page}");
-    let (status, page) = w.get("/agents/pm/model").await;
-    assert_eq!(status, 200, "{page}");
-    assert!(!page.contains("<dt>Outage</dt>"), "{page}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wait_on_a_down_upstream_is_waiting_and_names_it() {
+    let w = world().await;
+    let page = get_ok(&w, "/").await;
+    assert_waiting_rows(&page);
+    assert_waiting_tile_and_phone(&page);
+    assert_agent_waiting(&w).await;
+}
+
+/// Checks Fleet, Overview and Model pages after the outage clears.
+fn assert_cleared(fleet: &str, overview: &str, model: &str) {
+    assert!(row(fleet, "pm").contains("<span class=\"blu\">WORKING</span>"), "{fleet}");
+    assert!(!fleet.contains("tile-upstream-down"), "no outage, no tile\n{fleet}");
+    assert!(!overview.contains("<dt>Waiting</dt>"), "{overview}");
+    assert!(!overview.contains("WAITING"), "{overview}");
+    assert!(!model.contains("<dt>Outage</dt>"), "{model}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answered_call_returns_the_agent_to_working_and_clears_the_tile() {
+    let w = world().await;
+    clear_outage(&w);
+    let fleet = get_ok(&w, "/").await;
+    let overview = get_ok(&w, "/agents/pm").await;
+    let model = get_ok(&w, "/agents/pm/model").await;
+    assert_cleared(&fleet, &overview, &model);
 }
