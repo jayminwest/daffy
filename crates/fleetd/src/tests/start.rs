@@ -313,6 +313,11 @@ fn the_dashboard_settings_come_from_flags_or_the_host_name() {
     assert_eq!(s.refresh_every, Duration::from_hours(1));
     assert_eq!(s.backend_hosts, ["*.int.exe.xyz", "127.0.0.1"]);
     assert_eq!(s.fleet_tools_max_rows, 50);
+    assert_zero_flags_refused();
+}
+
+fn assert_zero_flags_refused() {
+    use clap::Parser;
     for bad in [
         ["--dashboard-ping", "0s"],
         ["--dashboard-page-events", "0"],
