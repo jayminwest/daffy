@@ -292,6 +292,11 @@ An `agent_down` alert holds the exit code, its name from
 `agentd/startup.md`, the last journal lines, and the operator action from
 that table.
 
+A push's body is the row's text, cut to 1800 bytes when it is longer:
+notify refuses a longer body, and a cut ends with `… (alert <seq> <agent>
+<code> cut: daffy fleet alerts)`, so the seq, agent and code survive it
+and the whole text stays in the row (daffy-b1f115).
+
 The pusher walks the rows in seq order and pushes each once. A row the
 operator acked (`alert_acks`) before the pusher got to it is never
 pushed: its delivery is `acked` and the cursor moves past it. A row older
@@ -440,7 +445,7 @@ Each option is the fleetd flag of the same name (`--vm-poll`,
 | `daffy-exe-api` fails | Status falls back to `silent` for silent agents. fleetd raises `exe_api_down` once per outage: the first failed call after one that answered. |
 | `notify` fails | The `alert` row stays. fleetd records the failure (the error and the try count) as the row's delivery and retries the push with backoff; `daffy fleet alerts` shows each row's delivery: `pending`, `failed`, `rejected`, `pushed`, `quiet`, `acked` or `late`. A push that arrived but whose record in `fleet.db` failed stays `pending`: fleetd tries the record again with backoff, not the push. Only a fleetd crash between a push and its record pushes it twice. |
 | the pusher cannot read or record | A read of the next row or a write of a delivery that fails writes one journal line per try (`alert_pusher: …`), and after 3 failures in a row raises `alert_push_stalled` on the fleet, at most one row per `alert_quiet`; the retries back off to 60 s. `daffy fleet status` shows the cursor's lag, so a stuck pusher is visible even before that alert (daffy-21a89e). |
-| `notify` refuses a push | A 4xx other than 408 or 429 cannot succeed on a retry: the row's delivery is `rejected` with the error, and the pusher moves past it, so one row never holds up the rows after it (an alert refused for its length held every push for 45 h, seen live 2026-11-07). A body is cut to 1800 bytes with `… (cut: daffy fleet alerts)` before the push (notify took 1962 bytes and refused 4324); the row keeps the whole text. |
+| `notify` refuses a push | A body over 1800 bytes is cut before the push (notify took 1962 bytes and refused 4324, checked live 2026-11-07); the cut ends with `… (alert <seq> <agent> <code> cut: daffy fleet alerts)`, so the operator can find the row in `daffy fleet alerts`, which has the whole text. A 4xx other than 408 or 429 cannot succeed on a retry: the pusher writes one journal line (`alert_pusher: notify refused a push for good: …`), records the row's delivery as `rejected` with the error, and moves past it, so one row never holds up the rows after it (an alert refused for its length held every push for 45 h, seen live 2026-11-07). A 408, a 429, a 5xx or no answer is transient: the row stays first in line and is tried again with backoff (daffy-b1f115). |
 | fleet.db corrupt | fleetd exits with 7. Agents keep running and wait on model calls. The operator restores the file from the exe.dev disk or rebuilds: definitions come back from each agent's last `definition_loaded`, replicas from `daffy replica rebuild`. |
 
 ## Tests
@@ -479,8 +484,11 @@ Each option is the fleetd flag of the same name (`--vm-poll`,
   raises one `alert_push_stalled` row per `alert_quiet`; `daffy fleet
   status` shows `alert lag` and `--json` its `alert_cursor` (daffy-21a89e).
 - Given an alert whose text is longer than notify takes, then its push
-  is cut and arrives; given one notify answers 400, then its delivery is
-  `rejected` and the next alert is `pushed`.
+  is cut at a char boundary and arrives, ending with the row's seq, agent
+  and code; given one notify answers 429, then its delivery is `failed`
+  and the push is tried again; given one notify answers 400 or another
+  4xx that is not 408 or 429, then its delivery is `rejected` and the
+  next alert is `pushed` (daffy-b1f115).
 - Given a push that arrives while `fleet.db` refuses its record, then the
   record is tried again and notify gets no second push.
 - Given 10 bad Slack signatures for an agent, then fleetd raises

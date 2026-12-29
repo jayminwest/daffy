@@ -110,8 +110,9 @@ impl Batch {
 /// seen live 2026-11-07; the full text stays in the row.
 pub const BODY_MAX: usize = 1800;
 
-/// What a clipped body ends with.
-const CUT: &str = "… (cut: daffy fleet alerts)";
+/// The most bytes of an agent and of a code a cut body names: both are
+/// short, and the suffix must leave most of [`BODY_MAX`] for the text.
+const NAME_MAX: usize = 40;
 
 impl Due {
     /// The push's title: `daffy <agent or fleet>: <code>`.
@@ -123,14 +124,26 @@ impl Due {
         format!("daffy {}: {}", self.agent.as_deref().unwrap_or("fleet"), self.code)
     }
 
-    /// The push's body: `text`, cut to at most [`BODY_MAX`] bytes, so
-    /// notify never refuses a row for its length.
+    /// The push's body: `text`, cut to at most [`BODY_MAX`] bytes at a char
+    /// boundary, so notify never refuses a row for its length. The cut ends
+    /// with a suffix naming the row, so the whole text is one `daffy fleet
+    /// alerts` away (daffy-b1f115).
     #[must_use]
     pub fn body(&self) -> String {
         if self.text.len() <= BODY_MAX {
             return self.text.clone();
         }
-        format!("{}{CUT}", clip(&self.text, BODY_MAX - CUT.len()))
+        let cut = self.cut();
+        format!("{}{cut}", clip(&self.text, BODY_MAX - cut.len()))
+    }
+
+    /// What a cut body ends with: `\n… (alert 768 pm paused cut: daffy fleet
+    /// alerts)`. The seq, agent and code survive the cut; both names are
+    /// clipped, so the suffix stays far under [`BODY_MAX`].
+    fn cut(&self) -> String {
+        let agent = clip(self.agent.as_deref().unwrap_or("fleet"), NAME_MAX);
+        let code = clip(self.code.as_str(), NAME_MAX);
+        format!("\n… (alert {} {agent} {code} cut: daffy fleet alerts)", self.seq.get())
     }
 }
 
