@@ -145,11 +145,14 @@ but the Kill switch tile is open while the switch is on.
 
 Under the summary and the charts come the agents table and its bulk
 form first, so the fleet's health is in view without a scroll, then
-Open alerts. The Open alerts table folds the open alerts of one agent
-(or the fleet) with one code into one row, the newest fold first: its
-Raised and Text are the newest alert's, its Code has the count of a
-repeat (`budget ×13`), its Ack acknowledges them all (`Ack 13`). A line
-over it links `/alerts`, where every alert has its own row.
+Open alerts. The Open alerts table folds the open alerts of one path (an
+agent, a child or the fleet) with one code into one row, the newest fold
+first: its Raised and Text are the newest alert of that path, its Code
+has the count of a repeat (`budget ×13`), its Ack acknowledges them all
+(`Ack 13`). A child's `budget` or `fleet_budget` alert of a code its
+ancestor has open folds into the ancestor's row, which shows the
+ancestor (daffy-aaf7d5). A line over it links `/alerts`, where every
+alert has its own row.
 
 ### Primitive pages (M9)
 
@@ -871,7 +874,10 @@ Text its body, Ack `-` (a push has no ack and is never open).
 An alert about a child's path (`pm/verifier`, daffy-8771) counts as its
 agent's: the agent page shows its box, the agents table's Alerts cell
 counts it, and its Agent cell shows the path and links to the child's
-page (`/agents/pm/children/verifier`).
+page (`/agents/pm/children/verifier`). A child's `budget` or
+`fleet_budget` alert of a code its ancestor has open folds into the
+ancestor's row on the Fleet page instead, which shows the ancestor
+(daffy-aaf7d5).
 
 ### The dashboard channel
 

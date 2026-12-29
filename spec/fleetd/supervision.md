@@ -266,8 +266,21 @@ Sources:
 A `budget` or `fleet_budget` alert is about the caller's path, the agent
 or a child (`pm/verifier`): its row's `agent` and its push title
 (`daffy pm/verifier: budget`) name the child, and `alert_quiet` counts
-per path (daffy-8771). fleetd scans only the VM agent's replica for
-`alert_raised`, not yet a child's.
+per path (daffy-8771). The exception is a `budget` refusal by an
+ancestor's cap (daffy-aaf7d5): its row is about that ancestor, since the
+cap is the ancestor's and its text already names the caller (`agent pm,
+an ancestor of pm/lead, spent ...`). fleetd scans only the VM agent's
+replica for `alert_raised`, not yet a child's.
+
+So one cap is one alert (daffy-aaf7d5). An alert about a descendant path
+folds into an ancestor's alert of the same `budget` or `fleet_budget`
+code while the ancestor's is open (no ack) or was pushed within
+`alert_quiet`: its row is recorded and its delivery is `quiet`, not a
+second push. An agent that hits its cap, and every child it refuses,
+raises one alert, not one per path. A child's own smaller
+`limits.daily_cost`, with no ancestor alert open, is its own alert and
+is pushed as before; so is any other code of a descendant, and a path
+that is no ancestor (`pm-2` is no parent of `pm`).
 
 Each alert is a `fleet_events` row `alert` and a push through the exe.dev
 `notify` integration (`POST https://notify.int.exe.xyz/`, `Content-Type:
