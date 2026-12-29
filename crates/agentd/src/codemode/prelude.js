@@ -1,6 +1,7 @@
 // The script's environment (core/codemode.md, "Script environment"). The
 // sandbox calls this once with its host functions, the script and the frozen
-// time; it returns `settle(n, outcome, json)`, which answers call `n`. Only
+// time; it returns `{settle, end}`: `settle(n, outcome, json)` answers call
+// `n`, and `end()` names the calls whose rejection nothing took. Only
 // `execute`, `ToolError` and `console` are added; the host functions stay in
 // this closure. Change it and the sandbox's RUNTIME changes too.
 (function (host, script, now) {
@@ -89,7 +90,33 @@
     error(...values) { host.log(true, line(values)); },
   };
 
+  // One `execute`'s promise and what the end must know about it: a call
+  // whose rejection nothing took is a script error, not a line lost.
   const pending = Object.create(null);
+  const made = [];
+  const stateOf = new WeakMap();
+
+  // The promise `execute` gives. Every way the script can take a rejection
+  // reaches `then` with a rejection handler: `await p`, `p.catch(f)`,
+  // `p.then(f, g)` and `Promise.all([p])`. A bare `p.then(f)` does not (the
+  // rejection moves to the promise it returns, which is watched in turn), so
+  // the call stays untaken until something down the chain takes it. The
+  // runtime wraps `p` as a thenable because its constructor is not `Promise`.
+  class Call extends RealPromise {
+    then(onFulfilled, onRejected) {
+      const state = stateOf.get(this);
+      const takes = typeof onRejected === 'function';
+      if (state !== undefined && takes) {
+        state.taken = true;
+      }
+      const derived = then.call(this, onFulfilled, onRejected);
+      if (state !== undefined && !takes) {
+        stateOf.set(derived, state);
+      }
+      return derived;
+    }
+  }
+
   function execute(tool, args) {
     if (typeof tool !== 'string') {
       throw new TypeError('execute: the tool must be a string, as "backend.tool"');
@@ -98,9 +125,14 @@
     if (json === undefined) {
       throw new TypeError('execute: the args must be JSON');
     }
-    return new RealPromise((resolve, reject) => {
-      pending[host.call(tool, json)] = { resolve, reject };
+    const state = { n: 0, tool, taken: false, reason: undefined };
+    const promise = new Call((resolve, reject) => {
+      state.n = host.call(tool, json);
+      pending[state.n] = { resolve, reject, state };
     });
+    made.push(state);
+    stateOf.set(promise, state);
+    return promise;
   }
   function settle(n, outcome, json) {
     const call = pending[n];
@@ -109,8 +141,28 @@
     if (outcome === 'ok') {
       call.resolve(value);
     } else {
-      call.reject(new ToolError(outcome, typeof value === 'string' ? value : stringify(value)));
+      const error = new ToolError(outcome, typeof value === 'string' ? value : stringify(value));
+      call.state.reason = error;
+      call.reject(error);
     }
+  }
+  // The calls whose promise was rejected and whose rejection nothing took,
+  // as the script's error ('' when there is none): the sandbox asks once
+  // the body settled and every call is answered, so a handler the script
+  // attached in between has run (core/codemode.md, "Output").
+  function end() {
+    const lost = [];
+    for (const state of made) {
+      if (!state.taken && state.reason !== undefined) {
+        lost.push('execute(' + stringify(state.tool) + ') (call ' + state.n + '): '
+          + text(state.reason));
+      }
+    }
+    if (lost.length === 0) {
+      return '';
+    }
+    return (lost.length === 1 ? 'unhandled rejection: ' : 'unhandled rejections: ')
+      + lost.join('; ');
   }
 
   for (const [name, value] of [['Date', FrozenDate], ['execute', execute],
@@ -124,7 +176,7 @@
     body = new AsyncFunction(script);
   } catch (e) {
     host.finish(false, text(e));
-    return settle;
+    return { settle, end };
   }
   then.call(body(), (value) => {
     let json;
@@ -136,5 +188,5 @@
     }
     host.finish(true, json);
   }, (e) => host.finish(false, text(e)));
-  return settle;
+  return { settle, end };
 })
