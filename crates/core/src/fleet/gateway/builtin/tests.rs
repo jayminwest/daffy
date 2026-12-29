@@ -154,6 +154,13 @@ fn a_bad_input_names_the_fix() {
         "limit 201 is over 200. Narrow the runs with name or status"
     );
     assert_eq!(err("status", json!([1])), "fleet.status takes a JSON object; fields: agent");
+    let none = "fleet has no tool ack. Tools: status, alerts, children, events, proc_list";
+    assert!(err("ack", json!({})).starts_with(none));
+}
+
+#[test]
+fn a_bad_alerts_or_events_input_names_the_fix() {
+    let err = |tool: &str, args: serde_json::Value| parse(tool, &args, MAX_ROWS).unwrap_err();
     assert_eq!(
         err("alerts", json!({"agnet": "pm"})),
         "fleet.alerts takes open, since, agent, limit; got agnet"
@@ -174,8 +181,6 @@ fn a_bad_input_names_the_fix() {
         err("events", json!({"kinds": ["alert", "login_refused"]})),
         format!("kind login_refused is not readable. Kinds: {}", READABLE_KINDS.join(", "))
     );
-    let none = "fleet has no tool ack. Tools: status, alerts, children, events, proc_list";
-    assert!(err("ack", json!({})).starts_with(none));
 }
 
 #[test]

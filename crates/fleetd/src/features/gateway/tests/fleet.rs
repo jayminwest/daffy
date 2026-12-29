@@ -325,11 +325,10 @@ fn ack(w: &World, seq: Seq, by: &Actor) {
     assert_eq!(done.unwrap().unwrap(), [seq]);
 }
 
-/// `fleet.alerts` and `fleet.events` (`fleetd/fleet-tools.md`, "Tests"):
-/// no grant, an open alert, an acked one, the dashboard's ack with no
-/// email, a kind outside the list, and no `login_refused` row.
+/// `fleet.alerts` (`fleetd/fleet-tools.md`, "Tests"): no grant, an open
+/// alert, an acked one, and the dashboard's ack with no email.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_alerts_and_events_read_the_fleet_and_show_no_dashboard_email() {
+async fn fleet_alerts_reads_open_and_acked_alerts_with_no_email() {
     let mut w = world(|_| {}).await;
     w.clock.set(AT_1400);
     let no = answer(&w.call(1, "fleet.alerts", json!({})).await);
@@ -343,13 +342,16 @@ async fn the_alerts_and_events_read_the_fleet_and_show_no_dashboard_email() {
     let (calls, events) = (w.count("gateway_calls"), w.count("fleet_events"));
     let open = w.ok(2, "alerts", json!({})).await;
     let alert = &open["alerts"][0];
-    assert_eq!(alert["seq"], json!(seq.get()), "{open}");
-    assert_eq!(alert["code"], "agent_down", "{open}");
-    assert_eq!(alert["agent"], "pm", "{open}");
-    assert_eq!(alert["raised_at"], "2026-11-02T14:00:00Z", "{open}");
-    assert_eq!(alert["text"], "pm is down: unit inactive", "{open}");
-    assert_eq!(alert["acked"], Value::Null, "{open}");
-    assert_eq!(open["more"], false, "{open}");
+    assert_eq!(
+        (&alert["seq"], &alert["code"], &alert["agent"], &alert["raised_at"]),
+        (&json!(seq.get()), &json!("agent_down"), &json!("pm"), &json!("2026-11-02T14:00:00Z")),
+        "{open}"
+    );
+    assert_eq!(
+        (&alert["text"], &alert["acked"], &open["more"]),
+        (&json!("pm is down: unit inactive"), &Value::Null, &json!(false)),
+        "{open}"
+    );
     assert_eq!((w.count("gateway_calls"), w.count("fleet_events")), (calls + 1, events));
     let status = w.ok(3, "status", json!({"agent": "pm"})).await;
     let codes = status["open_alerts"].as_array().unwrap();
@@ -360,29 +362,48 @@ async fn the_alerts_and_events_read_the_fleet_and_show_no_dashboard_email() {
     assert_eq!(w.ok(4, "alerts", json!({})).await["alerts"], json!([]));
     let acked = w.ok(5, "alerts", json!({"open": false, "since": "7d"})).await;
     let alert = &acked["alerts"][0];
-    assert_eq!(alert["acked"]["by"], "dashboard", "{acked}");
-    assert_eq!(alert["acked"]["note"], "seen", "{acked}");
-    assert_eq!(alert["acked"]["at"], "2026-11-02T14:00:00Z", "{acked}");
-    assert_eq!(acked["more"], false, "{acked}");
+    assert_eq!(
+        (&alert["acked"]["by"], &alert["acked"]["note"], &alert["acked"]["at"], &acked["more"]),
+        (&json!("dashboard"), &json!("seen"), &json!("2026-11-02T14:00:00Z"), &json!(false)),
+        "{acked}"
+    );
+    w.fleetd.stop().await;
+}
+
+/// `fleet.events` (`fleetd/fleet-tools.md`, "Tests"): readable kinds,
+/// dashboard actor without email, a kind outside the list, and no
+/// `login_refused` row.
+#[tokio::test(flavor = "multi_thread")]
+async fn fleet_events_reads_readable_kinds_with_no_email() {
+    let mut w = world(|_| {}).await;
+    w.clock.set(AT_1400);
+    w.grant("fleet.*");
+    let seq = raise(&w, Some("pm"), "agent_down", "pm is down: unit inactive");
+    ack(&w, seq, &Actor::Dashboard("op@example.com".into()));
     // A `login_refused` row stays out of every answer.
     let refused = LoginRefused { user: "usr-x".into(), code: "no_login".into(), path: "/".into() };
     w.fleetd.fleet().write(|db| db.append(&Actor::Operator, None, &refused)).unwrap();
-    let events = w.ok(6, "events", json!({})).await;
+    let events = w.ok(1, "events", json!({})).await;
     let rows = events["events"].as_array().unwrap();
     let kinds: Vec<&str> = rows.iter().map(|e| e["kind"].as_str().unwrap()).collect();
-    assert!(kinds.contains(&"alert"), "{events}");
-    assert!(kinds.contains(&"alert_acked"), "{events}");
+    assert!(kinds.contains(&"alert") && kinds.contains(&"alert_acked"), "{events}");
     assert!(!kinds.contains(&"login_refused"), "{events}");
     let row = rows.iter().find(|e| e["kind"] == "alert_acked").unwrap();
-    assert_eq!(row["actor"], "dashboard", "{events}");
-    assert_eq!(row["agent"], "pm", "{events}");
-    assert_eq!(row["at"], "2026-11-02T14:00:00Z", "{events}");
-    assert_eq!(row["payload"], json!({"alert_seq": seq.get(), "note": "seen"}), "{events}");
+    assert_eq!(
+        (&row["actor"], &row["agent"], &row["at"], &row["payload"]),
+        (
+            &json!("dashboard"),
+            &json!("pm"),
+            &json!("2026-11-02T14:00:00Z"),
+            &json!({"alert_seq": seq.get(), "note": "seen"}),
+        ),
+        "{events}"
+    );
     let last = events["last_seq"].as_u64().unwrap();
-    assert!(last >= seq.get() + 1, "{events}");
-    let e = w.error(7, "events", json!({"kinds": ["login_refused"]})).await;
-    let list = "kind login_refused is not readable. Kinds: fleetd_started, kill_switch_set";
-    assert!(e.starts_with(list), "{e}");
+    assert!(last > seq.get(), "{events}");
+    let e = w.error(2, "events", json!({"kinds": ["login_refused"]})).await;
+    let prefix = "kind login_refused is not readable. Kinds: fleetd_started, kill_switch_set";
+    assert!(e.starts_with(prefix), "{e}");
     w.fleetd.stop().await;
 }
 
