@@ -164,3 +164,64 @@ fn fleet_status_shows_the_alert_cursor_lag() {
     let r = f.daffy(&["fleet", "status"]);
     assert!(r.out.starts_with("kill switch off  fleet budget off  alert lag 1\n"), "{}", r.out);
 }
+
+/// A room `daffy` with `pm`, as the operator's page makes one
+/// (`fleetd/chat.md`, "Rooms").
+fn with_room(f: &Fleet) {
+    let made = f.fleet().write(|db| {
+        let slug = daffy_core::fleet::chat::RoomId::parse("daffy").unwrap();
+        let caller = daffy_core::fleet::chat::ChatCaller::ControlSocket;
+        let now = db.clock().now();
+        let members = ["pm".to_owned()];
+        let made = daffy_core::fleet::chat::create_room(db, &slug, &members, &caller, now);
+        made.map_err(|e| daffy_core::fleet::FleetError::Storage { detail: e.to_string() })
+    });
+    made.unwrap();
+}
+
+/// The rows of `pm`'s queue, and the blobs `fleet.db` holds.
+fn counts(f: &Fleet) -> (i64, i64) {
+    let db = f.fleet().reader().unwrap();
+    let query = |sql: &str| db.db().query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    let queued = query("SELECT COUNT(*) FROM inbound WHERE agent = 'pm'");
+    let blobs = query("SELECT COUNT(*) FROM chat_blobs");
+    (queued, blobs)
+}
+
+/// `daffy fleet send` (fleetd/chat.md, "Callers and routes", daffy-51fcd2):
+/// one `chat_send` on the socket, so the message posts as the operator.
+#[test]
+fn fleet_send_posts_a_message_with_its_files() {
+    let f = with_pm();
+    let r = f.daffy(&["fleet", "send", "pm", "hello", "there"]);
+    assert_eq!(r.code, exit::OK, "{}", r.err);
+    assert_eq!(r.out, "sent 1 to dm/pm\n");
+    let doc = json(&f.daffy(&["--json", "fleet", "send", "pm", "again"]));
+    let pair = (doc["command"].as_str(), doc["conv"].as_str());
+    assert_eq!(pair, (Some("fleet send"), Some("dm/pm")));
+    assert_eq!(doc["files"], 0);
+    // One `msg_id` is one message, so a retry posts nothing new.
+    let once = f.daffy(&["fleet", "send", "pm", "once", "--msg-id", "m-1"]);
+    let again = f.daffy(&["fleet", "send", "pm", "once", "--msg-id", "m-1"]);
+    assert_eq!(once.out, again.out);
+    assert_eq!(once.code, exit::OK, "{}", once.err);
+    // A room, with a file: the blob is stored and pm gets the message.
+    with_room(&f);
+    let (queued, blobs) = counts(&f);
+    let shot = f.file("shot.png", "png");
+    let r = f.daffy(&["fleet", "send", "room:daffy", "look", "--file", path(&shot)]);
+    assert_eq!(r.code, exit::OK, "{}", r.err);
+    assert!(r.out.starts_with("sent "), "{}", r.out);
+    assert!(r.out.ends_with(" to room/daffy\n"), "{}", r.out);
+    assert_eq!(counts(&f), (queued + 1, blobs + 1));
+    // A room that is not there is not found, and the hint lists the rooms.
+    let r = f.daffy(&["fleet", "send", "room:nope", "hi"]);
+    assert_eq!(r.code, exit::NOT_FOUND, "{}", r.err);
+    assert!(r.err.contains("there is no room nope."), "{}", r.err);
+    // A file that cannot be read posts nothing.
+    let missing = f.dir.path().join("nope.png");
+    let r = f.daffy(&["fleet", "send", "pm", "hi", "--file", path(&missing)]);
+    assert_eq!(r.code, exit::INVALID, "{}", r.err);
+    assert!(r.err.contains("Nothing was posted."), "{}", r.err);
+    assert_eq!(counts(&f), (queued + 1, blobs + 1), "the refusals stored nothing");
+}

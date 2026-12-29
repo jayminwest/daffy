@@ -31,7 +31,7 @@ pub mod exit {
 pub fn exit_of(code: &str) -> u8 {
     match code {
         "usage" => exit::USAGE,
-        "not_found" => exit::NOT_FOUND,
+        "not_found" | "unknown_room" | "unknown_message" => exit::NOT_FOUND,
         "conflict" => exit::CONFLICT,
         "invalid" => exit::INVALID,
         "agentd_down" => exit::AGENTD_DOWN,
