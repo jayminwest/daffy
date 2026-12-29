@@ -180,3 +180,86 @@ fn strip_images(v: &mut Json) -> u64 {
         _ => 0,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::strip_images;
+
+    #[test]
+    fn an_image_in_a_tool_result_loses_its_data_and_nothing_else() {
+        let mut v = json!({
+            "type": "tool_result",
+            "content": [
+                {"type": "text", "text": "a.png"},
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"},
+                },
+            ],
+        });
+        assert_eq!(strip_images(&mut v), 1);
+        assert_eq!(v["content"][0], json!({"type": "text", "text": "a.png"}));
+        assert_eq!(v["content"][1]["source"]["media_type"], json!("image/png"));
+        assert_eq!(v["content"][1]["source"]["data"], json!(""));
+    }
+
+    #[test]
+    fn images_count_at_any_depth_and_text_blocks_do_not() {
+        let mut v = json!([
+            [{"type": "image", "source": {"type": "base64", "data": "AAAA"}}],
+            {"a": {"b": [{"c": {"type": "image", "source": {"data": "BBBB"}}}]}},
+            {"type": "text", "text": "not an image"},
+        ]);
+        assert_eq!(strip_images(&mut v), 2);
+        assert_eq!(v[0][0]["source"]["data"], json!(""));
+        assert_eq!(v[1]["a"]["b"][0]["c"]["source"]["data"], json!(""));
+        assert_eq!(v[2], json!({"type": "text", "text": "not an image"}));
+    }
+
+    #[test]
+    fn a_string_that_shows_an_image_block_is_left_whole() {
+        let text = r#"{"type":"image","source":{"type":"base64","data":"AAAA"}}"#;
+        let mut v = json!({"type": "text", "text": text, "note": "a \"quoted\" } { brace"});
+        assert_eq!(strip_images(&mut v), 0);
+        assert_eq!(v["text"], json!(text));
+        assert_eq!(v["note"], json!("a \"quoted\" } { brace"));
+    }
+
+    #[test]
+    fn an_image_block_without_a_data_field_is_left_alone() {
+        for mut v in [
+            json!({"type": "image"}),
+            json!({"type": "image", "source": "base64"}),
+            json!({"type": "image", "source": {"type": "base64"}}),
+        ] {
+            let before = v.clone();
+            assert_eq!(strip_images(&mut v), 0, "{before}");
+            assert_eq!(v, before);
+        }
+        // `data` of another JSON type is emptied all the same.
+        let mut v = json!({"type": "image", "source": {"data": 5}});
+        assert_eq!(strip_images(&mut v), 1);
+        assert_eq!(v["source"]["data"], json!(""));
+    }
+
+    #[test]
+    fn empty_and_scalar_json_counts_no_image() {
+        for mut v in [json!([]), json!({}), json!([[]]), json!([{}])] {
+            assert_eq!(strip_images(&mut v), 0, "{v}");
+        }
+        for mut v in [json!(0), json!("x"), json!(null)] {
+            assert_eq!(strip_images(&mut v), 0, "{v}");
+        }
+    }
+
+    #[test]
+    fn an_image_deep_under_arrays_and_objects_is_found() {
+        let mut v = json!({"type": "image", "source": {"data": "AAAA"}});
+        for _ in 0..100 {
+            v = json!([{"more": [v]}]);
+        }
+        assert_eq!(strip_images(&mut v), 1);
+    }
+}

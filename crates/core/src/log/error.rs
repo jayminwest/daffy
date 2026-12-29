@@ -30,6 +30,13 @@ pub enum LogError {
     /// The log holds `(kind, v)` pairs this binary cannot read.
     #[error("the log is newer than this binary: it has {}", list(unknown))]
     TooNew { unknown: Vec<(String, u32)> },
+    /// The DB's schema version (`PRAGMA user_version`) is past the migrations
+    /// this binary knows: a rollback. Its log can hold a payload this binary
+    /// would read as another variant (an image body as text, `core/log.md`,
+    /// "Blobs", rule 9), and its next compaction would then delete a blob a
+    /// later binary needs.
+    #[error("the agent DB is at schema version {found}, newer than this binary's {known}")]
+    TooNewSchema { found: u32, known: u32 },
     /// The disk is full. agentd stops starting new steps (`core/log.md`, "Failures").
     #[error("disk full: {detail}")]
     DiskFull { detail: String },
@@ -53,7 +60,7 @@ impl LogError {
             Self::NotFound { .. } => "not_found",
             Self::Exists { .. } | Self::Locked { .. } => "conflict",
             Self::Corrupt { .. } | Self::BadPayload { .. } => "db_corrupt",
-            Self::TooNew { .. } => "log_too_new",
+            Self::TooNew { .. } | Self::TooNewSchema { .. } => "log_too_new",
             Self::DiskFull { .. } => "disk_full",
             Self::Storage { .. } => "error",
         }
@@ -71,7 +78,7 @@ impl LogError {
             Self::Corrupt { .. } | Self::BadPayload { .. } => {
                 "restore the DB from the fleetd replica (agentd/replication.md)"
             }
-            Self::TooNew { .. } => "deploy a newer agentd binary",
+            Self::TooNew { .. } | Self::TooNewSchema { .. } => "deploy a newer agentd binary",
             Self::DiskFull { .. } => "free space on the data filesystem",
             Self::Storage { .. } => return None,
         })
@@ -118,6 +125,7 @@ mod tests {
             (LogError::Locked { path: p }, "conflict", "other agentd"),
             (LogError::Corrupt { detail: "x".into() }, "db_corrupt", "replica"),
             (LogError::TooNew { unknown: vec![("x".into(), 2)] }, "log_too_new", "newer"),
+            (LogError::TooNewSchema { found: 6, known: 4 }, "log_too_new", "newer"),
             (LogError::DiskFull { detail: "x".into() }, "disk_full", "free space"),
         ];
         for (err, code, hint) in cases {

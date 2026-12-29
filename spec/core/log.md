@@ -274,6 +274,16 @@ N, or a boot of an older NixOS generation, does not stop agentd. CI runs
 binary N against a log that binary N+1 wrote. `check_versions` stays as
 the guard for a rollback of two or more releases.
 
+This holds while N+1 added no migration. A newer schema is refused:
+`Store::open` reads `PRAGMA user_version`, the count of migrations, and
+fails with `log_too_new` (exit 6) when it is past this binary's. Such a
+log can hold a payload this binary reads as another variant (an image
+tool output as text, "Blobs" rule 9), and its next compaction would then
+delete a blob that a later binary needs. One migration behind still
+opens: startup step 5 migrates it. A release that writes such a payload
+adds a migration for it, so an older binary refuses the log at open
+instead of misreading it.
+
 ### Purge
 
 From M3. The only way to remove a secret from the log.
@@ -333,6 +343,7 @@ Two limits, by design:
 |---|---|
 | Disk full on append | agentd stops starting new steps and raises `disk_low`. It does not crash-loop. |
 | Log has a `(kind, v)` this binary does not know | `check_versions` fails. agentd exits with code 6. With "Schema rollout", only a rollback of two or more releases causes this. |
+| DB is from a newer binary (`user_version` past this binary's) | `Store::open` fails, before any read or write: the log can hold a payload this binary reads as another variant, and its next compaction would delete a blob a later binary needs. agentd exits with code 6 (`log_too_new`). One migration behind still opens: startup step 5 migrates it. |
 | DB file corrupt | `check_integrity` fails. agentd exits with code 7. Before M3: no restore. From M3: the operator starts a restore from the fleetd replica (`agentd/replication.md`). A restore is never automatic, because a corrupt disk can also be a cloned disk (R12). |
 | DB file missing | agentd exits with code 3 (`not_found`). The hint names `agentd init` (`agentd/startup.md`). agentd never makes a new agent at start. |
 | Second agentd opens the same DB | Second process fails to start (exclusive lock). |
@@ -343,7 +354,8 @@ Two limits, by design:
 - Given a log written by binary version N, when binary N+1 starts, then every
   event reads and upcasts without error.
 - Given a log written by binary N+1, when binary N starts, then it runs
-  (schema rollout).
+  (schema rollout), unless N+1 added a migration: then N exits 6 before it
+  appends.
 - Given an append in progress, when the test kills the process, then the event
   is either fully present or absent.
 - Given two processes, when both open the DB as agentd, then exactly one runs.

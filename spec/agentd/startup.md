@@ -145,7 +145,7 @@ agentd's own, because fleetd must tell them apart.
 | 3 | not_found | no `agent.db` in the data directory | run `agentd init --data <dir>`, or restore the DB |
 | 4 | conflict | the lock is held: another agentd runs on this data directory. `init`: the DB exists. | stop the other agentd |
 | 5 | invalid | `init` only: the definition is not valid. A start always has a logged definition. | fix the definition |
-| 6 | log_too_new | `check_versions` failed: the log is newer than the binary | deploy a newer binary |
+| 6 | log_too_new | the DB's schema is newer than the binary (step 2), or `check_versions` failed: the log is newer than the binary | deploy a newer binary |
 | 7 | db_corrupt | `check_integrity` failed | restore (`agentd/replication.md`, M3) |
 
 A start that exits with 2-7 writes nothing to the log. Before every exit
@@ -163,7 +163,9 @@ In this order. A failed step exits with its code.
    process environment (`core/provider.md`, "Key").
 1. **Lock.** Take an exclusive `flock` on `<data>/agentd.lock`. Held → exit
    4. The lock lasts for the life of the process.
-2. **Open.** Open `agent.db`, set the pragmas. No file → exit 3.
+2. **Open.** Open `agent.db`, set the pragmas, and refuse a DB from a newer
+   binary. No file → exit 3. `user_version` past this binary's → exit 6
+   (`core/log.md`, "Schema rollout").
 3. **Integrity.** `log::check_integrity()`, with the blob check. Fail →
    exit 7.
 4. **Versions.** `log::check_versions()`. Fail → exit 6.
