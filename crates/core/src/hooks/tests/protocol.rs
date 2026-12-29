@@ -9,21 +9,39 @@ use crate::process::group_alive;
 #[test]
 fn a_hook_that_sleeps_past_its_timeout_is_killed_and_its_on_error_applies() {
     let fx = Fixture::new();
-    let cmd = fx.script("slow", "echo $$ >&2; sleep 60 & sleep 60");
+    let cmd = fx.script("slow", "sleep 60 & sleep 60");
     let hooks = fx.hooks(&sh_hook("pre_step", "slow", &cmd, "timeout = \"3s\""));
     let start = Instant::now();
     let gate = hooks.run_gate(HookPoint::PreStep, &bash_step());
-    // Bounds that hold under any machine load: the gate waited out the
-    // timeout and did not wait for the hook's 60 s sleep. The "timed out"
-    // error and the dead group below are the proof of the kill.
+    // Bounds that hold under any machine load: the gate waited out the 3 s
+    // timeout and did not wait for the hook's 60 s sleeps. The "timed out"
+    // error is the proof of the kill; the test below proves the group died.
     let took = start.elapsed();
     assert!(took >= Duration::from_secs(3) && took < Duration::from_secs(30), "{took:?}");
     assert_eq!(gate.verdict, Verdict::Block, "pre_step on_error defaults to block");
     let error = gate.verdicts[0].error.clone().unwrap();
-    assert!(error.starts_with("timed out after 3s; stderr: "), "{error}");
-    let pgid: i32 = error.rsplit(' ').next().unwrap().parse().unwrap();
-    assert!(!group_alive(pgid), "process group {pgid} is dead");
+    assert_eq!(error, "timed out after 3s", "no stderr: the hook printed none");
     assert!(gate.reason.contains("on_error verdict is block"), "{}", gate.reason);
+}
+
+#[test]
+fn a_hook_that_ends_kills_the_process_group_it_leaves_behind() {
+    let fx = Fixture::new();
+    // The hook writes its pid, the group id, answers at once and leaves a
+    // 60 s sleep in its group. The group kill ends that sleep: the gate
+    // reads the hook's stdout to EOF, which the sleep holds open, so the
+    // gate cannot return before the sleep dies. The hook's 60 s timeout
+    // cannot fire first, so no load can decide this test.
+    let body = "echo $$ > pid; sleep 60 & echo '{\"verdict\": \"allow\"}'";
+    let cmd = fx.script("leaves-a-child", body);
+    let hooks = fx.hooks(&sh_hook("pre_step", "leaves-a-child", &cmd, ""));
+    let start = Instant::now();
+    let gate = hooks.run_gate(HookPoint::PreStep, &bash_step());
+    let took = start.elapsed();
+    assert_eq!((gate.verdict, gate.verdicts[0].error.as_deref()), (Verdict::Allow, None));
+    assert!(took < Duration::from_secs(30), "the 60 s sleep did not outlive the hook: {took:?}");
+    let pgid: i32 = fx.read("pid").trim().parse().unwrap();
+    assert!(!group_alive(pgid), "process group {pgid} is dead");
 }
 
 #[test]
