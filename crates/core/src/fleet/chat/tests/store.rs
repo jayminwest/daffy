@@ -1,5 +1,7 @@
 //! The store: rooms, one atomic post, its idempotency, and the reads.
 
+use serde_json::json;
+
 use super::{agent, body, db, idem, names, now, operator, queued, reader, room, text, with_room};
 use crate::fleet::chat::{
     ChatCaller, Conversation, MAX_TEXT_BYTES, MessageBody, MessageId, Place, RoomError,
@@ -63,23 +65,25 @@ fn a_post_stores_the_message_and_queues_one_item_per_member() {
     let place = Place::top(ops());
     let id = post(&mut db, &place, &operator(), &body("hello"), &idem("op/1"), now()).unwrap();
     let message = get_message(&db, id).unwrap().unwrap();
-    assert_eq!(message.id, id);
-    assert_eq!(message.conversation, ops());
-    assert_eq!(message.thread, None);
-    assert_eq!(message.sender, Sender::Operator("op".to_owned()));
-    assert_eq!(message.body, StoredBody::Live(body("hello")));
-    assert_eq!(message.created_at, now());
+    assert_eq!(
+        (message.id, message.conversation, message.thread, message.created_at),
+        (id, ops(), None, now())
+    );
+    assert_eq!(
+        (message.sender, message.body),
+        (Sender::Operator("op".to_owned()), StoredBody::Live(body("hello")))
+    );
     let queued = queued(&db);
-    assert_eq!(queued.len(), 2);
-    assert_eq!(queued[0].0, "ops");
-    assert_eq!(queued[0].1["kind"], "chat");
-    assert_eq!(queued[0].1["message_id"], id.0);
-    assert_eq!(queued[0].1["conversation"], "room/ops");
-    assert_eq!(queued[0].1["sender"], "operator:op");
-    assert_eq!(queued[0].1["text"], "hello");
-    assert_eq!(queued[0].1["addressed"], "ambient");
-    assert_eq!(queued[0].1["wake"], "defer");
-    assert_eq!(queued[1].0, "pm");
+    assert_eq!((queued.len(), queued[0].0.as_str(), queued[1].0.as_str()), (2, "ops", "pm"));
+    let item = &queued[0].1;
+    assert_eq!(
+        (&item["kind"], &item["message_id"], &item["conversation"], &item["sender"]),
+        (&json!("chat"), &json!(id.0), &json!("room/ops"), &json!("operator:op"))
+    );
+    assert_eq!(
+        (&item["text"], &item["addressed"], &item["wake"]),
+        (&json!("hello"), &json!("ambient"), &json!("defer"))
+    );
 }
 
 #[test]

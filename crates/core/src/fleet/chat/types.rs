@@ -98,6 +98,7 @@ impl BlobHash {
     }
 
     /// `hash` as a blob's hash, if it is 64 lowercase hex characters.
+    #[must_use]
     pub fn parse(hash: &str) -> Option<Self> {
         let hex = hash.len() == HEX && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         hex.then(|| Self(hash.to_owned()))
@@ -192,6 +193,7 @@ impl Conversation {
     }
 
     /// The conversation `key` names.
+    #[must_use]
     pub fn parse(key: &str) -> Option<Self> {
         if let Some(agent) = key.strip_prefix(DM_KEY) {
             return AgentName::parse(agent).ok().map(Self::Dm);
@@ -201,6 +203,7 @@ impl Conversation {
     }
 
     /// The room, if this is one.
+    #[must_use]
     pub fn room_id(&self) -> Option<&RoomId> {
         match self {
             Self::Dm(_) => None,

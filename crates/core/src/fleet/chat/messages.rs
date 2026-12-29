@@ -182,16 +182,16 @@ fn check_body(body: &MessageBody) -> Result<(), SendRefused> {
 /// The metadata of every blob `hashes` names, against the limits: a hash
 /// that is not in `chat_blobs` is an attachment that never arrived.
 fn attachments(db: &Connection, hashes: &[BlobHash]) -> Result<Vec<AttachmentMeta>, SendError> {
-    let mut metas = Vec::with_capacity(hashes.len());
+    let mut list = Vec::with_capacity(hashes.len());
     for hash in hashes {
         let Some(meta) = blobs::meta(db, hash)? else {
             return Err(SendRefused::AttachmentRefused(AttachRefused::MissingOrUnreadable).into());
         };
-        metas.push(meta);
+        list.push(meta);
     }
-    let sizes: Vec<u64> = metas.iter().map(|m| m.bytes).collect();
+    let sizes: Vec<u64> = list.iter().map(|m| m.bytes).collect();
     check_attachments(&sizes).map_err(SendRefused::AttachmentRefused)?;
-    Ok(metas)
+    Ok(list)
 }
 
 /// The deliveries of `place`, or `None` when it is not there: an unknown
@@ -360,16 +360,16 @@ impl Raw {
             body,
             blobs,
             created_at,
-            redacted_by,
-            redacted_at,
+            redacted_by: author,
+            redacted_at: when,
         } = self;
         let conversation =
             Conversation::parse(&conversation).ok_or_else(|| bad(id, &conversation))?;
         let sender = Sender::parse(&sender_kind, &sender_id)
             .ok_or_else(|| bad(id, &format!("{sender_kind}:{sender_id}")))?;
-        let body = match redacted_at {
+        let body = match when {
             Some(at) => {
-                let by = redacted_by.unwrap_or_default();
+                let by = author.unwrap_or_default();
                 StoredBody::Redacted { by, at: Timestamp(at) }
             }
             None => StoredBody::Live(MessageBody {

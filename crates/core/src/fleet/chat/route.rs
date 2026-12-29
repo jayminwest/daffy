@@ -45,6 +45,7 @@ impl Sender {
     }
 
     /// The sender that `kind` and `id` name.
+    #[must_use]
     pub fn parse(kind: &str, id: &str) -> Option<Self> {
         match kind {
             "operator" => Some(Self::Operator(id.to_owned())),
@@ -131,6 +132,7 @@ pub struct RoomContext<'a> {
 }
 
 /// Whether one room member receives a message, and whether it wakes them.
+#[must_use]
 pub fn room_delivery(sender: &Sender, has_thread: bool, ctx: RoomContext<'_>) -> Option<Delivery> {
     if matches!(sender, Sender::Agent(a) if a == ctx.agent) {
         return None;

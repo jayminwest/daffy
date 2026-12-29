@@ -93,12 +93,12 @@ pub fn set_room_members(
 pub fn list_rooms(db: &FleetDb) -> Result<Vec<RoomId>, FleetError> {
     let mut stmt = db.db().prepare_cached("SELECT slug FROM chat_rooms ORDER BY slug")?;
     let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-    let mut rooms = Vec::new();
+    let mut slugs = Vec::new();
     for row in rows {
         let slug = row?;
-        rooms.push(RoomId::parse(&slug).map_err(|_| bad(&slug))?);
+        slugs.push(RoomId::parse(&slug).map_err(|_| bad(&slug))?);
     }
-    Ok(rooms)
+    Ok(slugs)
 }
 
 /// The agents of room `room`: empty when there is no such room.
