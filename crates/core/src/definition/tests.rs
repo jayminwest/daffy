@@ -495,8 +495,13 @@ fn every_field_is_a_field_of_the_definition() {
         parse(&plus("[compaction]\nprompt = \"p\"\n[limits]\nturn_steps = 50\ndaily_cost = \"5\"\n[children]\nmodels = [\"m\"]\n[context]\njs = \"return 1\""))
             .unwrap();
     let operator = Operator { slack: Some("U0123".into()), ..def.operator.clone() };
-    let def =
-        Definition { thinking: Some(serde_json::json!({})), version: Some(1), operator, ..def };
+    let def = Definition {
+        thinking: Some(serde_json::json!({})),
+        reasoning: Some(Reasoning::High),
+        version: Some(1),
+        operator,
+        ..def
+    };
     let names = schema::leaves(&def);
     for f in field_names().iter().filter(|f| !f.contains('<')) {
         assert!(names.contains_key(*f), "{f} is not in Definition");
