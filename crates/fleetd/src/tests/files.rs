@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::State;
@@ -12,6 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use base64::Engine as _;
 use daffy_core::files::{self, FilesError};
+use daffy_core::fleet::supervision::acks;
 use daffy_core::log::payloads::{
     DefinitionLoaded, FileHash, Outcome, OutputBody, StepCompleted, StepOutput, ToolOutput,
 };
@@ -29,11 +31,14 @@ const DAFFY: &str =
     "ssh pm /run/wrappers/bin/sudo -n -u agent /run/current-system/sw/bin/daffy files ";
 
 /// `daffy-exe-api`: `daffy files` on this host's disk, `ls --json` with
-/// `vms`. With `ssh_fails`, every ssh exits 255 as with a VM that is down.
+/// `vms`. With `ssh_fails`, every ssh exits 255 as with a VM that is down;
+/// with `api_down`, it never runs the command (`{"error": …}`, as exe.dev
+/// answers when the VM does not report one).
 #[derive(Clone, Default)]
 pub(super) struct FakeExe {
     vms: Arc<Mutex<String>>,
     ssh_fails: Arc<Mutex<bool>>,
+    api_down: Arc<Mutex<bool>>,
     seen: Arc<Mutex<Vec<String>>>,
 }
 
@@ -45,6 +50,14 @@ fn ndjson(out: &str, err: &str, code: i64) -> Response {
         json!({"stderr": b64(err)}),
         json!({"exit_code": code})
     );
+    (StatusCode::OK, [("content-type", "application/x-ndjson")], text).into_response()
+}
+
+/// exe.dev's answer when the VM never reports an exit code: one `error`
+/// line, which `ExeApi` reads as an outage.
+fn error_line(message: &str) -> Response {
+    let line = json!({ "error": message });
+    let text = format!("{line}\n");
     (StatusCode::OK, [("content-type", "application/x-ndjson")], text).into_response()
 }
 
@@ -76,6 +89,9 @@ async fn exec(State(f): State<FakeExe>, headers: HeaderMap, body: String) -> Res
     f.seen.lock().unwrap().push(body.clone());
     if body == "ls --json" {
         return ndjson(&f.vms.lock().unwrap(), "", 0);
+    }
+    if *f.api_down.lock().unwrap() {
+        return error_line("the VM did not report an exit code");
     }
     if *f.ssh_fails.lock().unwrap() {
         return ndjson("", "ssh: connect to host pm port 22: Connection refused\n", 255);
@@ -118,6 +134,7 @@ pub(super) async fn fake_exe_api() -> (String, FakeExe) {
 struct World {
     fleetd: Option<Fleetd>,
     exe: FakeExe,
+    clock: Arc<FakeClock>,
     /// The agent's workdir: `notes.md` (viewed, unchanged), `todo.md`
     /// (viewed, changed since), `new.md` (no view), `sub/`.
     work: PathBuf,
@@ -131,7 +148,8 @@ impl World {
     async fn new(exe_api: bool) -> Self {
         let (url, exe) = fake_exe_api().await;
         let dir = tempfile::tempdir().unwrap();
-        let mut o = options(dir.path(), &Arc::default(), TEST_FEATURES);
+        let clock: Arc<FakeClock> = Arc::default();
+        let mut o = options(dir.path(), &clock, TEST_FEATURES);
         o.settings.operators = daffy_core::fleet::auth::Operators::full([OPERATOR]);
         if exe_api {
             o.settings.exe_api_url = url;
@@ -146,7 +164,7 @@ impl World {
         std::fs::write(work.join("todo.md"), "todo\n").unwrap();
         std::fs::write(work.join("new.md"), "new\n").unwrap();
         std::fs::create_dir(work.join("sub")).unwrap();
-        let w = Self { fleetd: Some(fleetd), exe, work, dir, _work: work_dir };
+        let w = Self { fleetd: Some(fleetd), exe, clock, work, dir, _work: work_dir };
         w.replica();
         // Changed outside the agent's steps, after its read.
         std::fs::write(w.work.join("todo.md"), "todo: more\n").unwrap();
@@ -192,6 +210,13 @@ impl World {
 
     async fn stop(mut self) {
         self.fleetd.take().unwrap().stop().await;
+    }
+
+    /// How many `exe_api_down` rows the fleet's alerts have.
+    fn exe_down(&self) -> usize {
+        let db = self.fleetd().fleet().reader().unwrap();
+        let open = acks::open(db.db(), None).unwrap();
+        open.iter().filter(|o| o.alert.code == "exe_api_down").count()
     }
 }
 
@@ -393,6 +418,34 @@ async fn exe_api_down_or_a_vm_down_is_an_error_box_and_other_pages_work() {
     let (status, body) = w.get("/agents/pm/context/files?path=/").await;
     assert_eq!(status, 502, "{body}");
     assert!(body.contains("daffy files on pm exited 255: ssh: connect to host pm"), "{body}");
+    w.stop().await;
+}
+
+/// The page's failed call of `daffy-exe-api` is supervision's too: the
+/// first failure of an outage raises `exe_api_down` once, as the watch's
+/// own calls do (`fleetd/supervision.md`, "Failures").
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_call_of_the_files_page_raises_exe_api_down_once_per_outage() {
+    let w = World::new(true).await;
+    assert_eq!(w.exe_down(), 0);
+    *w.exe.api_down.lock().unwrap() = true;
+    let (status, body) = w.get("/agents/pm/context/files").await;
+    assert_eq!(status, 502, "{body}");
+    assert!(main_of(&body).contains("</b> (exe_api_down)"), "{body}");
+    assert_eq!(w.exe_down(), 1, "the page's failed call raised it");
+    // Within supervision.alert_quiet one outage is one row, however many
+    // calls fail.
+    let (status, _) = w.get("/agents/pm/context/files").await;
+    assert_eq!(status, 502);
+    assert_eq!(w.exe_down(), 1);
+    // The first answer after it ends the outage; a failure after
+    // alert_quiet is a new one.
+    *w.exe.api_down.lock().unwrap() = false;
+    assert_eq!(w.get("/agents/pm/context/files").await.0, 200);
+    *w.exe.api_down.lock().unwrap() = true;
+    w.clock.advance(Duration::from_mins(11));
+    assert_eq!(w.get("/agents/pm/context/files").await.0, 502);
+    assert_eq!(w.exe_down(), 2);
     w.stop().await;
 }
 
