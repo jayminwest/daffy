@@ -8,8 +8,11 @@
 //! its VM dies (every process of its calls is killed) and the next pass
 //! resumes on a new disk; every other armed run has `on_lost = restart`,
 //! so its next pass runs the script from the top in a new epoch, whose
-//! calls' logs have paths of their own. The checks ([`check`]) run after
-//! each stop; the last pass must give the result of a run with no kill.
+//! calls' logs have paths of their own. The first pass of such a run always
+//! dies where its epoch has a call ([`Rng::proc_restart`]), so every run of
+//! the harness sees a restart whatever the seed. The checks ([`check`]) run
+//! after each stop; the last pass must give the result of a run with no
+//! kill.
 
 mod check;
 mod fleet;
@@ -93,10 +96,11 @@ pub fn kills(bins: &Bins, rng: &mut Rng, want: u32) -> Result<Done, Failed> {
             .map_err(|e| Failed { error: e.into(), failpoints: Vec::new(), root: None })?;
         let mut failpoints = Vec::new();
         let armed = reference.is_some();
-        let on_lost = if armed && done.runs.is_multiple_of(2) { "restart" } else { "resume" };
+        let restart = armed && done.runs.is_multiple_of(2);
+        let on_lost = if restart { "restart" } else { "resume" };
         failpoints.push(format!("on_lost {on_lost}"));
         let script = SCRIPT.replace("ON_LOST", on_lost);
-        match one(bins, rng, dir.path(), (&script, armed), &mut done, &mut failpoints) {
+        match one(bins, rng, dir.path(), (&script, armed, restart), &mut done, &mut failpoints) {
             Ok(result) => match &reference {
                 None => reference = Some(result),
                 Some(r) if *r == result => {}
@@ -112,7 +116,8 @@ pub fn kills(bins: &Bins, rng: &mut Rng, want: u32) -> Result<Done, Failed> {
         let error = anyhow!(
             "{} kills of the procedure runner, {} of an agent call and {} restarts; each needs \
              one. hint: the picks must land (crates/kill-harness/src/rng.rs, RUNNER_HITS, \
-             CALL_HITS), and a runner kill after a call in a run with on_lost = restart",
+             CALL_HITS), and the first pass of a run with on_lost = restart must die where its \
+             epoch has a call (RESTART_SURE, not before_report:1)",
             done.runner,
             done.calls,
             done.restarts
@@ -122,12 +127,13 @@ pub fn kills(bins: &Bins, rng: &mut Rng, want: u32) -> Result<Done, Failed> {
     Ok(done)
 }
 
-/// One run of `script` to its end, with kills when `armed`: its result.
+/// One run of `script` to its end, with kills when `armed` (`on_lost =
+/// restart` when `restart`): its result.
 fn one(
     bins: &Bins,
     rng: &mut Rng,
     dir: &Path,
-    (script, armed): (&str, bool),
+    (script, armed, restart): (&str, bool, bool),
     done: &mut Done,
     failpoints: &mut Vec<String>,
 ) -> Result<Value> {
@@ -140,7 +146,7 @@ fn one(
         let pass = fleet.next_pass()?;
         let root = dir.join(format!("p{pass}"));
         checker.roots.push(root.clone());
-        let pick = (armed && kills < PER_RUN).then(|| rng.proc_failpoint());
+        let pick = pass_failpoint(rng, armed, restart, kills);
         failpoints.push(match &pick {
             Some((true, f)) => format!("p{pass} call {f}"),
             Some((false, f)) => format!("p{pass} runner {f}"),
@@ -155,7 +161,11 @@ fn one(
             kills += 1;
             done.runner += 1;
             done.kills += 1;
+            let epoch = fleet.epoch()?;
             fleet.lose("the kill harness killed its runner")?;
+            // A restart is the run queued again in a new epoch: one whose
+            // epoch had a call, or it keeps its epoch whatever on_lost says.
+            done.restarts += fleet.epoch()?.saturating_sub(epoch);
             checker.check(&fleet).context("after a kill")?;
             continue;
         }
@@ -167,13 +177,26 @@ fn one(
         }
         checker.check(&fleet).context("at the end")?;
         done.resent += fleet.seen.lock().map_or(0, |s| s.resent);
-        done.restarts += fleet.epoch()? - 1;
         let (status, result, error) = fleet::outcome(&fleet)?;
         if status != "succeeded" {
             bail!("the run ended {status}: {}", error.unwrap_or_default());
         }
         return result.ok_or_else(|| anyhow!("the run succeeded with no result"));
     }
+}
+
+/// The failpoint of one pass: none once the run killed its runner
+/// [`PER_RUN`] times, and the first pass of a run with `on_lost = restart`
+/// dies where its epoch has a call, so the run restarts whatever the seed
+/// picks. Every other pass takes the seeded pick.
+fn pass_failpoint(rng: &mut Rng, armed: bool, restart: bool, kills: u32) -> Option<(bool, String)> {
+    if !armed || kills >= PER_RUN {
+        return None;
+    }
+    if restart && kills == 0 {
+        return Some(rng.proc_restart());
+    }
+    Some(rng.proc_failpoint())
 }
 
 /// One pass of `agentd proc` to its exit, with `pick` armed.
@@ -245,3 +268,7 @@ fn crashed_calls(root: &Path, run: u64) -> u32 {
         .count();
     u32::try_from(crashed).unwrap_or(0)
 }
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

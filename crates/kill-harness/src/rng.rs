@@ -65,6 +65,15 @@ const RUNNER_HITS: [(&str, u64); 4] = [
     (failpoint::AFTER_DONE, 6),
 ];
 
+/// The highest `n` of each runner failpoint that leaves a call in its
+/// epoch: a kill there restarts a run with `on_lost = restart`. A kill at
+/// `before_report:1` does not, since the epoch has no call yet and a run
+/// with none keeps its epoch (`procedures::runner::settle`), so it is not
+/// here. The script always reports and ends its six calls, so each pick
+/// kills a pass of a run that restarts.
+const RESTART_SURE: [(&str, u64); 3] =
+    [(failpoint::AFTER_REPORT, 6), (failpoint::BEFORE_DONE, 6), (failpoint::AFTER_DONE, 6)];
+
 /// The highest `n` of each failpoint in one agent call's process: its log
 /// made, one model step, its end.
 const CALL_HITS: [(&str, u64); 4] = [
@@ -162,6 +171,13 @@ impl Rng {
         }
     }
 
+    /// The failpoint of a pass that must restart its run: `(false, f)`, a
+    /// kill of the runner once a call of the pass's epoch is in the journal
+    /// ([`RESTART_SURE`]), so `on_lost = restart` starts a new epoch.
+    pub fn proc_restart(&mut self) -> (bool, String) {
+        (false, self.pick(&RESTART_SURE))
+    }
+
     /// `<name>:<n>` of one row of `table`, `n` up to its highest.
     fn pick(&mut self, table: &[(&'static str, u64)]) -> String {
         let i = usize::try_from(self.next() % table.len() as u64).unwrap_or(0);
@@ -222,6 +238,26 @@ mod tests {
             assert!([failpoint::BEFORE_COMMIT, failpoint::AFTER_COMMIT].contains(&first));
             assert!((1..=CHILD_SURE).contains(&n), "{kills}");
             assert!(max(&CHILD_HITS, then).is_some_and(|h| m <= h), "{kills}");
+        }
+    }
+
+    #[test]
+    fn a_restart_pick_kills_the_runner_after_a_call() {
+        // Every row is a runner failpoint the script reaches, and none is
+        // before the first report: a kill there leaves a call in the epoch,
+        // so a run with on_lost = restart starts a new one.
+        for (name, _) in RESTART_SURE {
+            assert!(failpoint::RUNNER.contains(&name), "{name}");
+            assert_ne!(name, failpoint::BEFORE_REPORT, "{name}");
+        }
+        let mut r = Rng::new(1_796_836_917_034_474_526);
+        for _ in 0..200 {
+            let (call, p) = r.proc_restart();
+            assert!(!call, "{p}");
+            let (name, n) = failpoint::parse(&p).unwrap();
+            assert!(failpoint::RUNNER.contains(&name), "{p}");
+            assert_ne!(name, failpoint::BEFORE_REPORT, "{p}");
+            assert!((1..=6).contains(&n), "{p}");
         }
     }
 }

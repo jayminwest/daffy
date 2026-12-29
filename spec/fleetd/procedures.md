@@ -774,10 +774,14 @@ In `daffy-core` (pure) or `fleetd`.
 - Kill harness (daffy-40e261, daffy-622214): the scripted run is a
   procedure, every other killed run with `on_lost = restart`; kills
   land in the runner, in an agent call's loop, and between a journal
-  commit and its effect. After each, the next pass gives the result of
-  a run with no kill, no `Done` entry of any epoch changes, no
-  `execute` key reaches the fake backend twice with one epoch, and no
-  `Done` agent call has a second log (each epoch's logs are its own).
+  commit and its effect. The first pass of a run with `on_lost =
+  restart` dies after a call of its epoch is in the journal, so every
+  run of the harness restarts one whatever the seed picks (a kill
+  before the first report leaves no call, and the run keeps its
+  epoch). After each, the next pass gives the result of a run with no
+  kill, no `Done` entry of any epoch changes, no `execute` key reaches
+  the fake backend twice with one epoch, and no `Done` agent call has a
+  second log (each epoch's logs are its own).
 - **live** `proc-run` (`--write`): a two-call procedure runs on a new VM
   of daffy-fleet's account, ends `succeeded`, and `ls` shows no
   `daffy-proc` VM a sweep later.
