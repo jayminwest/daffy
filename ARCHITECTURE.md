@@ -1969,7 +1969,8 @@ module adds its own line.
   session) is `NotSent`, an HTTP error or broken stream `Unknown`; every
   request ends within `call_timeout`; an `Endpoint` with a `Bearer` (a
   `github-app` backend) sends `Authorization: Bearer` on every POST and
-  the DELETE, and redacts it from each error text. `auth.rs`: `endpoint`
+  the DELETE, and redacts it from each error text and each tool result.
+  `auth.rs`: `endpoint`
   (no bearer for `integration`; for `github-app` the App's
   `gateway_token`, cached, through the `Credential` seam), `NO_APP`.
   `backends.rs`: `check_url(url, auth)`

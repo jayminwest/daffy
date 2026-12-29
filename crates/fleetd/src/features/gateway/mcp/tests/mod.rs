@@ -255,3 +255,56 @@ async fn a_bearer_goes_on_every_request_and_into_no_error() {
     let why = client().list(server.url.clone().into()).await.unwrap_err();
     assert!(why.contains("bad credentials: none"), "{why}");
 }
+
+/// Given a backend whose error body holds the bearer across the
+/// 200-character cut, then the body is redacted before it is cut: no
+/// prefix of the token is left, in a list or in a call.
+#[tokio::test]
+async fn an_error_body_is_redacted_before_it_is_cut() {
+    let server = Server::start().await;
+    server.knobs().bearer = Some("ghs_good".into());
+    server.knobs().fail_all = Some(StatusCode::SERVICE_UNAVAILABLE);
+    let body = format!("{}ghs_good{}", "a".repeat(195), "b".repeat(100));
+    server.knobs().fail_body = Some(body);
+    let to = Endpoint { url: server.url.clone(), bearer: Some(Bearer::new("ghs_good".into())) };
+    // 195 characters, then the token: the cut at 200 would keep `ghs_`.
+    let why = client().list(to.clone()).await.unwrap_err();
+    assert!(why.ends_with("<reda") && !why.contains("ghs_"), "{why}");
+    let Reply::NotSent(why) = client().call(to, "a".into(), json!({}), origin()).await else {
+        panic!("a failed initialize sends no call");
+    };
+    assert!(why.ends_with("<reda") && !why.contains("ghs_"), "{why}");
+}
+
+/// Given a call whose result echoes the bearer, in its text, in nested
+/// JSON and as a tool error, then the reply holds `<redacted>` instead.
+#[tokio::test]
+async fn a_result_that_echoes_the_bearer_is_redacted() {
+    let server = Server::start().await;
+    server.knobs().bearer = Some("ghs_good".into());
+    server.knobs().results.insert(
+        "echo_text".into(),
+        json!({"content": [{"type": "text", "text": "token ghs_good here"}]}),
+    );
+    server.knobs().results.insert(
+        "echo_nested".into(),
+        json!({"structuredContent": {
+            "authorization": "Bearer ghs_good",
+            "items": [1, {"note": "ghs_good and ghs_good"}, null]
+        }}),
+    );
+    server.knobs().results.insert(
+        "echo_error".into(),
+        json!({"isError": true, "content": [{"type": "text", "text": "refused ghs_good"}]}),
+    );
+    let c = client();
+    let to = Endpoint { url: server.url.clone(), bearer: Some(Bearer::new("ghs_good".into())) };
+    let call = |name: &str| c.call(to.clone(), name.into(), json!({}), origin());
+    assert_eq!(call("echo_text").await, Reply::Ok(json!("token <redacted> here")));
+    assert_eq!(
+        call("echo_nested").await,
+        Reply::Ok(json!({"authorization": "Bearer <redacted>",
+            "items": [1, {"note": "<redacted> and <redacted>"}, null]}))
+    );
+    assert_eq!(call("echo_error").await, Reply::ToolError("refused <redacted>".into()));
+}

@@ -41,8 +41,19 @@ pub(super) enum Posted {
     Stale,
 }
 
-/// Bytes of an error body kept in the error text.
+/// Characters of an error body kept in the error text, once its secrets
+/// are redacted.
 const BODY_TEXT: usize = 200;
+
+/// `text` with `bearer`, if any, replaced by `<redacted>`: a body may echo
+/// the request, so it is redacted before it is cut, and a token that
+/// straddles the cut leaves no prefix.
+fn redacted(mut text: String, bearer: Option<&str>) -> String {
+    if let Some(b) = bearer {
+        text = crate::github_app::redact(&text, &[b]);
+    }
+    text
+}
 
 /// POSTs `body` with `headers` to `url` in `session`, with `bearer` as
 /// `Authorization: Bearer` if any; `id` is its request id, `None` for a
@@ -83,7 +94,7 @@ pub(super) async fn post(
         return Ok(Posted::Stale);
     }
     if !status.is_success() {
-        let text = res.text().await.unwrap_or_default();
+        let text = redacted(res.text().await.unwrap_or_default(), bearer);
         let text: String = text.chars().take(BODY_TEXT).collect();
         return Err(Fail::Unknown(format!("{url}: HTTP {status}: {}", text.trim())));
     }

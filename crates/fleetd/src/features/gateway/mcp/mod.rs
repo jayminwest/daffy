@@ -19,7 +19,8 @@
 //!   tool may have run.
 //! - A `github-app` backend's [`Endpoint`] has a bearer: it goes as
 //!   `Authorization: Bearer` on every POST (`initialize`, `tools/list`,
-//!   `tools/call`) and on the DELETE, and an error text never holds it.
+//!   `tools/call`) and on the DELETE, and no error text or tool result
+//!   ever holds it.
 
 mod post;
 mod session;
@@ -181,7 +182,9 @@ impl Inner {
     async fn call(&self, to: &Endpoint, name: &str, args: &Value, origin: &Origin) -> Reply {
         let headers = [(AGENT, origin.agent.as_str()), (IDEMPOTENCY_KEY, origin.key.as_str())];
         match self.request(to, &headers, |id| mcp::call(id, name, args)).await {
-            Ok(Ok(result)) => mcp::reply(&result),
+            // A backend may echo the request in what it returns: the
+            // result is redacted, its text and its JSON alike.
+            Ok(Ok(result)) => to.redact_reply(mcp::reply(&result)),
             Ok(Err(error)) => Reply::ToolError(to.redact(error)),
             Err(Fail::NotSent(why)) => Reply::NotSent(to.redact(why)),
             Err(Fail::Unknown(_)) => Reply::Unknown,
