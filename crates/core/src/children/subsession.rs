@@ -25,9 +25,11 @@ const TASK: &str = "task";
 /// "Subsession"): the parent's `text` at the start step, with the spawn's
 /// `tools` and model (`spawn.model`) on the parent's upstream for that model
 /// (`Definition::upstream_for`), `workdir` as its `tools.workdir` when
-/// it has a worktree, no channel (it reports through its result), and the
-/// role block after the parent's identity, so a compaction keeps the task
-/// (A15).
+/// it has a worktree, no channel (it reports through its result), the
+/// `compaction.models` windows of the models it runs on
+/// (`core/compaction.md`, "Model windows"), so its thresholds scale under
+/// its own model's window, and the role block after the parent's identity,
+/// so a compaction keeps the task (A15).
 ///
 /// # Errors
 ///
@@ -57,9 +59,32 @@ pub fn definition(
     let mut c = section(&mut table, "channels");
     c.insert("enabled".into(), list(&[]));
     table.insert("channels".into(), c.into());
+    windows(&mut table, spawn.model);
     let out = table.to_string();
     definition::parse(&out)?;
     Ok(out)
+}
+
+/// Keeps the `compaction.models` windows of the models the child runs on:
+/// its own `model`, and its `children.models`. The parent's window for its
+/// own model is not the child's to declare (`compaction.models` names only
+/// the definition's model and its children's).
+fn windows(table: &mut toml::Table, model: &str) {
+    let mut allowed = vec![model.to_owned()];
+    let listed =
+        table.get("children").and_then(|c| c.get("models")).and_then(toml::Value::as_array);
+    for m in listed.into_iter().flatten().filter_map(toml::Value::as_str) {
+        allowed.push(m.to_owned());
+    }
+    let Some(toml::Value::Table(compaction)) = table.get_mut("compaction") else { return };
+    let Some(toml::Value::Table(known)) = compaction.get_mut("models") else { return };
+    let mut kept = toml::Table::new();
+    for (m, w) in known.iter() {
+        if allowed.contains(m) {
+            kept.insert(m.clone(), w.clone());
+        }
+    }
+    *known = kept;
 }
 
 /// The table `name` of `table`, taken out of it (a new one when it has none).

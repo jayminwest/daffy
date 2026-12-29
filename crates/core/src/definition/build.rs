@@ -8,9 +8,10 @@ use std::time::Duration;
 use serde_json::Value as Json;
 use toml::Value;
 
+use super::compaction;
 use super::read::Reader;
 use super::{
-    Background, Bash, Channels, Children, CliChannel, Codemode, Compaction, Context, Definition,
+    Background, Bash, Channels, Children, CliChannel, Codemode, Context, Definition,
     DefinitionSync, Family, FieldError, Files, Hooks, Limits, Loop, Operator, Plugins, Provider,
     Replication, RequireView, State, Tools, hooks,
 };
@@ -115,7 +116,10 @@ pub(super) fn build(root: &toml::Table, errors: &mut Vec<FieldError>) -> Definit
         max_parallel: r.int("loop.max_parallel", 8u32),
         stop_grace: r.duration("loop.stop_grace", secs(10)),
     };
-    let compaction = compaction(&mut r);
+    // core/children.md: read before `compaction`, whose windows name a child model.
+    let children = children(&mut r, &model, &provider.upstream);
+    let allowed = children.models.as_deref().unwrap_or(std::slice::from_ref(&model));
+    let compaction = compaction::build(&mut r, &model, allowed);
     let limits = limits(&mut r);
     // fleetd/definitions.md (M3)
     let definition = DefinitionSync {
@@ -129,7 +133,6 @@ pub(super) fn build(root: &toml::Table, errors: &mut Vec<FieldError>) -> Definit
         batch_bytes: r.size("replication.batch_bytes", Size(MB)),
         lag_alert: r.duration("replication.lag_alert", secs(120)),
     };
-    let children = children(&mut r, &model, &provider.upstream);
     let context = context(&mut r);
     Definition {
         name,
@@ -433,38 +436,6 @@ fn slack_allow_from(channels: &mut Channels, operator: &Operator) {
     let Some(id) = &operator.slack else { return };
     let slack = channels.families.entry("slack".to_owned()).or_default();
     slack.allow_from.get_or_insert_with(|| vec![id.clone(), crate::inbox::AGENTS.to_owned()]);
-}
-
-/// core/compaction.md. Invariant 5 needs `keep_tokens < compact_at <
-/// max_tokens`: a kept tail of `compact_at` tokens or more leaves the new
-/// context over the threshold, and a threshold at the ceiling leaves no
-/// room for the fork.
-fn compaction(r: &mut Reader<'_>) -> Compaction {
-    let c = compaction_fields(r);
-    let pairs = [
-        ("compaction.compact_at", c.compact_at, "compaction.max_tokens", c.max_tokens),
-        ("compaction.keep_tokens", c.keep_tokens, "compaction.compact_at", c.compact_at),
-    ];
-    for (name, value, upper, limit) in pairs {
-        if value >= limit {
-            let v = r.get(name).cloned();
-            let problem = format!("is not under {upper} ({limit})");
-            r.fail(name, v.as_ref(), &problem, format!("under {limit}, or a larger {upper}"));
-        }
-    }
-    c
-}
-
-fn compaction_fields(r: &mut Reader<'_>) -> Compaction {
-    Compaction {
-        max_tokens: r.int("compaction.max_tokens", 300_000u64),
-        compact_at: r.int("compaction.compact_at", 267_000u64),
-        keep_tokens: r.int("compaction.keep_tokens", 20_000u64),
-        idle_min_tokens: r.int("compaction.idle_min_tokens", 50_000u64),
-        max_steps: r.int("compaction.max_steps", 30u32),
-        max_failures: r.int("compaction.max_failures", 3u32),
-        prompt: r.opt_string("compaction.prompt", "\"Update state.md, then write a <handoff>.\""),
-    }
 }
 
 /// core/log.md, core/inbox.md, core/compaction.md, core/state.md, core/step.md, agentd/loop.md

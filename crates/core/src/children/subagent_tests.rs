@@ -48,6 +48,37 @@ fn the_definition_is_named_by_its_path_and_takes_the_worktree() {
     assert_eq!(unit("lead"), "daffy-child@lead.service");
 }
 
+#[test]
+fn a_subagent_on_a_smaller_window_model_carries_its_window_and_thresholds() {
+    // core/compaction.md, "Model windows": the child's model sets its own
+    // thresholds, and it can pass the window on to its own children.
+    let narrow = parse(&def_text(
+        "[tools]\nenabled = [\"read\", \"spawn_subagent\"]\n\
+         [limits]\ndaily_cost = \"10\"\n\
+         [compaction.models]\n\"m\" = 200000\n[children]\nmodels = [\"m\"]\n",
+    ));
+    let (_, def) = definition(CHILD, &narrow, "lead", None).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!((def.compaction.max_tokens, def.compaction.compact_at), (60_000, 53_400));
+    assert_eq!(def.compaction.keep_tokens, 4_000);
+    assert!(def.compaction.compact_at < 200_000, "it compacts before the model's window");
+    assert_eq!(def.compaction.models.get("m"), Some(&200_000), "its own children get it too");
+    assert_eq!(parent().compaction.compact_at, 267_000, "no window: the definition's own");
+}
+
+#[test]
+fn a_subagents_max_tokens_over_its_models_window_is_refused() {
+    let narrow = parse(&def_text(
+        "[tools]\nenabled = [\"read\", \"spawn_subagent\"]\n\
+         [limits]\ndaily_cost = \"10\"\n\
+         [compaction.models]\n\"m\" = 200000\n[children]\nmodels = [\"m\"]\n",
+    ));
+    let own = format!("{CHILD}[compaction]\nmax_tokens = 300000\n");
+    let errors = definition(&own, &narrow, "lead", None).unwrap_err();
+    let fields: Vec<&str> = errors.iter().map(|e| e.field.as_str()).collect();
+    assert_eq!(fields, ["compaction.max_tokens"], "{errors:?}");
+    assert!(errors[0].problem.contains("200000"), "{}", errors[0]);
+}
+
 // A limit or cap the child leaves out is its default capped at the
 // parent's; one it sets over the parent's is still refused.
 #[test]

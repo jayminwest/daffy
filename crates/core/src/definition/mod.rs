@@ -12,6 +12,7 @@
 //! ignore them until their milestone.
 
 mod build;
+mod compaction;
 mod error;
 mod hooks;
 mod read;
@@ -319,6 +320,10 @@ pub struct Children {
 }
 
 /// `[compaction]` (`core/compaction.md`).
+///
+/// The three thresholds are the ones the definition's own `model` runs with:
+/// scaled under its `compaction.models` window, if the file declares one
+/// ([`Compaction::thresholds_for`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Compaction {
     pub max_tokens: u64,
@@ -327,9 +332,50 @@ pub struct Compaction {
     pub idle_min_tokens: u64,
     pub max_steps: u32,
     pub max_failures: u32,
+    /// The context window of a model, in tokens, by model id
+    /// (`compaction.models`): the three thresholds above scale under it.
+    pub models: BTreeMap<String, u64>,
     /// The fork's instruction message. `None`: the built-in text (`core/compaction.md`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
+}
+
+impl Compaction {
+    /// The thresholds `model` runs with: the definition's own, scaled under
+    /// the model's context window when `compaction.models` has one
+    /// (`core/compaction.md`, "Model windows").
+    #[must_use]
+    pub fn thresholds_for(&self, model: &str) -> Thresholds {
+        let own = Thresholds {
+            max_tokens: self.max_tokens,
+            compact_at: self.compact_at,
+            keep_tokens: self.keep_tokens,
+        };
+        self.models.get(model).map_or(own, |&window| own.under(window))
+    }
+}
+
+/// The three compaction thresholds of one model ([`Compaction::thresholds_for`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Thresholds {
+    pub max_tokens: u64,
+    pub compact_at: u64,
+    pub keep_tokens: u64,
+}
+
+impl Thresholds {
+    /// These thresholds under a context window of `window` tokens. The
+    /// ratios are the defaults themselves for a 1M window: `max_tokens` is
+    /// 3/10 of the window, `compact_at` 89% of `max_tokens` and
+    /// `keep_tokens` a 15th of it (300000, 267000, 20000). A smaller window
+    /// scales all three down; a value that is already smaller is kept.
+    #[must_use]
+    pub fn under(self, window: u64) -> Self {
+        let max_tokens = self.max_tokens.min(window * 3 / 10);
+        let compact_at = self.compact_at.min(max_tokens * 89 / 100);
+        let keep_tokens = self.keep_tokens.min(max_tokens / 15);
+        Self { max_tokens, compact_at, keep_tokens }
+    }
 }
 
 /// `[limits]`. Each field's owner is in `agentd/definition.md`, "Fields".
@@ -417,3 +463,5 @@ pub use error::render;
 mod spec_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod windows_tests;

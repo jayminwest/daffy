@@ -51,6 +51,7 @@ bullet with the area in bold.
 
 ### Changed
 
+- **Compaction**: `compaction.models` declares a model's context window, and the three thresholds scale under it: a subsession or a subagent on a model whose window is smaller than its parent's now compacts before the provider rejects its request, instead of running at its parent's thresholds. A value written at or over the window is a definition error that names both, and a model with no declared window keeps the values it had. (`core/compaction.md`, "Model windows") (daffy-46b142)
 - **Files**: `files.require_view` takes three settings, not only `true`/`false`. `always` (the default, and `true`) refuses a `write` or `edit` both of a file that changed since the model's last read and of one it never read in this context; `stale` refuses only the changed one, and lets a file the model never read through; `off` (`false`) refuses neither. The default stays `always` until the logs of refusals choose it. (daffy-49c1b3)
 - **Children**: the identity text of an agent that can spawn no longer tells it to delegate the rest. It gives the two kinds and the test, and says that whether to delegate, and how much, is the definition's choice; the caps stay the hard limit. An agent that should delegate more, or less, says so in its own `identity`, where it can be tuned per model. (daffy-b703ae)
 

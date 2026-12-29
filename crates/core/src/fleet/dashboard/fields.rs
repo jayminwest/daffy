@@ -71,6 +71,7 @@ const MAP: &[(&str, Primitive, &str)] = &[
     ("compaction.idle_min_tokens", C, "core/compaction.md"),
     ("compaction.max_steps", C, "core/compaction.md"),
     ("compaction.max_failures", C, "core/compaction.md"),
+    ("compaction.models", C, "core/compaction.md"),
     ("compaction.prompt", C, "core/compaction.md"),
     ("limits.tool_output_lines", O, "core/log.md"),
     ("limits.tool_output_bytes", O, "core/log.md"),

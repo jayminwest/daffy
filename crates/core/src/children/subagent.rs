@@ -38,11 +38,13 @@ pub fn unit(name: &str) -> String {
 /// "parent"`, `channels.enabled = ["parent"]`, a `state.path` of its own
 /// beside the parent's (`state-<name>.md`), the parent's
 /// `provider.base_url`, the parent's upstream for its model
-/// (`Definition::upstream_for`) as `provider.upstream`, and the parent's
-/// `children.upstreams` entries of the `children.models` it lists. A limit
-/// or A21 cap that it leaves out takes its default capped at the parent's
-/// value ([`subset::over`]), written into the text. It must pass
-/// [`subset`] against `parent`.
+/// (`Definition::upstream_for`) as `provider.upstream`, the parent's
+/// `children.upstreams` entries of the `children.models` it lists, and the
+/// parent's `compaction.models` windows of the models it runs on
+/// (`core/compaction.md`, "Model windows"), so its thresholds scale under
+/// its own model's window. A limit or A21 cap that it leaves out takes its
+/// default capped at the parent's value ([`subset::over`]), written into
+/// the text. It must pass [`subset`] against `parent`.
 ///
 /// # Errors
 ///
@@ -72,9 +74,15 @@ pub fn definition(
         .filter_map(toml::Value::as_str)
         .filter_map(|m| parent.children.upstreams.get(m).map(|u| (m.to_owned(), u.as_str().into())))
         .collect();
+    let own = table.get("model").and_then(toml::Value::as_str).unwrap_or_default().to_owned();
+    let mut models = vec![own];
+    for m in listed.into_iter().flatten().filter_map(toml::Value::as_str) {
+        models.push(m.to_owned());
+    }
     if !pins.is_empty() {
         set(&mut table, ("children", "upstreams"), pins.into(), false);
     }
+    windows(&mut table, parent, &models);
     if let Some(dir) = workdir {
         set(&mut table, ("tools", "workdir"), dir.into(), true);
     }
@@ -90,6 +98,32 @@ pub fn definition(
     let child = definition::parse(&out)?;
     subset(parent, &child)?;
     Ok((out, child))
+}
+
+/// `v` as a TOML integer: a definition's text takes `i64` values.
+fn integer(v: u64) -> toml::Value {
+    toml::Value::Integer(i64::try_from(v).unwrap_or(i64::MAX))
+}
+
+/// Writes the parent's `compaction.models` windows of `models` into the
+/// child's text, unless it declares one itself: a child's thresholds scale
+/// under its own model's window (`core/compaction.md`, "Model windows").
+fn windows(table: &mut toml::Table, parent: &Definition, models: &[String]) {
+    let mut known = match table.get("compaction").and_then(|c| c.get("models")) {
+        None => toml::Table::new(),
+        Some(toml::Value::Table(t)) => t.clone(),
+        Some(_) => return,
+    };
+    for m in models {
+        if !known.contains_key(m)
+            && let Some(&window) = parent.compaction.models.get(m)
+        {
+            known.insert(m.clone(), integer(window));
+        }
+    }
+    if !known.is_empty() {
+        set(table, ("compaction", "models"), known.into(), true);
+    }
 }
 
 /// Sets `[section] key` of `table` to `value`, unless it is set and not

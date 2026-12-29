@@ -126,6 +126,42 @@ The prompt goes at the end of the request, never in `system`, so the fork
 reads the whole prefix from cache. The exact default text is in the source
 code, with a test that it covers these four points and the output format.
 
+### Model windows
+
+`compaction.max_tokens`, `compact_at` and `keep_tokens` are the thresholds
+of a model with no declared context window. `compaction.models` declares
+one, in tokens, for a model that the definition names:
+
+```toml
+[compaction.models]
+"anthropic/claude-haiku-4.5" = 200000
+```
+
+Each key is the definition's own `model` or one of its `children.models`
+(`core/children.md`). For a model whose window is declared, the thresholds
+are the values above, scaled under the window (`Compaction::thresholds_for`):
+
+- `max_tokens` is the smaller of `compaction.max_tokens` and 3/10 of the
+  window;
+- `compact_at` is the smaller of `compaction.compact_at` and 89% of that
+  `max_tokens`;
+- `keep_tokens` is the smaller of `compaction.keep_tokens` and a 15th of
+  that `max_tokens`.
+
+Those ratios are the defaults themselves for a 1M window (300000, 267000,
+20000), so declaring a 1M window changes nothing. A model with no declared
+window keeps the definition's thresholds: Daffy never guesses a model's
+window, and a definition that spawns on a model with a smaller one declares
+it here. A value the file writes is the operator's: one at or over the
+model's window is not valid (see "Failures"), never silently scaled.
+
+A child runs on its own model, so it needs its own thresholds: a
+subsession's definition keeps the `compaction.models` windows of the models
+it runs on, and `spawn_subagent` writes them into the child's definition
+(`agentd/definition.md`, "A child's definition"). A child on a model whose
+window is under the parent's `compact_at` then compacts at its own
+`compact_at`, before the provider rejects the request.
+
 ## Functions
 
 - `should_compact() -> Option<CompactionReason>`: called by the loop at each
@@ -147,6 +183,13 @@ code, with a test that it covers these four points and the output format.
 - `after_compaction(head) -> u64`: `context::size()` right after the
   `compaction_completed` that set `head`: the estimate of the request that
   the log up to that event builds. No model step has run on it yet.
+- `thresholds_for(model) -> (max_tokens, compact_at, keep_tokens)`: the
+  three thresholds `model` runs with: the definition's own, scaled under
+  its `compaction.models` window ("Model windows"). It is
+  `Compaction::thresholds_for` in `daffy_core::definition`: the
+  definition's `compaction` holds the ones its own `model` runs with, and a
+  spawn writes the child's window into its text, so the child's parse
+  resolves its own.
 - `run(reason)`:
   1. Append `compaction_started`. Commit.
   2. Run the fork: model steps and tool steps, as in `agentd/loop.md`,
@@ -197,11 +240,12 @@ code, with a test that it covers these four points and the output format.
 4. The head moves only in a `compaction_completed` event.
 5. After `compaction_completed`, `context::size()` is below
    `compaction.compact_at`. The definition makes this possible:
-   `keep_tokens < compact_at < max_tokens`, or it is not valid. The rest
-   (prefix, `state.md`, handoff) is known only at run time: a compaction
-   that breaks the invariant raises `compaction_ineffective`, and
-   `Threshold` waits for `rearm_at` (see `should_compact`). A compaction
-   never runs again at once because of the context it just made.
+   `keep_tokens < compact_at < max_tokens` for the model that runs, or it
+   is not valid. The rest (prefix, `state.md`, handoff) is known only at
+   run time: a compaction that breaks the invariant raises
+   `compaction_ineffective`, and `Threshold` waits for `rearm_at` (see
+   `should_compact`). A compaction never runs again at once because of the
+   context it just made.
 6. No fork step renders in the tail.
 7. `archive_added` events commit only in the transaction of a
    `compaction_completed` event, never alone.
@@ -218,6 +262,8 @@ code, with a test that it covers these four points and the output format.
 | Fork ends with `state.md` still over `limits.state_bytes` | The fork gets one retry. Then the compaction completes, and agentd raises `state_over_cap`. No new compaction starts for it. |
 | `compaction.max_failures` failures in a row | Raise `compaction_failed`. Pause the agent. |
 | Definition with `compaction.keep_tokens` not under `compact_at`, or `compact_at` not under `max_tokens` | Not valid. The `FieldError` names both fields. |
+| `compaction.max_tokens` or `compaction.compact_at` written at or over the context window of the definition's `model` | Not valid. The `FieldError` names the model's window and the field, with a value under it. A value the file leaves out scales instead ("Model windows"). |
+| `compaction.models` naming a model that is neither the definition's `model` nor one of its `children.models`, or a window that is not a whole number of tokens | Not valid. The `FieldError` names the key and the models it can be. |
 | The context after a compaction is not under `compact_at` (identity, tools, `state.md`, handoff and kept tail are too large) | The compaction completes, with one `compaction_ineffective` alert in its transaction. It names the fields to change. `Threshold` waits for `rearm_at`; the agent works on. |
 | `context::size()` reaches `compaction.max_tokens` | Must not occur. `compact_at` leaves room for the fork. If it occurs, no compaction (of any reason, `Idle` too) and no model step starts: the agent pauses by `Agentd` with `paused` (`agentd/loop.md`). The operator runs an emergency compaction, then resumes. |
 | Provider rejects every request of the context | The agent pauses (`core/step.md`). The operator runs `daffy compact --emergency`. |
@@ -273,6 +319,14 @@ code, with a test that it covers these four points and the output format.
 - Given a definition with `compaction.keep_tokens` at or over
   `compact_at`, or `compact_at` at or over `max_tokens`, then it is not
   valid, and the error names both fields.
+- Given a definition whose own `model` has a `compaction.models` window of
+  200000, then `compaction.max_tokens` is 60000, `compact_at` 53400 and
+  `keep_tokens` 4000, and the agent compacts under the model's window.
+- Given `compaction.max_tokens = 300000` and a window of 200000, then the
+  definition is not valid, and the error names the window and the field.
+- Given a fresh subsession on a child model with a declared window, then
+  its definition carries that model's thresholds, and it compacts at its
+  own `compact_at`, under its window.
 - Given a compaction whose new context is over `compact_at`, then the log
   has one `alert_raised{compaction_ineffective}`, and the next steps over
   `compact_at` do not compact. A step at `rearm_at` compacts.
@@ -290,6 +344,7 @@ code, with a test that it covers these four points and the output format.
 | `compaction.idle_min_tokens` | 50000 | `Idle` trigger: minimum tail size |
 | `compaction.max_steps` | 30 | steps in one fork |
 | `compaction.max_failures` | 3 | failures in a row before pause |
+| `compaction.models` | none | `<model> = <window>`: a model's context window in tokens; the three thresholds above scale under it ("Model windows") |
 | `compaction.prompt` | built-in text | the fork's instruction message |
 | `limits.handoff_bytes` | `8KB` | maximum handoff size |
 
