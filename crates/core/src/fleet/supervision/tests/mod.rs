@@ -353,18 +353,24 @@ fn each_alert_row_records_its_delivery() {
     assert_eq!(alerts::deliveries(f.db.db(), Seq(two.get() + 1)).unwrap().len(), 0);
 }
 
-/// A body over `BODY_MAX` is cut at a char boundary and says so; a
-/// rejected row moves the cursor, so the next row is due.
+/// A body over `BODY_MAX` is cut at a char boundary, names its row, and says
+/// where the whole text is; a rejected row moves the cursor, so the next row
+/// is due.
 #[test]
 fn a_long_body_is_cut_and_a_rejected_row_is_passed() {
     use alerts::{BODY_MAX, State};
     let mut f = fx(&["pm"]);
-    let one = alerts::raise(&mut f.db, Some("pm"), "paused", &"é".repeat(BODY_MAX)).unwrap();
+    let text = "é".repeat(BODY_MAX);
+    let one = alerts::raise(&mut f.db, Some("pm"), "paused", &text).unwrap();
     let two = alerts::raise(&mut f.db, None, "exe_api_down", "short").unwrap();
     let d = due(&f.db).unwrap();
     let body = d.body();
-    assert!(body.len() <= BODY_MAX && body.ends_with("(cut: daffy fleet alerts)"), "{body}");
-    assert!(body.starts_with("éé"));
+    assert!(body.len() <= BODY_MAX, "the body is cut: {}", body.len());
+    assert!(body.ends_with("cut: daffy fleet alerts)"), "{body}");
+    assert!(body.contains(&format!("(alert {} pm paused ", one.get())), "{body}");
+    let head = &body[..body.find("\n… (alert ").expect("the cut names the row")];
+    assert!(text.starts_with(head), "the cut is a prefix of the text, at a char boundary");
+    assert!(head.len() > BODY_MAX / 2, "the text keeps most of the body: {}", head.len());
     alerts::rejected(&mut f.db, &d, "notify answered 400: too long").unwrap();
     let got = alerts::deliveries(f.db.db(), Seq(0)).unwrap().remove(&one).unwrap();
     assert_eq!((got.state, got.tries), (State::Rejected, 1));

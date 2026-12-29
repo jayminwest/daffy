@@ -87,12 +87,14 @@ const NOTIFY_LAG: Duration = Duration::from_millis(300);
 
 /// `notify`: as the integration, 400 to a body that is not JSON
 /// `{"title", "body"}` or whose body is over [`NOTIFY_MAX`] bytes, and to one
-/// that holds `refuse`; records each push as `title\nbody`; fails while `down`.
+/// that holds `refuse`; `answer` overrides the status of a valid push (a 429
+/// or a 403, say); records each push as `title\nbody`; fails while `down`.
 #[derive(Clone, Default)]
 struct FakeNotify {
     pushes: Arc<Mutex<Vec<String>>>,
     down: Arc<Mutex<bool>>,
     refuse: Arc<Mutex<Option<String>>>,
+    answer: Arc<Mutex<Option<u16>>>,
 }
 
 /// The real integration refused 4324 bytes and took 1962 (live, 2026-11-07).
@@ -111,6 +113,10 @@ async fn push(State(f): State<FakeNotify>, headers: HeaderMap, body: String) -> 
     if text.len() > NOTIFY_MAX || refused {
         let answer = r#"{"sent":0,"error":"body exceeds maximum length"}"#;
         return (StatusCode::BAD_REQUEST, answer).into_response();
+    }
+    if let Some(status) = *f.answer.lock().unwrap() {
+        let status = StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY);
+        return (status, "refused by the fake").into_response();
     }
     f.pushes.lock().unwrap().push(format!("{title}\n{text}"));
     // fleetd records the delivery only after this answer: the lag makes a

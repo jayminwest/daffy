@@ -2,8 +2,9 @@
 //! integration, once. A row coalesced by `supervision.alert_quiet` is
 //! passed without a push. A failed push stays first in line and is tried
 //! again with backoff, 1 s to 60 s (`fleetd/supervision.md`, "Failures");
-//! one notify refuses for good (a 4xx but 408 and 429) is `rejected` and
-//! passed, so it cannot hold up the rows after it.
+//! one notify refuses for good (a 4xx other than 408 and 429) is one
+//! journal line, then `rejected` and passed, so it cannot hold up the rows
+//! after it (daffy-b1f115).
 //! Each outcome is the row's delivery (`alerts::Delivery`), which `daffy
 //! fleet alerts` shows: fleetd has no other place to report it.
 //!
@@ -82,6 +83,9 @@ pub(super) async fn run(s: Sup) {
             match s.notify.push(&push.title(), &push.body()).await {
                 Ok(()) => {}
                 Err(error) if error.permanent => {
+                    // A refusal no retry can fix is never silent: the
+                    // journal line names it before the delivery does.
+                    journal(&format!("notify refused a push for good: {}", error.text));
                     reject(&s, &batch, error.text).await;
                     continue;
                 }
