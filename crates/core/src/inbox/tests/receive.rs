@@ -181,14 +181,23 @@ fn script(fx: &Fx, name: &str, body: &str) -> String {
     path.display().to_string()
 }
 
+/// One `[[hooks.on_receive]]` that runs `script` as `/bin/sh`, with a 60 s
+/// timeout: under load (a parallel build, `check:coverage`) a spawn can take
+/// seconds, and the 5 s default would kill a hook a test expects to answer
+/// (daffy-12ca).
+fn on_receive(name: &str, script: &str) -> String {
+    format!(
+        "[[hooks.on_receive]]\nname = \"{name}\"\ncmd = [\"/bin/sh\", \"{script}\"]\n\
+         timeout = \"60s\"\n"
+    )
+}
+
 #[test]
 fn on_receive_hooks_replace_the_body_and_decide_the_verdict_in_the_items_transaction() {
     let mut fx = Fx::new();
     let cmd = script(&fx, "triage", r#"echo '{"verdict": "replace", "output": "[redacted]"}'"#);
     let later = script(&fx, "later", r#"echo '{"verdict": "defer", "reason": "not urgent"}'"#);
-    fx.redefine(&format!(
-        "[[hooks.on_receive]]\nname = \"triage\"\ncmd = [\"/bin/sh\", \"{cmd}\"]\n[[hooks.on_receive]]\nname = \"later\"\ncmd = [\"/bin/sh\", \"{later}\"]\n"
-    ));
+    fx.redefine(&[on_receive("triage", &cmd), on_receive("later", &later)].concat());
     let seq = fx.receive(cli("h1", "pw=hunter2")).unwrap();
     assert_eq!(fx.item(seq).body, "[redacted]");
     let w = fx.verdict(seq);
@@ -203,9 +212,8 @@ fn on_receive_hooks_replace_the_body_and_decide_the_verdict_in_the_items_transac
 fn an_item_that_allow_from_drops_skips_the_hooks() {
     let mut fx = Fx::new();
     let cmd = script(&fx, "wake", r#"echo '{"verdict": "wake"}'"#);
-    fx.redefine(&format!(
-        "[channels.slack]\nallow_from = [\"U1\"]\n[[hooks.on_receive]]\nname = \"wake\"\ncmd = [\"/bin/sh\", \"{cmd}\"]\n"
-    ));
+    let hooks = on_receive("wake", &cmd);
+    fx.redefine(&format!("[channels.slack]\nallow_from = [\"U1\"]\n{hooks}"));
     let seq = fx.receive(item("slack:#x", "d1", "x")).unwrap();
     assert_eq!(fx.verdict(seq).verdict, WakeVerdict::Drop);
     assert_eq!(fx.count("hook_verdict"), 0);

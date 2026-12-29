@@ -12,6 +12,7 @@ use daffy_core::fleet::definitions as defs;
 use daffy_core::fleet::supervision::status::{self, ReplicaView, Usage};
 use daffy_core::fleet::supervision::{self as sup, Inputs, Status, Unit, acks, alerts};
 use daffy_core::fleet::{AgentName, FleetDb};
+use daffy_core::proxy::provider_down;
 use daffy_core::{Seq, Timestamp, replica};
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
@@ -283,7 +284,10 @@ pub(super) fn view(s: &Sup, db: &FleetDb, agent: &AgentName) -> (View, bool) {
     let rejected = sup::rejection(db.db(), name).ok().flatten();
     let marks =
         Marks { held: held.is_some(), stopped: stopped.is_some(), rejected: rejected.is_some() };
-    let input = inputs(s, &rv, marks, name, now);
+    let mut input = inputs(s, &rv, marks, name, now);
+    if rv.working {
+        input.waiting = provider_down::waiting(db.db(), name).ok().flatten();
+    }
     let status = status::status(&input);
     let down = status::raises_down(&input, &status);
     let mut alerts: Vec<String> = Vec::new();
@@ -375,6 +379,7 @@ fn inputs(s: &Sup, r: &ReplicaView, m: Marks, agent: &str, now: Timestamp) -> In
         stopped: m.stopped,
         held: m.held,
         paused: r.paused,
+        waiting: None,
         working: r.working,
     }
 }

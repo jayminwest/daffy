@@ -7,7 +7,7 @@ use std::sync::Arc;
 use daffy_core::background::{FakeUnits, SubUnit, Units};
 use daffy_core::tools::ToolUser;
 
-use super::{Subsessions, worktree};
+use super::{ENDED, Subsessions, worktree};
 use crate::definition::Env;
 
 pub(super) fn env() -> Env {
@@ -63,6 +63,30 @@ fn a_sub_dir_that_cannot_be_read_fails_the_count() {
     std::fs::remove_file(lead.join("sub")).unwrap();
     assert_eq!(agent.on_vm().unwrap(), ["3"]);
     assert_eq!(subs.with_dirs().unwrap(), []);
+}
+
+// A24: ending a subagent stops the units of its running subsessions, and
+// says one whose `sub/` cannot be read; its own unit stops in either case.
+#[test]
+fn ending_a_subagent_stops_its_subsessions_and_says_one_it_cannot() {
+    let root = tempfile::tempdir().unwrap();
+    let units = Arc::new(FakeUnits::default());
+    let lead = root.path().join("children/lead");
+    start(&units, "daffy-sub-lead-7", &lead.join("sub/7"));
+    units.start_subagent("lead", ToolUser::Agentd).unwrap();
+    let subs = Subsessions::new(units.clone(), root.path(), &env(), None);
+    let notes = subs.stop_subagent("lead", "done").unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(units.stops(), ["daffy-sub-lead-7", "daffy-child@lead.service"]);
+    let ended = std::fs::read_to_string(lead.join("sub/7").join(ENDED)).unwrap();
+    assert_eq!(ended, "{\"reason\":\"done\"}");
+    // Its `sub/` cannot be read: a line, and its own unit stops anyway.
+    std::fs::remove_dir_all(lead.join("sub")).unwrap();
+    std::fs::write(lead.join("sub"), b"not a directory").unwrap();
+    let notes = subs.stop_subagent("lead", "done").unwrap();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].starts_with("its subsessions: "), "{notes:?}");
+    assert_eq!(units.stops().len(), 3);
 }
 
 #[test]

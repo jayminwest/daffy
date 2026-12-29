@@ -1,8 +1,16 @@
 //! The `dashboard` adapter (`fleetd/dashboard.md`, "The dashboard
-//! channel"): its items come through the Slack adapter's inbound task.
+//! channel"): its items come through the Slack adapter's inbound task, and
+//! it runs the channel contract suite as a rerun channel (`verify` always
+//! says `NotHappened`).
 
-use daffy_core::channels::Router;
-use daffy_core::log::payloads::WakeVerdict;
+use daffy_core::Timestamp;
+use daffy_core::channels::{AdapterError, Router, SentId};
+use daffy_core::fleet::dashboard_channel::{self, By};
+use daffy_core::log::payloads::{
+    EffectPolicy, Outcome, OutputBody, StepCompleted, StepKind, StepOutput, StepStarted, ToolCall,
+    ToolOutput, WakeVerdict,
+};
+use daffy_core::log::{NewEvent, StepLink};
 
 use super::*;
 use crate::channels::dashboard::{DashboardChannel, NO_FLEETD};
@@ -134,4 +142,165 @@ fn a_procedure_notice_reaches_the_inbox_of_an_agent_with_no_channel_once() {
     assert_eq!(item.source.as_str(), "procedure:nightly");
     assert_eq!(item.dedupe_key, "procedure:42:7");
     assert_eq!(item.body, "procedure nightly run 42 failed: timeout: past 1h.");
+}
+
+/// A `msg_id` for the contract's message id: its bytes in hex, padded to
+/// the 32 digits fleetd renders.
+fn msg_id(id: &str) -> String {
+    let mut hex = String::with_capacity(32);
+    for b in id.bytes() {
+        hex.push(char::from_digit(u32::from(b >> 4), 16).unwrap_or('0'));
+        hex.push(char::from_digit(u32::from(b & 0xf), 16).unwrap_or('0'));
+    }
+    hex.truncate(32);
+    format!("{hex:0<32}")
+}
+
+/// The queued event of a contract message: the sender is the login's email,
+/// so the item's sender is the one the medium shows.
+fn dashboard_event(msg: &Inbound) -> Value {
+    json!({"msg_id": msg_id(&msg.id), "text": msg.text, "user": "usr-op", "email": msg.sender,
+           "sent_at": 42})
+}
+
+/// What the step runner logs for a `send` step: `step_started` with the
+/// input, then `step_completed` with `outcome` and the tool's output.
+fn send_step(store: &Mutex<Store>, input: Value, output: &str) {
+    let mut store = store.lock().unwrap();
+    let started = StepStarted {
+        kind: StepKind::Tool {
+            name: "send".into(),
+            call: ToolCall { model_step: Seq(1), tool_use_id: "t1".into() },
+        },
+        input,
+        policy: EffectPolicy::Verify,
+        attempt: 1,
+    };
+    let id =
+        store.append(NewEvent::new(EventKind::StepStarted(started)).step(StepLink::This)).unwrap();
+    let out = ToolOutput {
+        body: OutputBody::Text { text: output.into() },
+        is_error: false,
+        view: None,
+        blocked_by: None,
+    };
+    let done = StepCompleted {
+        outcome: Outcome::Ok,
+        output: StepOutput::Tool(out),
+        duration_ms: 3,
+        verified: false,
+    };
+    store.append(NewEvent::new(EventKind::StepCompleted(done)).step(StepLink::Of(id))).unwrap();
+}
+
+/// The `dashboard` adapter with the step runner's writes of a `send`: the
+/// page's transcript is the medium, so a reply is the log's `send` step.
+struct Stepped {
+    inner: Arc<dyn Channel>,
+    store: Arc<Mutex<Store>>,
+}
+
+impl Channel for Stepped {
+    fn family(&self) -> &'static str {
+        self.inner.family()
+    }
+
+    fn start(&self, inbox: Arc<dyn InboxHandle>) -> Result<(), AdapterError> {
+        self.inner.start(inbox)
+    }
+
+    fn send(&self, to: &Address, msg: &Outgoing, key: &IdemKey) -> Result<SentId, AdapterError> {
+        let id = self.inner.send(to, msg, key)?;
+        let input = json!({"to": to.to_string(), "text": msg.text});
+        send_step(&self.store, input, &format!("sent to {to} as {}", id.0));
+        Ok(id)
+    }
+
+    fn verify(&self, to: &Address, key: &IdemKey, started: Option<Timestamp>) -> VerifyResult {
+        self.inner.verify(to, key, started)
+    }
+
+    fn meta_schema(&self) -> Value {
+        self.inner.meta_schema()
+    }
+
+    fn max_text(&self) -> usize {
+        self.inner.max_text()
+    }
+}
+
+/// One agent `pm` with its `dashboard` adapter, as a contract [`Fixture`]:
+/// the fake fleetd's queue is the inbound side and the replica the outbound.
+struct DashboardFx {
+    fx: SlackFx,
+}
+
+impl DashboardFx {
+    fn new() -> Self {
+        Self { fx: dashboard_only() }
+    }
+
+    /// The agent's messages on the page, read as the page does: from the
+    /// replica's transcript.
+    fn transcript(&self) -> Vec<Reply> {
+        let path = self.fx.store.lock().unwrap().path().to_owned();
+        let page = dashboard_channel::transcript(&path, None, 100).unwrap_or_default();
+        page.messages
+            .into_iter()
+            .filter(|m| matches!(m.by, By::Agent(_)))
+            .map(|m| Reply { text: m.text, thread: None })
+            .collect()
+    }
+}
+
+impl Fixture for DashboardFx {
+    fn store(&self) -> Arc<Mutex<Store>> {
+        self.fx.store.clone()
+    }
+
+    fn channel(&self) -> Arc<dyn Channel> {
+        let inner: Arc<dyn Channel> = Arc::new(DashboardChannel::new(self.fx.channel.clone()));
+        Arc::new(Stepped { inner, store: self.fx.store.clone() })
+    }
+
+    fn definition(&self) -> Definition {
+        self.fx.def.clone()
+    }
+
+    fn threads(&self) -> bool {
+        false
+    }
+
+    fn verifies(&self) -> bool {
+        false
+    }
+
+    fn inbound(&mut self, msg: &Inbound, lose_receipt: bool) -> Result<(), String> {
+        self.fx.fleetd.0.lock().unwrap().lose_acks = lose_receipt;
+        let id = self.fx.fleetd.push_as("dashboard", &dashboard_event(msg));
+        until("the item is acked", || {
+            self.fx.fleetd.0.lock().unwrap().acks.iter().any(|a| a.contains(&id))
+        })
+    }
+
+    fn restart(&mut self) -> Result<(), String> {
+        self.fx.restart()
+    }
+
+    fn replies(&self, _msg: &Inbound) -> Vec<Reply> {
+        self.transcript()
+    }
+
+    fn sent_count(&self) -> usize {
+        self.transcript().len()
+    }
+}
+
+/// The channel contract suite (`core/channels.md`, "Tests") against the
+/// `dashboard` adapter: a rerun channel, whose `verify` never says
+/// `Happened`, so recovery reruns each send.
+#[test]
+fn dashboard_passes_the_channel_contract() {
+    let failures = contract::run(DashboardFx::new);
+    assert!(failures.is_empty(), "{failures:#?}");
 }

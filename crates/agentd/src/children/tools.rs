@@ -291,8 +291,8 @@ impl Tool for EndChild {
     }
 }
 
-/// `end_child` of subagent `name`: stops its unit, then appends
-/// `subagent_ended` once.
+/// `end_child` of subagent `name`: stops its running subsessions and its
+/// unit, then appends `subagent_ended` once.
 fn end_subagent(
     kit: &Kit,
     children: &[(Started, Option<Value>)],
@@ -306,12 +306,21 @@ fn end_subagent(
         return Ok(Output::text(format!("subagent {name} already ended")));
     }
     let subs = kit.subs("end_child")?;
-    subs.stop_subagent(name).map_err(|e| ToolError(format!("cannot end subagent {name}: {e}")))?;
+    let notes = subs
+        .stop_subagent(name, reason)
+        .map_err(|e| ToolError(format!("cannot end subagent {name}: {e}")))?;
     let ended = SubagentEnded { name: name.to_owned(), reason: reason.to_owned() };
     lock(&kit.store)
         .append(NewEvent::new(EventKind::SubagentEnded(ended)))
         .map_err(|e| ToolError(e.to_string()))?;
-    Ok(Output::text(format!("ended {name}")))
+    let mut text = format!("ended {name}");
+    // The subagent is ended; a subsession of it that did not stop is said,
+    // so that the parent can end that one with its own `end_child`.
+    if !notes.is_empty() {
+        text.push('\n');
+        text.push_str(&notes.join("\n"));
+    }
+    Ok(Output::text(text))
 }
 
 /// No child `child`: the error names the children that run.
