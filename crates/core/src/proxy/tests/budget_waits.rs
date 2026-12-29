@@ -67,7 +67,8 @@ fn alerted(fx: &Fx) -> Vec<Option<String>> {
 #[test]
 fn a_subagents_own_budget_alerts_waits_and_resumes_its_path_only() {
     let mut fx = fx();
-    definitions::add(&mut fx.fleet, pm(), DEF, "operator", "").unwrap();
+    let parent = format!("{DEF}budget_resume = \"auto\"\n");
+    definitions::add(&mut fx.fleet, pm(), &parent, "operator", "").unwrap();
     definitions::save_child(&mut fx.fleet, &pm(), "lead", LEAD).unwrap();
     let bytes = body("m4", 1000);
     let (mut lead, step, _dir) = child(&fx, "pm/lead", LEAD, &bytes);
