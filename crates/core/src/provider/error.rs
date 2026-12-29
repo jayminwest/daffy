@@ -9,6 +9,13 @@ const MAX_BODY: usize = 4096;
 /// The longest error text an alert carries, in chars.
 const MAX_BRIEF: usize = 200;
 
+/// The hint on the pause of a request that the provider rejected over its
+/// `thinking` object: the object is the provider's and depends on the model,
+/// so the definition's field is the one to check (`core/context.md`).
+const THINKING_HINT: &str = "The provider refused the request over `thinking`: that object is \
+                             the provider's and depends on the model, so check the definition's \
+                             `thinking` field (core/context.md)";
+
 /// A failed model call.
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
@@ -127,6 +134,16 @@ impl ProviderError {
             other => other.to_string(),
         };
         cut(&text, MAX_BRIEF)
+    }
+
+    /// A hint for the pause of a request that the provider rejected over its
+    /// `thinking` object: that object is the provider's and depends on the
+    /// model. `None` for every other error, and for a rejection whose body
+    /// does not name the field.
+    #[must_use]
+    pub fn pause_hint(&self) -> Option<&'static str> {
+        let Self::Rejected { body, .. } = self else { return None };
+        body.to_lowercase().contains("thinking").then_some(THINKING_HINT)
     }
 
     /// The error for a response with `x-daffy-refused: 1`, whatever its
@@ -271,6 +288,20 @@ mod tests {
         assert!(
             ProviderError::Transport("connect refused".into()).brief().contains("connect refused")
         );
+    }
+
+    #[test]
+    fn only_a_rejection_that_names_thinking_gives_a_pause_hint() {
+        let body = "messages.0: Thinking is not enabled for this model";
+        let rejected = ProviderError::from_status(400, None, body);
+        assert_eq!(rejected.pause_hint(), Some(THINKING_HINT));
+        assert!(rejected.pause_hint().is_some_and(|h| h.contains("`thinking` field")));
+        let other = ProviderError::from_status(400, None, "invalid api key");
+        assert_eq!(other.pause_hint(), None);
+        let wrong_key = ProviderError::from_status(401, None, "thinking");
+        assert_eq!(wrong_key.pause_hint(), Some(THINKING_HINT));
+        assert_eq!(ProviderError::from_status(503, None, "thinking").pause_hint(), None);
+        assert_eq!(ProviderError::Transport("thinking".into()).pause_hint(), None);
     }
 
     #[test]

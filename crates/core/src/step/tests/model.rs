@@ -262,6 +262,23 @@ fn a_model_step_that_ends_with_error_pauses_the_agent_and_raises_paused() {
 }
 
 #[test]
+fn a_rejection_that_names_thinking_points_the_pause_at_the_definition_field() {
+    let mut fx = Fixture::new();
+    let body = "messages.0: thinking.type.enabled is not supported for this model";
+    let rejected = Err(ProviderError::from_status(400, None, body));
+    let ran = model(&mut fx, vec![rejected]);
+    assert_eq!(ran.completed.outcome, Outcome::Error);
+    let reason = pauses(&fx)[0].reason.clone();
+    assert!(reason.contains("the definition's `thinking` field"), "{reason}");
+    assert!(reason.contains("depends on the model"), "{reason}");
+    // The step's own error stays the provider's words, with no hint.
+    let StepOutput::Failed { error } = &ran.completed.output else { panic!("no failure") };
+    assert!(error.starts_with("model request rejected (HTTP 400): "), "{error}");
+    assert!(error.ends_with("then resume the agent"), "{error}");
+    assert!(!error.contains("`thinking` field"), "{error}");
+}
+
+#[test]
 fn a_pre_step_hook_that_blocks_a_model_step_calls_no_model_and_pauses() {
     let mut fx =
         Fixture::with(&hook("pre_step", "budget", &says("hook.ran", "block", "over budget")));

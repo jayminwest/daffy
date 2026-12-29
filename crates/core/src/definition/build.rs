@@ -225,7 +225,14 @@ fn thinking(r: &mut Reader<'_>, v: &Value) -> Option<Json> {
     if v.is_table() {
         return serde_json::to_value(v).ok();
     }
-    r.fail("thinking", Some(v), "must be a table", "{ type = \"enabled\", budget_tokens = 16000 }");
+    r.fail(
+        "thinking",
+        Some(v),
+        "must be a table",
+        "the provider's object, which depends on the model, for example \
+         { type = \"adaptive\" } or { type = \"enabled\", budget_tokens = 16000 }, \
+         or leave it out",
+    );
     None
 }
 
