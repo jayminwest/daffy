@@ -57,7 +57,10 @@ pub enum StoredBody {
     Live(MessageBody),
     /// `body` is `NULL` and `blobs_json` is `[]`: an operator cleared them,
     /// and the row stays so its thread's replies keep their parent (O16).
-    Redacted { by: String, at: Timestamp },
+    Redacted {
+        by: String,
+        at: Timestamp,
+    },
 }
 
 /// What `chat_blobs` and an inbound item's `meta` say about one attachment.
