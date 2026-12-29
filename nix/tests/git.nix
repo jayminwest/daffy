@@ -207,6 +207,10 @@ pkgs.testers.runNixOSTest {
     with check("daffy-provision writes the tool user's git author"):
         agent.succeed("daffy-provision")
         agent.wait_for_unit("agentd.service")
+        # The unit is active before agentd listens: wait for the control
+        # socket, or the first `daffy send` below races it and fails with
+        # "agentd is not running: there is no socket" (daffy-06d605).
+        agent.wait_until_succeeds("runuser -u exedev -- daffy status", timeout=secs(30))
         agent.succeed("stat -c '%U:%G %a' /home/agent/.gitconfig | grep -x 'agent:agent 644'")
         rc, out = as_agent("git config --global user.name && git config --global user.email")
         assert rc == 0 and out.split() == ["agent", "agent@agents.daffy.invalid"], (rc, out)
