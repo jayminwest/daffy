@@ -229,6 +229,7 @@ M3, fleetd reads alerts from the replica and sends them to the operator.
 | `replication_lag` | agentd/replication (M3) | `replication to fleetd is <n> events and <time> behind. Model calls wait for it. Check fleetd and the fleetd integration.` With 0 events queued (nothing waits): `no contact with fleetd for <time>, 0 events queued. Check the agent's VM and the fleetd integration.` |
 | `replication_rejected` | agentd/replication (M3) | `fleetd rejected this log: <error>. agentd stopped sending. If this VM is a clone, stop it. If not, run daffy restore <agent> on the fleet VM.` |
 | `unsent_reply` | agentd/loop (`core/inbox.md`, "Unsent replies") | `step <step_id> ended its turn with text and no send to <sources>. Only send reaches a channel, so no one saw: "<text>". To reply, send to the source.` The text is on one line, cut at 200 chars with `...`. |
+| `model_refused` | core/step (`core/provider.md`, "Stop reasons") | `step <step_id>: the model refused to answer (upstream <upstream>). Nothing was sent; the next turn tells the model.` The parenthetical is left out when the provider names no upstream. |
 
 ## Functions
 

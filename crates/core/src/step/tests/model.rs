@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use serde_json::json;
+
 use super::tool::{hook, says};
 use super::*;
 use crate::log::NewEvent;
@@ -358,4 +360,42 @@ fn a_response_cut_at_max_tokens_adds_a_deferred_system_item_in_its_commit() {
         !crate::inbox::should_wake(&fx.store(), None, crate::Timestamp(0)).unwrap(),
         "a system item defers"
     );
+}
+
+#[test]
+fn a_response_that_stops_at_refusal_raises_model_refused_and_tells_the_model() {
+    let mut fx = Fixture::new();
+    let refused = Response {
+        content: json!([]),
+        stop_reason: StopReason::Refusal,
+        upstream: Some("anthropic".into()),
+        ..response()
+    };
+    let ran = model(&mut fx, vec![Ok(refused)]);
+    assert_eq!(ran.completed.outcome, Outcome::Ok, "a refusal is not a failed call");
+    assert_eq!(alerts(&fx), [AlertCode::ModelRefused]);
+    let line = "alert model_refused: step 1: the model refused to answer (upstream anthropic). \
+                Nothing was sent; the next turn tells the model.";
+    assert_eq!(fx.lines(), [line]);
+    // The model's own item commits with `step_completed`; the alert's text
+    // is the second `system` item, as for every alert.
+    assert_eq!(
+        fx.kinds(),
+        [
+            "step_started",
+            "step_completed",
+            "inbox_received",
+            "wake_decided",
+            "alert_raised",
+            "inbox_received",
+            "wake_decided"
+        ]
+    );
+    let EventKind::InboxReceived(item) = &fx.events()[2].kind else { panic!("no item") };
+    assert_eq!(item.body, "your last response stopped at refusal, and nothing was sent.");
+    assert!(
+        !crate::inbox::should_wake(&fx.store(), None, crate::Timestamp(0)).unwrap(),
+        "a system item defers"
+    );
+    assert_eq!(pauses(&fx), Vec::<AgentPaused>::new(), "a refusal is not a pause");
 }

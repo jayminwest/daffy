@@ -357,7 +357,9 @@ impl Runner<'_> {
 
     /// Step 7 of a model step: hook verdicts, `step_completed`, and the
     /// pause of a step that did not end `Ok`, in one transaction. A pause
-    /// by `Agentd` raises `paused` (`agentd/loop.md`, "Pause").
+    /// by `Agentd` raises `paused` (`agentd/loop.md`, "Pause"). A step that
+    /// stopped at `refusal` raises `model_refused` and gives the model a
+    /// `system` item (`core/provider.md`, "Stop reasons").
     fn finish(
         &mut self,
         step_id: Seq,
@@ -377,6 +379,14 @@ impl Runner<'_> {
         // `core/inbox.md`, system items: a response cut at `max_tokens`.
         let cut = matches!(&completed.output, StepOutput::Model(r) if r.stop_reason == StopReason::MaxTokens)
             .then(|| crate::inbox::text::max_tokens(self.def.max_tokens));
+        // `core/provider.md`, "Stop reasons": the model's own refusal is not
+        // a silent end: the operator gets an alert, the model a system item.
+        let refused = match &completed.output {
+            StepOutput::Model(r) if r.stop_reason == StopReason::Refusal => {
+                Some(AlertRaised::model_refused(step_id, r.upstream.as_deref()))
+            }
+            _ => None,
+        };
         self.write(|s| {
             s.transaction(|tx| {
                 for e in events {
@@ -385,6 +395,10 @@ impl Runner<'_> {
                 let done_seq = tx.append(done)?;
                 if let Some(body) = cut {
                     tx.receive_system(done_seq, body)?;
+                }
+                if let Some(alert) = &refused {
+                    tx.receive_system(done_seq, crate::inbox::text::model_refused())?;
+                    tx.raise(alert)?;
                 }
                 if let Some((by, reason)) = pause {
                     tx.append(NewEvent::new(EventKind::AgentPaused(AgentPaused { by, reason })))?;
@@ -395,7 +409,10 @@ impl Runner<'_> {
                 Ok(())
             })
         })?;
-        if let Some(alert) = alert {
+        if let Some(alert) = &alert {
+            (self.stderr)(&alert.line());
+        }
+        if let Some(alert) = &refused {
             (self.stderr)(&alert.line());
         }
         Ok(Ran { step_id, completed })

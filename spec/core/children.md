@@ -134,7 +134,10 @@ and the warm cache serves it (R8).
   log, with compaction (A15). Its inbox holds the task as its first item,
   and nothing comes after it.
 - **End.** The subsession ends at its first `GoIdle`. Its result is the
-  text of its last model step. The unit writes the result and exits.
+  text of its last model step. The unit writes the result and exits. A
+  turn that ends on the upstream model's own `refusal`, with no text and
+  no tool call, fails instead, with a reason that names the step
+  (`core/provider.md`, "Stop reasons").
 - **Result item.** agentd polls its subsession units, as it polls
   background jobs. When one ends, agentd calls `receive` with a
   `subsession:<step_id>` item:
@@ -144,8 +147,8 @@ and the warm cache serves it (R8).
     the work is done.
   - `meta`: `{step_id, status, started_at, ended_at, steps, cost_micros,
     worktree?, model}`. `status` is `done`, `failed` (a pause by
-    `Agentd` in the subsession, with its reason), `ended` (`end_child`)
-    or `lost`.
+    `Agentd` in the subsession, or a turn that ended on a model refusal,
+    with its reason), `ended` (`end_child`) or `lost`.
   - dedupe key: `subsession:<step_id>`. One item per subsession.
 - **Lost.** At startup and at each poll, a `subsession_started` with no
   item and no running unit gives a `lost` item. The body names the last
