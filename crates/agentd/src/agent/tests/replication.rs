@@ -386,6 +386,7 @@ fn compaction(head: Seq) -> NewEvent {
             upstream: None,
             thinking: None,
             cache_ttl: "1h".into(),
+            reasoning: None,
             identity: "a".into(),
             tools: "[]".into(),
             system: None,

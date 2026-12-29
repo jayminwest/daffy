@@ -177,6 +177,7 @@ pub(super) fn timeline(
 fn model_started(bytes: u64) -> NewEvent {
     let input = ModelInput {
         model: ModelId(MODEL.into()),
+        reasoning: None,
         request_hash: Hash::of(&bytes.to_be_bytes()),
         bytes,
     };

@@ -19,7 +19,7 @@ use super::sandbox::{Sandbox, describe, host};
 
 /// The procedure runtime: the sandbox's, and this file's with
 /// `procedure.js`. Bump `procedure-<n>` with any change to either.
-pub const RUNTIME: &str = "rquickjs-0.15.0/sandbox-2/procedure-1";
+pub const RUNTIME: &str = "rquickjs-0.15.0/sandbox-3/procedure-1";
 
 const PROCEDURE: &str = include_str!("procedure.js");
 

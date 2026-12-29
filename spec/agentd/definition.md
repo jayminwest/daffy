@@ -34,6 +34,7 @@ shows the value and an example with a unit.
 | `identity` | string | yes | `core/context.md` |
 | `model` | string | yes | `core/context.md` |
 | `thinking` | table, sent as is | no | `core/context.md` |
+| `reasoning` | `"low"`, `"medium"`, `"high"` or `"max"` | no | `core/context.md` |
 | `max_tokens` | integer | no | `core/context.md` |
 | `cache_ttl` | `"5m"` or `"1h"` | no | `core/context.md` |
 | `timezone` | zone | no | `core/context.md` |
@@ -160,11 +161,11 @@ provider that serves it.
   may use are written into its text, so its thresholds scale under its own
   model's window (`core/compaction.md`, "Model windows").
 - **Subsession.** No definition file. It runs on its parent's
-  definition at the start step, with the spawn's `tools` and `model`,
-  `provider.upstream` set to the parent's upstream for that model
-  (`core/children.md`, "Tools" and "Model"), and the `compaction.models`
-  windows of the models it runs on, so it compacts under its own model's
-  window (`core/compaction.md`, "Model windows").
+  definition at the start step, with the spawn's `tools`, `model` and
+  `reasoning`, `provider.upstream` set to the parent's upstream for that
+  model (`core/children.md`, "Tools" and "Model"), and the
+  `compaction.models` windows of the models it runs on, so it compacts
+  under its own model's window (`core/compaction.md`, "Model windows").
 - **`children.models`.** Unset means the agent's own `model` only (A23).
   `subset` and the spawn tools read it.
 - **`children.upstreams`.** `<model> = <upstream>` for a child model that

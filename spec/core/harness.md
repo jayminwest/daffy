@@ -148,7 +148,7 @@ the `Prefix` (`core/compaction.md`).
 ```rust
 struct PluginRun {
     source: Hash,          // sha256 of the source text
-    runtime: String,       // codemode's runtime string, e.g. rquickjs-0.15.0/sandbox-2
+    runtime: String,       // codemode's runtime string, e.g. rquickjs-0.15.0/sandbox-3
     logs: String,          // console lines in order, "out: " or "err: " first; cut at 4 KB
     duration_ms: u64,
 }
@@ -281,8 +281,8 @@ and `context.timeout` (`core/context.md`).
 - Plug-ins with effects: a plug-in that needs the world is a tool, or a
   step of a procedure (`core/procedure.md`).
 - Plug-ins that render the tail or the envelope, or change the tools
-  array, the model or `thinking`: `core/context.md`, "Context
-  function".
+  array, the model, `thinking` or `reasoning`: `core/context.md`,
+  "Context function".
 - The procedure runner, `agent()` and the run journal: `core/procedure.md`,
   `fleetd/procedures.md`.
 - JS at the notify hook points: `core/hooks.md`, "JS hooks".

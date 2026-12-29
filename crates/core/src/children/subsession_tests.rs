@@ -46,7 +46,14 @@ fn child(context: ChildContext) -> Child {
 }
 
 fn spawn(step_id: Seq, context: ChildContext) -> Spawn<'static> {
-    Spawn { parent: "pm", step_id, task: "review the diff", context, model: "cheap" }
+    Spawn {
+        parent: "pm",
+        step_id,
+        task: "review the diff",
+        context,
+        model: "cheap",
+        reasoning: None,
+    }
 }
 
 /// agentd's first delivery: the task's envelope.

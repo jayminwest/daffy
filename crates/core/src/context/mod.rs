@@ -3,11 +3,12 @@
 //! same request bytes, in this binary and in every later one.
 //!
 //! - The prefix (tools, identity, state snapshot, handoff, model, thinking,
-//!   cache TTL) comes only from the event that set the head ([`Start`]): the
-//!   `compaction_completed` ([`completed_at`]), or a subsession's
-//!   `subsession_seeded` until its first compaction, whose seed also gives
-//!   the first messages. Nothing comes from the current definition or
-//!   binary, except `max_tokens`, which is not part of the cached prefix.
+//!   reasoning, cache TTL) comes only from the event that set the head
+//!   ([`Start`]): the `compaction_completed` ([`completed_at`]), or a
+//!   subsession's `subsession_seeded` until its first compaction, whose seed
+//!   also gives the first messages. Nothing comes from the current
+//!   definition or binary, except `max_tokens`, which is not part of the
+//!   cached prefix.
 //! - The tail ([`render_tail`]) renders exactly three event kinds, each from
 //!   text that was stored when its event was written.
 //! - With a context function ([`Render`], `core/context.md`, "Context
@@ -284,6 +285,7 @@ fn build_tail(store: &Store, head: Seq, tail: &[Event], max_tokens: u32) -> Resu
         model: prefix.model.0,
         max_tokens,
         thinking: prefix.thinking.unwrap_or(Json::Null),
+        reasoning: prefix.reasoning,
         system,
         tools,
         messages: render_tail(store, tail)?,

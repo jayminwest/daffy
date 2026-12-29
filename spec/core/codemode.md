@@ -73,6 +73,15 @@ the script returns a value other than `undefined`. An uncaught exception
 ends the output with `error: <message>` and the outcome is `Error`. The
 text is capped as any tool output (`core/log.md`, "Blobs").
 
+An `execute` the script does not await is still answered before the script
+ends ("Process"). When its call fails and nothing takes the rejection
+(`await`, `then` with a rejection handler, `catch`), the script fails, and
+the outcome is `Error`: the output ends with an `error: ` line that names
+each such call as `execute("<tool>") (call <n>): ToolError: <message>`, in
+call order, after `unhandled rejection: ` (or `unhandled rejections: `
+for several). A rejection the script takes is not reported, and a body that
+failed keeps its own error.
+
 The nested calls and their results are not in the output unless the
 script prints them.
 
@@ -95,7 +104,7 @@ epoch and the request headers. agentd does not send it.
 own. `result` is capped at `gateway.max_result` (`fleetd/gateway.md`).
 
 `runtime` names the script runtime and its version, for example
-`rquickjs-0.15.0/sandbox-2`. A replay with another `runtime` does not run
+`rquickjs-0.15.0/sandbox-3`. A replay with another `runtime` does not run
 (see "Replay").
 
 ### Call results
@@ -268,6 +277,10 @@ grant check is the control for each call (G7).
   with a `ReferenceError` or a syntax error, and no request leaves the
   child.
 - Given a VM with a tool user, then the child's uid is the tool user's.
+- Given `execute('a.b')` with no `await`, when its call fails, then the
+  outcome is `Error`, and the text names the call and its `ToolError`; the
+  same script with `await` inside `try`/`catch`, or with `.catch`, is
+  unchanged.
 - Given fleetd down for 10 minutes during call 1, then the call completes
   after fleetd returns, and the timeout did not fire.
 - Kill harness (M5 test 4): the scripted run has `codemode` steps. After

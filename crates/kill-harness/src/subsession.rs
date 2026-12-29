@@ -78,7 +78,14 @@ fn job(root: &Path) -> Result<Job> {
     let store = Store::open(&root.join(DB), clock)?;
     let task = "count the files";
     let context = ChildContext::Fresh;
-    let spawn = Spawn { parent: CALLER, step_id: STEP_ID, task, context, model: &def.model };
+    let spawn = Spawn {
+        parent: CALLER,
+        step_id: STEP_ID,
+        task,
+        context,
+        model: &def.model,
+        reasoning: None,
+    };
     let (seed, _) = children::seed(&store, &def, &spawn, None)?;
     let tools = children::tools_for(&def, None).map_err(|e| anyhow!(e))?;
     Ok(Job {

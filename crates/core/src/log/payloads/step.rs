@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{EffectPolicy, FileView, ModelId};
+use crate::definition::Reasoning;
 pub use crate::provider::{Response, StopReason, Usage};
 use crate::{Hash, Seq};
 
@@ -43,6 +44,10 @@ pub struct StepStarted {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelInput {
     pub model: ModelId,
+    /// How hard the model reasons on this call (`core/context.md`). `None`:
+    /// no level, which is every log from before it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<Reasoning>,
     pub request_hash: Hash,
     pub bytes: u64,
 }

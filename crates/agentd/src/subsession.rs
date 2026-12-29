@@ -88,6 +88,7 @@ impl Job {
             task: &self.task,
             context: self.context,
             model: &self.seed.model,
+            reasoning: self.seed.reasoning,
         }
     }
 }
