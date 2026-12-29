@@ -3,6 +3,11 @@
 //! `github_token_minted` (never the token) or `github_mint_failed`; the
 //! first failure of an outage raises `github_app_down`, and the next good
 //! mint ends the outage.
+//!
+//! A failure that is no mint's (the App's installations are not exactly
+//! one) is a `github_mint_failed` row too. The row and the alert name the
+//! installations, for the operator; an agent gets [`MINT_FAILED`], which
+//! names none of them.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -21,6 +26,12 @@ use crate::{Fleet, blocking};
 /// The text of alert `github_app_no_key` ("Failures").
 pub const NO_KEY: &str = "no GitHub App key at /etc/daffy/github-app.pem. Copy it there \
                           (root, 0600) and restart fleetd.";
+
+/// The text of a failed `github-app` mint as an agent sees it: GitHub's
+/// message and the installations' owner logins are in the `github_mint_failed`
+/// row and the `github_app_down` alert, never here.
+pub const MINT_FAILED: &str =
+    "the GitHub App cannot mint a token: alert github_app_down has the details";
 
 /// Kind `github_token_minted`: a token fleetd minted. Never the token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,13 +102,20 @@ impl App {
     }
 
     /// The gateway's token for the App's one installation: the token of a
-    /// `github-app` tool backend, cached as [`App::mint`] is.
+    /// `github-app` tool backend, cached as [`App::mint`] is. A failure to
+    /// find that installation is a failed gateway mint, so its row and its
+    /// alert are there without a restart.
     ///
     /// # Errors
     ///
     /// No installation, more than one, or the mint's.
     pub async fn gateway_token(&self) -> Result<Token, MintError> {
-        let owner = self.tokens.source().inner().sole_owner().await?;
+        let recorded = self.tokens.source();
+        let found = recorded.inner().sole_owner().await;
+        if let Err(e) = &found {
+            recorded.record_failure(Use::Gateway, e).await;
+        }
+        let owner = found?;
         self.gateway(&owner).await
     }
 
@@ -131,6 +149,13 @@ impl<M: Mint> Recorded<M> {
     pub fn inner(&self) -> &M {
         &self.inner
     }
+
+    /// Records a failure that is no mint's (the App's installations are not
+    /// exactly one), as a failed mint of `what`: its `github_mint_failed`
+    /// row, and the alert on the first failure of an outage.
+    pub async fn record_failure(&self, what: Use, error: &MintError) {
+        record_err(&self.fleet, &self.down, what, error).await;
+    }
 }
 
 impl<M: Mint> Mint for Recorded<M> {
@@ -139,56 +164,54 @@ impl<M: Mint> Mint for Recorded<M> {
         let scope = scope.clone();
         Box::pin(async move {
             let minted = inner.mint(what, &scope).await;
-            record(&fleet, &down, what, &scope, &minted).await;
+            match &minted {
+                Ok(token) => record_ok(&fleet, &down, what, &scope, token).await,
+                Err(e) => record_err(&fleet, &down, what, e).await,
+            }
             minted
         })
     }
 }
 
-/// Writes the row of one mint and, on the first failure of an outage, the
-/// alert. A failed write loses the row, never the token.
-async fn record(
-    fleet: &Fleet,
-    down: &AtomicBool,
-    what: Use,
-    scope: &Scope,
-    minted: &Result<Token, MintError>,
-) {
+/// Writes the row of one good mint, which ends an outage. A failed write
+/// loses the row, never the token.
+async fn record_ok(fleet: &Fleet, down: &AtomicBool, what: Use, scope: &Scope, token: &Token) {
+    down.store(false, Ordering::SeqCst);
+    let row = GithubTokenMinted {
+        what,
+        owner: scope.owner.clone(),
+        repositories: scope.full_names(),
+        permissions: scope.permissions.clone(),
+        expires_at: token.expires_at,
+    };
     let f = fleet.clone();
-    match minted {
-        Ok(token) => {
-            down.store(false, Ordering::SeqCst);
-            let row = GithubTokenMinted {
-                what,
-                owner: scope.owner.clone(),
-                repositories: scope.full_names(),
-                permissions: scope.permissions.clone(),
-                expires_at: token.expires_at,
-            };
-            let _ = blocking(move || {
-                f.write(|db| db.append(&Actor::Fleetd, None, &row)).map_err(|e| error_body(&e))
-            })
-            .await;
-        }
-        Err(e) => {
-            let row = GithubMintFailed { what, status: e.status, message: e.message.clone() };
-            let alert = (!down.swap(true, Ordering::SeqCst)).then(|| down_text(e));
-            let _ = blocking(move || {
-                f.write(|db| {
-                    db.append(&Actor::Fleetd, None, &row)?;
-                    if let Some(text) = &alert {
-                        alerts::raise(db, None, "github_app_down", text)?;
-                    }
-                    Ok(())
-                })
-                .map_err(|e| error_body(&e))
-            })
-            .await;
-        }
-    }
+    let _ = blocking(move || {
+        f.write(|db| db.append(&Actor::Fleetd, None, &row)).map_err(|e| error_body(&e))
+    })
+    .await;
 }
 
-/// The text of alert `github_app_down` for `e`.
+/// Writes the row of one failed mint and, on the first failure of an
+/// outage, the alert. A failed write loses the row, never the token.
+async fn record_err(fleet: &Fleet, down: &AtomicBool, what: Use, error: &MintError) {
+    let row = GithubMintFailed { what, status: error.status, message: error.message.clone() };
+    let alert = (!down.swap(true, Ordering::SeqCst)).then(|| down_text(error));
+    let f = fleet.clone();
+    let _ = blocking(move || {
+        f.write(|db| {
+            db.append(&Actor::Fleetd, None, &row)?;
+            if let Some(text) = &alert {
+                alerts::raise(db, None, "github_app_down", text)?;
+            }
+            Ok(())
+        })
+        .map_err(|e| error_body(&e))
+    })
+    .await;
+}
+
+/// The text of alert `github_app_down` for `e`: GitHub's message and the
+/// installations' logins, for the operator. An agent gets [`MINT_FAILED`].
 #[must_use]
 pub fn down_text(e: &MintError) -> String {
     let skew = if e.clock_skew() { " Check the fleet VM's clock." } else { "" };

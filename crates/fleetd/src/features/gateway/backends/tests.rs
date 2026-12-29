@@ -327,8 +327,8 @@ async fn set_switches_a_backend_to_the_app_s_token_and_keeps_its_catalog() {
     w.clock.advance(Duration::from_mins(11));
     fixed.fail();
     let e = refresh(f, "github", Actor::Operator).await.unwrap_err();
-    assert_eq!(e.error, format!("backend github: {}", auth::tests::MINT_FAILED));
-    assert!(w.downs().last().unwrap().text.contains(auth::tests::MINT_FAILED));
+    assert_eq!(e.error, format!("backend github: {}", auth::tests::MINT_FAILED_TEXT));
+    assert!(w.downs().last().unwrap().text.contains(auth::tests::MINT_FAILED_TEXT));
     assert_eq!(holding(w.dir.path(), b"ghs_secret_42"), Vec::<std::path::PathBuf>::new());
 }
 
@@ -361,7 +361,7 @@ async fn a_github_app_url_must_match_mcp_hosts() {
     fixed.fail();
     super::super::use_credential(f, fixed);
     let e = set(f, "github", &w.server.url, Auth::GithubApp, op()).await.unwrap_err();
-    assert_eq!(e.error, format!("backend github: {}", auth::tests::MINT_FAILED));
+    assert_eq!(e.error, format!("backend github: {}", auth::tests::MINT_FAILED_TEXT));
     let kept = endpoint_of(f, "github").await.unwrap();
     assert_eq!(kept, Some((w.server.url.clone(), Auth::Integration)));
     assert!(w.events().iter().all(|(k, _)| k != "tool_backend_set"), "nothing was set");

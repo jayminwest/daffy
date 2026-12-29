@@ -24,7 +24,6 @@ use tokio::sync::mpsc;
 /// The id of the fake's one installation, on account `o`.
 pub const INSTALLATION: u64 = 42;
 
-#[derive(Default)]
 pub struct Fake {
     /// The test key's public half: each JWT must verify with it.
     pub public: Vec<u8>,
@@ -38,6 +37,32 @@ pub struct Fake {
     pub git: Mutex<Vec<String>>,
     /// Each push's body, as it came.
     pub pushed: Mutex<Vec<Vec<u8>>>,
+    /// The installations `GET /app/installations` answers: login, id.
+    pub installs: Mutex<Vec<(String, u64)>>,
+    /// `GET /app/installations` answers 500 while set.
+    pub installs_fail: AtomicBool,
+    /// How many `GET /app/installations` requests it answered.
+    pub fetches: AtomicU32,
+}
+
+impl Default for Fake {
+    fn default() -> Self {
+        Self {
+            public: Vec::new(),
+            minted: AtomicU32::new(0),
+            revoked: Mutex::default(),
+            fail: AtomicBool::new(false),
+            mints: Mutex::default(),
+            git: Mutex::default(),
+            pushed: Mutex::default(),
+            installs: Mutex::new(vec![
+                ("someone-else".to_owned(), 7),
+                ("O".to_owned(), INSTALLATION),
+            ]),
+            installs_fail: AtomicBool::new(false),
+            fetches: AtomicU32::new(0),
+        }
+    }
 }
 
 /// Serves `fake`; its base URL.
@@ -91,11 +116,19 @@ fn assert_jwt(fake: &Fake, h: &HeaderMap) {
 
 async fn installations(State(fake): State<Arc<Fake>>, h: HeaderMap) -> Response {
     assert_jwt(&fake, &h);
-    let body = json!([
-        {"id": 7, "account": {"login": "someone-else"}},
-        {"id": INSTALLATION, "account": {"login": "O"}},
-    ]);
-    (StatusCode::OK, body.to_string()).into_response()
+    fake.fetches.fetch_add(1, Ordering::SeqCst);
+    if fake.installs_fail.load(Ordering::SeqCst) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, json!({"message": "boom"}).to_string())
+            .into_response();
+    }
+    let body: Vec<serde_json::Value> = fake
+        .installs
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(login, id)| json!({"id": id, "account": {"login": login}}))
+        .collect();
+    (StatusCode::OK, serde_json::Value::Array(body).to_string()).into_response()
 }
 
 async fn access_tokens(State(fake): State<Arc<Fake>>, h: HeaderMap, body: String) -> Response {
