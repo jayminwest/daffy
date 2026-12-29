@@ -55,7 +55,7 @@ fn an_ancestors_push_folds_a_descendant_only_until_quiet_passes() {
 fn an_independent_childs_own_budget_alert_is_not_folded() {
     let mut f = fx(&[]);
     let seq = alerts::raise(&mut f.db, Some("pm/lead"), "budget", "own cap").unwrap();
-    assert!(!folded(&f, "pm/lead/sub-7", "budget"), "no ancestor alert is open");
+    assert!(!folded(&f, "pm/lead", "budget"), "no ancestor alert is open");
     let b = alerts::batch(f.db.db(), QUIET, f.clock.now()).unwrap().unwrap();
     assert_eq!(b.push.as_ref().map(|d| d.seq), Some(seq), "its own cap surfaces");
     alerts::done_batch(&mut f.db, &b).unwrap();
@@ -102,10 +102,10 @@ fn a_grandchild_folds_into_the_topmost_open_ancestors_fold() {
     alerts::raise(&mut f.db, Some("pm/lead"), "budget", "the subagent's cap").unwrap();
     let open = ["pm", "pm/lead"];
     let has = |a: &str| open.contains(&a);
-    assert_eq!(folding::topmost("pm/lead/sub-7", &has), Some("pm"));
-    assert_eq!(folding::topmost("pm/lead", &has), Some("pm"));
-    assert_eq!(folding::topmost("pm", &has), None);
-    assert_eq!(folding::topmost("pm-2", &has), None);
+    assert_eq!(folding::topmost("pm/lead/sub-7", has), Some("pm"));
+    assert_eq!(folding::topmost("pm/lead", has), Some("pm"));
+    assert_eq!(folding::topmost("pm", has), None);
+    assert_eq!(folding::topmost("pm-2", has), None);
 }
 
 #[test]

@@ -59,7 +59,7 @@ pub fn ancestor_cap<'a>(caller: &str, budget: Option<&'a str>) -> Option<&'a str
 /// parent's, when both are open.
 #[must_use]
 pub fn topmost(path: &str, has: impl Fn(&str) -> bool) -> Option<&str> {
-    ancestors(path).filter(|a| has(*a)).last()
+    ancestors(path).filter(|a| has(a)).last()
 }
 
 /// Whether an alert about `agent` with `code` folds into an ancestor's open
