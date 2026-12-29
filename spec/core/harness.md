@@ -148,7 +148,7 @@ the `Prefix` (`core/compaction.md`).
 ```rust
 struct PluginRun {
     source: Hash,          // sha256 of the source text
-    runtime: String,       // codemode's runtime string, e.g. rquickjs-0.15.0/sandbox-2
+    runtime: String,       // codemode's runtime string, e.g. rquickjs-0.15.0/sandbox-3
     logs: String,          // console lines in order, "out: " or "err: " first; cut at 4 KB
     duration_ms: u64,
 }

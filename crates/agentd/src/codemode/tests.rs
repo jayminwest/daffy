@@ -220,6 +220,57 @@ fn a_call_the_script_does_not_await_is_answered_before_done() {
     assert_eq!(output(&lines), ["late a.b:{}"]);
 }
 
+/// Every call fails with a `tool_error` of `boom`.
+fn boom(_: &Call) -> gateway::Answer {
+    gateway::Answer { outcome: CallOutcome::ToolError, value: json!("boom") }
+}
+
+/// The error of `execute('a.b')` as call 1, nothing taking the rejection.
+const LOST: &str = "unhandled rejection: execute(\"a.b\") (call 1): ToolError: boom";
+
+/// Two calls, each rejected with nothing taking the rejection.
+const LOST_TWO: &str = "unhandled rejections: execute(\"a.b\") (call 1): ToolError: boom; \
+                        execute(\"c.d\") (call 2): ToolError: boom";
+
+#[test]
+fn a_rejection_nothing_takes_is_the_script_s_error() {
+    let (done, lines) = go(&start("execute('a.b', {k: 1}); return 'ok';"), Fake::new(boom));
+    assert_eq!(done.unwrap(), error(LOST), "the body returned, the call failed");
+    assert_eq!(calls(&lines), [(1, "a.b".into())], "the call ran");
+    let (done, _) = go(&start("execute('a.b'); execute('c.d');"), Fake::new(boom));
+    assert_eq!(done.unwrap(), error(LOST_TWO));
+    let (done, _) = go(&start("execute('a.b'); await execute('c.d');"), Fake::new(boom));
+    assert_eq!(done.unwrap(), error("ToolError: boom"), "a body that failed keeps its error");
+}
+
+#[test]
+fn a_rejection_the_script_takes_is_not_reported() {
+    let taken = "try { await execute('a.b'); } catch (e) { console.log(e.code); } return 1;";
+    let caught = "await execute('a.b').catch((e) => console.log(e.code)); return 1;";
+    let all = "await Promise.all([execute('a.b').catch((e) => console.log(e.code))]); return 1;";
+    let late = "const p = execute('a.b'); await execute('c.d').catch(() => {});
+        try { await p; } catch (e) { console.log('late', e.code); } return 1;";
+    let cases = [
+        (taken, "tool_error"),
+        (caught, "tool_error"),
+        (all, "tool_error"),
+        (late, "late tool_error"),
+    ];
+    for (code, logged) in cases {
+        let (done, lines) = go(&start(code), Fake::new(boom));
+        assert_eq!(done.unwrap(), Done { value: Some(json!(1)), error: None }, "{code}");
+        assert_eq!(output(&lines), [logged], "{code}");
+    }
+}
+
+#[test]
+fn an_awaited_call_that_succeeds_is_unchanged() {
+    let code = "const r = await execute('a.b', {x: 1}); console.log(r); return r;";
+    let (done, lines) = go(&start(code), Fake::echo());
+    assert_eq!(done.unwrap(), Done { value: Some(json!("a.b:{\"x\":1}")), error: None });
+    assert_eq!(output(&lines), ["a.b:{\"x\":1}"]);
+}
+
 #[test]
 fn date_is_frozen_and_math_random_follows_the_seed() {
     let code = "const a = [Date.now(), new Date().getTime(), Date(), new Date(0).getTime()];

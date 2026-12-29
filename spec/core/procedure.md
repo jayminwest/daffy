@@ -354,7 +354,7 @@ Wire details (daffy-88b574; types in `daffy_core::procedure::wire`):
   `script_error`). The runner reports `{error: {code, message}}`; a
   child that ends with no `done` line is `{lost}`.
 - The child's runtime string (`heartbeat.runtime`) is
-  `rquickjs-0.15.0/sandbox-2/procedure-1`.
+  `rquickjs-0.15.0/sandbox-3/procedure-1`.
 - An agent call runs in `agentd proc-call --data <dir>` with `call.json`
   (`{run, n, tries, definition, prompt}`) under `--root`
   (`/var/lib/daffy-proc`): a subsession's loop (`Options::subsession`)
