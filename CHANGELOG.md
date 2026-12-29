@@ -47,6 +47,7 @@ bullet with the area in bold.
 
 ### Changed
 
+- **Scripts**: the script runtime is rquickjs 0.15.0, whose engine snapshot has the fixes for the memory-safety advisories against 0.14.0. The runtime string is now `rquickjs-0.15.0/sandbox-2` (`rquickjs-0.15.0/sandbox-2/procedure-1` for a procedure's child), so a script step that was cut off under the old runtime does not replay after the upgrade.
 - **CI**: job `diagnose` reads the trigger URL from the secret `DAFFY_PROC_URL`, not from a variable, since it names the fleet's host: run `gh secret set DAFFY_PROC_URL` and delete the variable; until then the job does nothing. The Attic cache step masks the cache server's bare host (and host:port) in the job's logs and its curl and `attic` commands print nothing, so a host that does not resolve is no longer named. (daffy-b59e)
 - **CI**: the Attic cache's URL is read from the secret `ATTIC_ENDPOINT`, not from a variable, so logs mask it. Set the secret before the next run; until then `vm-tests` uses the GitHub Actions cache. (daffy-bbc64d)
 - **Agents**: `agents/pm.toml` holds placeholder Slack ids. Put the real ids in the copy you push (`docs/runbooks/definitions.md`); never push the repo file as it is. (daffy-bbc64d)

@@ -122,7 +122,7 @@ fn sample(full: bool) -> Vec<EventKind> {
                 full,
                 crate::plugin::PluginRun {
                     source: Hash::of(b"return { verdict: 'allow' };"),
-                    runtime: "rquickjs-0.14.0/sandbox-2".into(),
+                    runtime: "rquickjs-0.15.0/sandbox-2".into(),
                     logs: "out: ok".into(),
                     duration_ms: 3,
                 },

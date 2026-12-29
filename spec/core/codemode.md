@@ -95,7 +95,7 @@ epoch and the request headers. agentd does not send it.
 own. `result` is capped at `gateway.max_result` (`fleetd/gateway.md`).
 
 `runtime` names the script runtime and its version, for example
-`rquickjs-0.14.0/sandbox-2`. A replay with another `runtime` does not run
+`rquickjs-0.15.0/sandbox-2`. A replay with another `runtime` does not run
 (see "Replay").
 
 ### Call results
