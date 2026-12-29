@@ -40,7 +40,7 @@ impl Identity {
         match self {
             // Fewer as the tools grow: the prefix keeps the size the fixtures
             // were recorded at, so their compactions fall where they did.
-            Self::Cached => 82,
+            Self::Cached => 80,
             Self::Short => 0,
         }
     }
@@ -51,7 +51,7 @@ impl Identity {
     /// after it is well under `compact_at`.
     fn compact_at(self) -> String {
         let tokens = match self {
-            Self::Cached => 8680,
+            Self::Cached => 8600,
             Self::Short => 4900,
         };
         format!("compaction.compact_at = {tokens}\n")
