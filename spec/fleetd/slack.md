@@ -284,6 +284,7 @@ Output follows `cli.md`.
 | Failure | Behavior |
 |---|---|
 | fleetd down | Slack retries each event 3 times over about 1 h. After that the event is lost. After many failures Slack may turn off the app's events and email the workspace admin; `daffy slack status` shows the last event time. |
+| The exe.dev edge cannot reach fleetd | The agent's poll or ack gets a 502, 503 or 504 from the edge, which the queue never answers itself: agentd's error and its `channel_down` name the integration proxy, not fleetd, and keep the edge's reason (`agentd/channels/slack.md`, "Inbound"). |
 | Agent down | Rows wait in `inbound`. The agent gets them when it polls. |
 | Configuration token rotation fails (refresh token used or revoked) | `daffy slack add` fails: `the Slack configuration token is no longer valid. Make a new one at api.slack.com/apps (Your App Configuration Tokens) and run daffy slack config-token.` |
 | `daffy-exe-api` cannot add the integration | `state` stays `installed`. The command prints exe.dev's error and: `run daffy slack add <agent> again after the daffy-exe-api token allows integrations add.` The bot token is gone; the next run re-installs (one more click). |

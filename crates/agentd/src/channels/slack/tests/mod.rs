@@ -353,6 +353,51 @@ fn a_fleetd_down_for_down_alert_raises_channel_down_once() {
     fx.deliver(&e).unwrap();
 }
 
+/// daffy-13a2e0: a 503 on the poll is the exe.dev integration proxy's
+/// answer, not fleetd's, so the alert names the proxy and keeps its body.
+#[test]
+fn channel_down_names_the_integration_proxy_for_a_503() {
+    let fx = SlackFx::with("channels.down_alert = \"1m\"");
+    let body = "integration service unreachable (trace 7f3a)";
+    fx.fleetd.0.lock().unwrap().proxy = Some(body.into());
+    std::thread::sleep(Duration::from_millis(100));
+    fx.clock.advance(Duration::from_mins(5));
+    until("channel_down", || !fx.alerts.lock().unwrap().is_empty()).unwrap();
+    let alerts = fx.alerts.lock().unwrap().clone();
+    let text = &alerts[0].text;
+    assert!(text.starts_with("channel slack is down since"), "{text}");
+    assert!(text.contains("exe.dev integration proxy in front of fleetd"), "{text}");
+    assert!(text.contains(body), "{text}");
+    assert!(!text.contains(": fleetd answered"), "{text}");
+}
+
+#[test]
+fn channel_down_names_fleetd_for_its_own_answer() {
+    let fx = SlackFx::with("channels.down_alert = \"1m\"");
+    fx.fleetd.0.lock().unwrap().failing = true;
+    std::thread::sleep(Duration::from_millis(100));
+    fx.clock.advance(Duration::from_mins(5));
+    until("channel_down", || !fx.alerts.lock().unwrap().is_empty()).unwrap();
+    let alerts = fx.alerts.lock().unwrap().clone();
+    let text = &alerts[0].text;
+    assert!(text.contains("fleetd answered 500 to the poll: down"), "{text}");
+    assert!(!text.contains("integration proxy"), "{text}");
+}
+
+/// The ack is the other answer of the queue: its 503 is the proxy's too.
+#[test]
+fn channel_down_names_the_integration_proxy_for_a_failed_ack() {
+    let mut fx = SlackFx::with("channels.down_alert = \"1m\"");
+    let e = fx.event("m1", OPERATOR, "hi", None);
+    fx.fleetd.0.lock().unwrap().proxy_acks = true;
+    fx.fleetd.push(&e);
+    std::thread::sleep(Duration::from_millis(200));
+    fx.clock.advance(Duration::from_mins(5));
+    until("channel_down", || !fx.alerts.lock().unwrap().is_empty()).unwrap();
+    let text = fx.alerts.lock().unwrap()[0].text.clone();
+    assert!(text.contains("answered 503 to the ack"), "{text}");
+}
+
 #[test]
 fn a_send_with_files_posts_the_keyed_text_then_shares_the_files_in_its_thread() {
     let fx = SlackFx::new();

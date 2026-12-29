@@ -704,8 +704,10 @@ Every core module builds on these. Reuse them; do not add parallel types.
   reads and writes; `receive` is
   step 5 of "Event requests" in one transaction. No bot token is ever
   written. `fleet::inbound`: the family-generic queue (`enqueue`,
-  `pending`, `ack` scoped to the agent, `depth`) and its wire types
-  (`Item`, `Batch`, `Ack`).
+  `pending`, `ack` scoped to the agent, `depth`), its wire types
+  (`Item`, `Batch`, `Ack`), and `answered`, the error text of a poll or ack
+  that came back with a status (the exe.dev integration proxy's for 502,
+  503 and 504, fleetd's own otherwise).
 - `fleet::dashboard_channel` (`fleetd/dashboard.md`, "The dashboard
   channel"): the `dashboard` family's rules for both sides. `send(db,
   replica, &Post {agent, user, msg_id, text}, max_text, now) ->

@@ -49,6 +49,32 @@ pub struct Ack {
     pub ids: Vec<i64>,
 }
 
+/// The statuses the exe.dev integration proxy in front of fleetd answers
+/// itself when it cannot reach fleetd: 502, 503 and 504. The queue answers
+/// 200, 204, a 4xx refusal or 500, never one of these.
+const PROXY: [u16; 3] = [502, 503, 504];
+
+/// The error text of a poll or an ack (`doing`, such as `the poll`) that
+/// came back with `status` and its body `body`. A 502, 503 or 504 is the
+/// answer of the exe.dev integration proxy in front of fleetd, not fleetd's,
+/// so the text names the proxy: an operator sent to fleetd for the proxy's
+/// 503 found nothing wrong there (daffy-13a2e0). `body` stays as it came:
+/// it carries the proxy's reason and its trace id.
+#[must_use]
+pub fn answered(doing: &str, status: u16, body: &str) -> String {
+    let body = body.trim();
+    let tail = if body.is_empty() { String::new() } else { format!(": {body}") };
+    if PROXY.contains(&status) {
+        format!(
+            "the exe.dev integration proxy in front of fleetd answered {status} to {doing}{tail}. \
+             fleetd itself did not answer. Check the fleetd integration (ssh exe.dev \
+             integrations list) and status.exe.dev."
+        )
+    } else {
+        format!("fleetd answered {status} to {doing}{tail}")
+    }
+}
+
 /// Queues `event` for `agent`. Call it in the transaction that decided it.
 ///
 /// # Errors
@@ -112,4 +138,29 @@ pub fn depth(db: &Connection, agent: &str) -> Result<u64> {
     let n: i64 =
         db.query_row("SELECT COUNT(*) FROM inbound WHERE agent = ?1", [agent], |r| r.get(0))?;
     Ok(u64::try_from(n).unwrap_or(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_proxy_answer_names_the_integration_and_keeps_the_body() {
+        let e = answered("the poll", 503, " integration service unreachable (trace 7f3a)\n");
+        assert!(e.contains("exe.dev integration proxy in front of fleetd"), "{e}");
+        assert!(e.contains("answered 503 to the poll"), "{e}");
+        assert!(e.contains("integration service unreachable (trace 7f3a)."), "{e}");
+        assert!(e.contains("ssh exe.dev integrations list"), "{e}");
+        assert!(e.ends_with("status.exe.dev."), "{e}");
+        assert!(!e.starts_with("fleetd"), "{e}");
+    }
+
+    #[test]
+    fn a_direct_answer_names_fleetd_and_has_no_proxy_hint() {
+        let e = answered("the ack", 500, " refused \n");
+        assert_eq!(e, "fleetd answered 500 to the ack: refused");
+        assert!(!e.contains("integration proxy"), "{e}");
+        // No body: no dangling colon.
+        assert_eq!(answered("the poll", 204, ""), "fleetd answered 204 to the poll");
+    }
 }
