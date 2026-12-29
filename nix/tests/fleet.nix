@@ -49,6 +49,7 @@ let
     vmPoll = { flag = "--vm-poll"; value = "30s"; };
     silentAfter = { flag = "--silent-after"; value = "2m"; };
     alertQuiet = { flag = "--alert-quiet"; value = "5m"; };
+    providerDownAfter = { flag = "--provider-down-after"; value = "1m"; };
     slackUrl = { flag = "--slack-url"; value = "http://slack.example.com"; };
     exeApiUrl = { flag = "--exe-api-url"; value = "http://daffy-exe-api.int.exe.xyz"; };
     notifyUrl = { flag = "--notify-url"; value = "http://notify.int.exe.xyz/"; };

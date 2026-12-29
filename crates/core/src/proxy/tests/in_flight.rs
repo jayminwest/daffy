@@ -16,6 +16,7 @@ fn call(fx: &Fx, path: &str, step: Seq, bytes: &[u8]) -> Call {
         step_id: step.get(),
         started_at: fx.clock.now(),
         model: "m4".into(),
+        pinned: None,
         request_hash: Hash::of(bytes),
         bytes: bytes.len() as u64,
         run: None,

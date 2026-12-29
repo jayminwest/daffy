@@ -99,7 +99,7 @@ pub fn ack_code(
 
 /// As [`ack`], in `tx`. Every seq is checked before the first write, so a
 /// refusal (the inner `Err`) has written nothing.
-pub(super) fn ack_in(
+pub(crate) fn ack_in(
     tx: &mut FleetTx<'_>,
     seqs: &[Seq],
     by: &Actor,

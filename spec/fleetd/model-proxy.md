@@ -256,6 +256,7 @@ CREATE TABLE model_calls (
   started_at    INTEGER NOT NULL,      -- ms
   duration_ms   INTEGER,
   model         TEXT NOT NULL,
+  pinned        TEXT,                  -- the body's provider.order[0], the upstream it pins
   request_hash  TEXT NOT NULL,
   bytes         INTEGER NOT NULL,
   status        INTEGER,               -- HTTP status to agentd; NULL if the stream broke
@@ -285,6 +286,45 @@ CREATE INDEX model_calls_agent_time ON model_calls(agent, started_at);
   breaks, when agentd goes away (also before the upstream answers), and
   by the start-up recovery after a crash, which counts it at 0.
 - The dashboard reads this table for cost, tokens and cache hit rate (M4).
+
+### Provider down (daffy-9df7da)
+
+O26's other half. agentd already retries a down provider with no limit
+(`core/step.md`), so fleetd keeps the fleet's own view of the outage and
+tells the operator once, not once per agent:
+
+```sql
+CREATE TABLE provider_down (        -- one row per upstream whose calls fail
+  upstream    TEXT PRIMARY KEY,     -- the pinned upstream
+  since       INTEGER NOT NULL,     -- the first failed call's started_at
+  alert_seq   INTEGER,              -- its provider_down alert, once raised
+  last_status INTEGER,              -- the newest failure's status
+  last_error  TEXT                  -- and its upstream_error
+);
+```
+
+- A forwarded call's row records the upstream the body pinned (`pinned`,
+  check 5). A call that ends in the upstream-down class (a status of 429,
+  500, 502-504 or 529, or a stream `error` event) opens the outage of that
+  upstream, or refreshes its last error. A call whose stream broke (no
+  status) changes nothing: it says nothing about the upstream.
+- The first failed call's `started_at` is the outage's `since`. The next
+  call pinned to that upstream that answers ends it: any status other
+  than the upstream-down class is an answer, so a 400 also says the
+  upstream is up.
+- When the outage is `supervision.provider_down_after` old (default `2m`,
+  `daffy.fleet.providerDownAfter`), fleetd raises one `provider_down`
+  alert about the fleet (no agent): `upstream <u> has failed since <time>
+  for <n> agents (<names>). Last error: <status> <upstream_error>. The
+  agents wait and go on by themselves.` The row keeps the alert's seq, so
+  a later look and a fleetd restart raise nothing again.
+- The answering call acks that alert, by `fleetd`, with the note
+  `answered again at <time> after <duration>`, and clears the row. A
+  later failure is a new outage and raises a fresh alert.
+- `provider_down::outages(db)` is the read the dashboard's waiting view
+  takes (`fleetd/dashboard.md`, "Agent status"): per upstream, its
+  `since`, its alert seq, the agents whose calls failed in it and its last
+  error. `provider_down::is_down(db, upstream)` answers for one upstream.
 
 ### Kill switch
 
@@ -321,6 +361,8 @@ The gateway (M5) reads the same switch.
 8. A call is forwarded only if `x-daffy-agent` names the VM's agent or a
    descendant of it, and no ancestor of the caller is held
    (`core/children.md`, invariants 8 and 9).
+9. One `provider_down` alert per upstream outage, and none before the
+   outage is `supervision.provider_down_after` old.
 
 ## Failures
 
@@ -392,6 +434,18 @@ The gateway (M5) reads the same switch.
   its room is its agent's own budget.
 - Given upstream answers 529, then agentd gets 529 with
   `x-daffy-upstream: 1`.
+- Given a call pinned to `anthropic` that answers 529, then `provider_down`
+  holds `anthropic`; after `supervision.provider_down_after`, fleetd raises
+  one fleet `provider_down` alert naming the upstream, the waiting agents
+  and the last error, and a second look raises nothing.
+- Given two agents whose calls to one upstream fail, then one alert names
+  both agents, not one alert each.
+- Given a second upstream whose calls fail, then it has its own outage and
+  its own alert.
+- Given the upstream answers again, then the outage clears and its alert
+  is acked `answered again at <time> after <duration>`; a later failure
+  raises a fresh alert.
+- Given a call whose stream broke, then no outage opens or ends.
 - Given agentd sends `authorization` and `x-daffy-step`, then neither
   reaches upstream.
 - Given a request with no `X-Exedev-Source-Vm`, then 401, and no

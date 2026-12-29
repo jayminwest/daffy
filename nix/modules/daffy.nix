@@ -134,6 +134,8 @@ in
       silentAfter = fleetOption duration "90s"
         "supervision.silent_after (fleetd --silent-after): 3 x replication.heartbeat.";
       alertQuiet = fleetOption duration "10m" "supervision.alert_quiet (fleetd --alert-quiet).";
+      providerDownAfter = fleetOption duration "2m"
+        "supervision.provider_down_after: an upstream outage this old raises `provider_down` (fleetd --provider-down-after).";
       replicaWait = fleetOption duration "5s" "proxy.replica_wait (fleetd --replica-wait).";
       upstream = fleetOption url "https://llm.int.exe.xyz/openrouter/v1/messages"
         "The model upstream: the `llm` integration's Anthropic-shape endpoint (fleetd --upstream).";
@@ -619,6 +621,7 @@ in
               "--vm-poll" fleet.vmPoll
               "--silent-after" fleet.silentAfter
               "--alert-quiet" fleet.alertQuiet
+              "--provider-down-after" fleet.providerDownAfter
               "--notify-url" fleet.notifyUrl
               "--disk-alert" fleet.diskAlert
               "--dashboard-url" fleet.dashboardUrl

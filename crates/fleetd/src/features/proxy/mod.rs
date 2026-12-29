@@ -43,6 +43,7 @@ use daffy_core::control::ErrorBody;
 use daffy_core::fleet::procedures::budget;
 use daffy_core::fleet::{Actor, FleetError};
 use daffy_core::proxy::calls::{self, Call};
+use daffy_core::proxy::provider_down;
 use daffy_core::proxy::{self, ATTEMPT, Body, Refusal, STEP, Stop};
 use daffy_core::units::Usd;
 use daffy_core::{Hash, Seq, replica};
@@ -67,6 +68,8 @@ const MAX_REQUEST: usize = 32 * 1024 * 1024;
 const POLL: Duration = Duration::from_millis(20);
 /// How often the budget task looks for room.
 const BUDGET_TICK: Duration = Duration::from_millis(500);
+/// How often the outage task looks for an outage old enough to alert.
+const OUTAGE_TICK: Duration = Duration::from_millis(500);
 
 #[derive(Clone)]
 struct Proxy {
@@ -88,6 +91,7 @@ fn mount(fleet: &Fleet) -> Parts {
         .with_state(p);
     let op_fleet = fleet.clone();
     let task_fleet = fleet.clone();
+    let outage_fleet = fleet.clone();
     Parts::new()
         .agent(routes)
         .op("fleet_budget", move |v| {
@@ -95,6 +99,7 @@ fn mount(fleet: &Fleet) -> Parts {
             async move { blocking(move || fleet_budget(&fleet, v)).await }
         })
         .task(budget_task(task_fleet))
+        .task(outage_task(outage_fleet))
 }
 
 async fn messages(State(p): State<Proxy>, vm: Vm, headers: HeaderMap, body: Bytes) -> Response {
@@ -105,12 +110,14 @@ async fn messages(State(p): State<Proxy>, vm: Vm, headers: HeaderMap, body: Byte
     let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
     let step = header(STEP).and_then(|s| s.trim().parse().ok()).unwrap_or(0);
     let attempt: Option<u32> = header(ATTEMPT).and_then(|s| s.trim().parse().ok());
+    let parsed = Body::parse(&body);
     let call = Call {
         path: who.path(),
         run: who.run().map(|r| r.path.run()),
         step_id: step,
         started_at: p.fleet.clock().now(),
-        model: Body::parse(&body).model.unwrap_or_default(),
+        model: parsed.model.unwrap_or_default(),
+        pinned: parsed.provider.and_then(|p| p.order).and_then(|o| o.into_iter().next()),
         request_hash: Hash::of(&body),
         bytes: body.len() as u64,
     };
@@ -263,6 +270,23 @@ async fn budget_task(fleet: Fleet) {
             let now = f.clock().now();
             let data = f.data().to_path_buf();
             f.write(|db| calls::resume_due(db, now, &data)).map_err(|e: FleetError| error_body(&e))
+        })
+        .await;
+    }
+}
+
+/// Raises the fleet's `provider_down` alert of each upstream outage that is
+/// `supervision.provider_down_after` old, until fleetd stops (O26).
+async fn outage_task(fleet: Fleet) {
+    loop {
+        tokio::time::sleep(OUTAGE_TICK).await;
+        let f = fleet.clone();
+        let after = fleet.settings().provider_down_after;
+        let _ = blocking(move || {
+            let now = f.clock().now();
+            f.write(|db| provider_down::sweep(db, now, after))
+                .map(drop)
+                .map_err(|e: FleetError| error_body(&e))
         })
         .await;
     }
