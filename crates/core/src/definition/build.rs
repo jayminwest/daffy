@@ -12,7 +12,7 @@ use super::read::Reader;
 use super::{
     Background, Bash, Channels, Children, CliChannel, Codemode, Compaction, Context, Definition,
     DefinitionSync, Family, FieldError, Files, Hooks, Limits, Loop, Operator, Plugins, Provider,
-    Replication, State, Tools, hooks,
+    Replication, RequireView, State, Tools, hooks,
 };
 use crate::channels::Address;
 use crate::fleet::AgentName;
@@ -106,7 +106,7 @@ pub(super) fn build(root: &toml::Table, errors: &mut Vec<FieldError>) -> Definit
     let state = State { path: path(&mut r, "state.path", "~/state.md") };
     // agentd/files.md
     let files = Files {
-        require_view: r.bool("files.require_view", true),
+        require_view: require_view(&mut r),
         git: r.bool("files.git", true),
         max_hash_bytes: r.size("files.max_hash_bytes", Size(100 * MB)),
     };
@@ -247,6 +247,34 @@ fn cache_ttl(r: &mut Reader<'_>) -> Duration {
         }
         None => default,
     }
+}
+
+/// `files.require_view`: `true` or `"always"`, `"stale"`, `false` or
+/// `"off"` (`agentd/files.md`, "guard"). `Always` by default.
+fn require_view(r: &mut Reader<'_>) -> RequireView {
+    let Some(v) = r.get("files.require_view").cloned() else {
+        return RequireView::Always;
+    };
+    let mode = match &v {
+        Value::Boolean(true) => Some(RequireView::Always),
+        Value::Boolean(false) => Some(RequireView::Off),
+        Value::String(s) => match s.as_str() {
+            "always" => Some(RequireView::Always),
+            "stale" => Some(RequireView::Stale),
+            "off" => Some(RequireView::Off),
+            _ => None,
+        },
+        _ => None,
+    };
+    mode.unwrap_or_else(|| {
+        r.fail(
+            "files.require_view",
+            Some(&v),
+            "is not a setting",
+            "\"always\", \"stale\", \"off\", or true, false",
+        );
+        RequireView::Always
+    })
 }
 
 /// A string field that `ok` accepts.

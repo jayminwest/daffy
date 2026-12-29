@@ -500,6 +500,28 @@ fn operator_slack_is_a_user_id_and_required_with_slack() {
 }
 
 #[test]
+fn require_view_is_a_bool_or_one_of_three_names() {
+    let mode = |v: &str| {
+        let toml = plus(&format!("[files]\nrequire_view = {v}"));
+        parse(&toml).unwrap().files.require_view
+    };
+    assert_eq!(parse(M0).unwrap().files.require_view, RequireView::Always);
+    assert_eq!(mode("true"), RequireView::Always);
+    assert_eq!(mode("\"always\""), RequireView::Always);
+    assert_eq!(mode("\"stale\""), RequireView::Stale);
+    assert_eq!(mode("\"off\""), RequireView::Off);
+    assert_eq!(mode("false"), RequireView::Off);
+    let e = errors(&plus("[files]\nrequire_view = \"sometimes\""));
+    assert_eq!(
+        e,
+        ["files.require_view = \"sometimes\": is not a setting. Valid: \"always\", \"stale\", \
+          \"off\", or true, false."]
+    );
+    let e = errors(&plus("[files]\nrequire_view = 1"));
+    assert!(e.iter().any(|l| l.starts_with("files.require_view = 1: is not a setting")), "{e:?}");
+}
+
+#[test]
 fn slack_allow_from_defaults_to_the_operator_and_agents() {
     let def = parse(&plus("slack = \"U0123\"")).unwrap();
     let slack = &def.channels.families["slack"];

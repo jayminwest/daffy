@@ -251,9 +251,25 @@ pub struct State {
 /// `[files]` (`agentd/files.md`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Files {
-    pub require_view: bool,
+    pub require_view: RequireView,
     pub git: bool,
     pub max_hash_bytes: Size,
+}
+
+/// `files.require_view` (`agentd/files.md`, "guard"): which refusals a
+/// `write` or an `edit` of an existing file gets. `true` is `Always` and
+/// `false` is `Off`; the three names are the settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RequireView {
+    /// Refuse a file that changed since the model last read it, and one
+    /// that the model never read in this context.
+    Always,
+    /// Refuse only a file that changed since the model last read it. A
+    /// file the model never read is the model's to write.
+    Stale,
+    /// Refuse neither: `write` and `edit` run whatever the model last saw.
+    Off,
 }
 
 /// `[loop]` (`agentd/loop.md`).

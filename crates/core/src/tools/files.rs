@@ -53,7 +53,10 @@ pub trait Files: Send + Sync {
     fn header(&self, view: &FileView) -> String;
 
     /// Called by `write` (with its `content`) and `edit` (with `None`)
-    /// before the effect.
+    /// before the effect. It refuses two things (`agentd/files.md`, "guard"):
+    /// a file that changed since the model's last view of it, and a file the
+    /// model never read in this context. `files.require_view` says which of
+    /// the two a definition keeps.
     ///
     /// # Errors
     ///

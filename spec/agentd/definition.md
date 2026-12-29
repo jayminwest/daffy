@@ -74,7 +74,7 @@ shows the value and an example with a unit.
 | `hooks.path` | string | no | `core/hooks.md` |
 | `plugins.memory_max` | size | no | `core/harness.md` |
 | `state.path` | path | no | `core/state.md` |
-| `files.require_view` | bool | no | `agentd/files.md` |
+| `files.require_view` | `always`, `stale`, `off`, or bool | no | `agentd/files.md` |
 | `files.git` | bool | no | `agentd/files.md` |
 | `files.max_hash_bytes` | size | no | `agentd/files.md` |
 | `loop.max_parallel` | integer | no | `agentd/loop.md` |

@@ -18,7 +18,7 @@ mod table;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use daffy_core::definition::Definition;
+use daffy_core::definition::{Definition, RequireView};
 use daffy_core::log::payloads::{ChangeCause, FileChanged, FileHash, StepKind};
 use daffy_core::log::{self, EventKind, NewEvent, Projection, StepLink, Store, Tx};
 use daffy_core::state;
@@ -35,8 +35,8 @@ use table::Row;
 pub struct Config {
     /// `state.path`, absolute, symlinks resolved.
     pub state_path: PathBuf,
-    /// `files.require_view`: `write` and `edit` need a current view.
-    pub require_view: bool,
+    /// `files.require_view`: which refusals `write` and `edit` get.
+    pub require_view: RequireView,
     /// `files.git`: add `GitInfo` to views.
     pub git: bool,
     /// `files.max_hash_bytes`: larger files are tracked by size and mtime.
@@ -245,10 +245,20 @@ impl Tracker {
     }
 
     /// The guard after the path exists and its view is required.
-    fn guard_existing(&self, path: &Path, now: &Seen) -> log::Result<Result<(), String>> {
+    /// `allow_unread` (`files.require_view = "stale"`): a file with no view at
+    /// or after the head passes, and only a changed file is refused.
+    fn guard_existing(
+        &self,
+        path: &Path,
+        now: &Seen,
+        allow_unread: bool,
+    ) -> log::Result<Result<(), String>> {
         let reader = self.reader.lock().unwrap_or_else(PoisonError::into_inner);
         let row = table::row(reader.db(), path)?;
         let Some((row, view_seq)) = row.and_then(|r| r.view_seq.map(|v| (r, v))) else {
+            if allow_unread {
+                return Ok(Ok(()));
+            }
             return Ok(Err(format!(
                 "you have not read {} in this context. Read it, then try again.",
                 path.display()
@@ -325,7 +335,7 @@ impl Files for Tracker {
     }
 
     fn guard(&self, path: &Path, content: Option<&[u8]>) -> Result<(), String> {
-        if !self.config.require_view {
+        if self.config.require_view == RequireView::Off {
             return Ok(());
         }
         // A file that does not exist needs no view. A path that is not a
@@ -337,7 +347,8 @@ impl Files for Tracker {
         if content.is_some_and(|c| FileHash::Content(Hash::of(c)) == now.hash) {
             return Ok(());
         }
-        self.guard_existing(&path, &now).unwrap_or_else(|e| {
+        let allow_unread = self.config.require_view == RequireView::Stale;
+        self.guard_existing(&path, &now, allow_unread).unwrap_or_else(|e| {
             Err(format!("cannot check your last view of {}: {e}. Try again.", path.display()))
         })
     }

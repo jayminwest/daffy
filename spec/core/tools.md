@@ -121,8 +121,9 @@ Rules for the built-in tools:
   and `list_children`: inputs, outputs and the verify check are in
   `core/children.md`, "Tools". A spawn is a start step, as a background
   job is: the step completes at once, and the result comes later as an
-  inbox item (A7). The description of each spawn tool holds the text of
-  `core/children.md`, "Choosing a kind" (A18).
+  inbox item (A7). The description of each spawn tool says what it
+  starts; the identity text of an agent that can spawn has the two kinds
+  and the test of `core/children.md`, "Choosing a kind" (A18).
 - **Effect policies.** Decided in O9. Neither the model nor the definition
   can change a policy.
 
