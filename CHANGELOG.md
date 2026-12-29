@@ -93,6 +93,7 @@ bullet with the area in bold.
 
 ### Fixed
 
+- **Gateway**: a `github-app` tool backend's `tool_backend_down` alert now names the credential it needs: the App key and installation (`daffy github status`), not an exe.dev integration, which that backend does not use. (daffy-d49ffa)
 - **Dashboard**: on a phone a stacked table's button ends the row's first text line, centered on it, instead of taking a line of its own: an agent's Harness and a procedure's Versions are each about 300 px shorter on the stress fixture, `/alerts` about 90 px. A row whose only text column is hidden on a phone (the `/tools` Backends URL) keeps its buttons beside its short cells. (daffy-a6632a)
 - **Dashboard**: the Model page's "Last 50 calls" charts label fewer calls when the step numbers are long (`step 11612`), so the labels no longer run into each other at 700 px; and "Steps by model" no longer draws a bar with no name for a request refused before it named a model, so an agent that called one model has no such chart. (daffy-6f362d)
 - **Dashboard**: the Fleet heatmap's days are all one width at any range and screen width (with 44 days the last day was half a pixel wider); a child's Context page says its prefix was seeded by the parent under "Next compaction" instead of `prefix of ,`, and shows the first identity line that changes, not an unchanged first line; an empty `state.md` no longer draws an empty box under its line. (daffy-79e9af)

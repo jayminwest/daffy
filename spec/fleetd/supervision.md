@@ -312,7 +312,7 @@ The texts of fleetd's own alerts on the fleet (no agent):
 |---|---|
 | `disk_low` | `<data> has <n>% free. The limit is <diskAlert>.` |
 | `exe_api_down` | `fleetd cannot reach daffy-exe-api: VM and unit states are unknown, so a silent agent stays silent. Check the integration on the fleet VM (exe.dev integrations).` |
-| `tool_backend_down` | `backend <name> failed its refresh: <error>. Its catalog stays as it was. Check its integration on the fleet VM (exe.dev integrations), then run daffy tools refresh <name>.` (`fleetd/gateway.md`, "Refresh") |
+| `tool_backend_down` | `backend <name> failed its refresh: <error>. Its catalog stays as it was. ` then, by the backend's `auth`: for `integration`, `Check its integration on the fleet VM (exe.dev integrations), then run daffy tools refresh <name>.`; for `github-app`, `Check its GitHub App auth on the fleet VM: the App key and installation (daffy.fleet.githubApp.appId, daffy github status), then run daffy tools refresh <name>.` (`fleetd/gateway.md`, "Refresh") |
 
 ### Start
 

@@ -178,8 +178,11 @@ async fn endpoint_of(fleet: &Fleet, name: &str) -> Result<Option<(String, Auth)>
 /// leaves the catalog as it was, and raises `tool_backend_down` when the
 /// backend had no error before (once per outage). A `github-app` backend
 /// with no token, or a URL that fails [`auth::refusal`], fails so too and
-/// sends nothing. The built-in backend `fleet` lists nothing: its refresh
-/// writes this binary's compiled list, and cannot fail as a backend's.
+/// sends nothing. The alert's hint names the credential that `auth` uses:
+/// an exe.dev integration, or for `github-app` the App's key and
+/// installation (`daffy github status`). The built-in backend `fleet`
+/// lists nothing: its refresh writes this binary's compiled list, and
+/// cannot fail as a backend's.
 ///
 /// # Errors
 ///
@@ -217,12 +220,29 @@ pub async fn refresh(fleet: &Fleet, name: &str, actor: Actor) -> Result<Counts, 
     .await?;
     if first {
         let text = format!(
-            "backend {name} failed its refresh: {why}. Its catalog stays as it was. Check its integration on the fleet VM (exe.dev integrations), then run daffy tools refresh {name}."
+            "backend {name} failed its refresh: {why}. Its catalog stays as it was. {}",
+            down_hint(name, how)
         );
         let quiet = fleet.settings().alert_quiet;
         supervision::raise_every(fleet, None, TOOL_BACKEND_DOWN, text, quiet).await;
     }
     Err(ErrorBody::new("backend", format!("backend {name}: {why}"), None))
+}
+
+/// The hint of a [`TOOL_BACKEND_DOWN`] alert: where to look for the
+/// credential that `auth` uses, then the refresh that clears the error.
+fn down_hint(name: &str, auth: Auth) -> String {
+    match auth {
+        Auth::Integration => format!(
+            "Check its integration on the fleet VM (exe.dev integrations), then run daffy tools \
+             refresh {name}."
+        ),
+        Auth::GithubApp => format!(
+            "Check its GitHub App auth on the fleet VM: the App key and installation \
+             (daffy.fleet.githubApp.appId, daffy github status), then run daffy tools \
+             refresh {name}."
+        ),
+    }
 }
 
 /// [`refresh`] of every backend, in name order (`daffy tools refresh`
