@@ -100,6 +100,33 @@ fn open_never_creates_a_db() {
     assert!(!path.exists());
 }
 
+/// `core/log.md`, "Blobs" rule 9: a DB from a newer binary is refused at
+/// `open`, before any read or write. This binary would read an image body
+/// as text, and its next compaction would delete the blob a later binary
+/// needs.
+#[test]
+fn a_db_from_a_newer_schema_is_refused_at_open_with_both_versions() {
+    let (fx, store) = fixture();
+    drop(store);
+    let newer = schema::version() + 1;
+    let conn = Connection::open(&fx.path).unwrap();
+    conn.pragma_update(None, "user_version", newer).unwrap();
+    drop(conn);
+
+    let err = Store::open(&fx.path, fx.clock.clone()).err().unwrap();
+    assert_eq!(err.code(), "log_too_new");
+    let msg = err.to_string();
+    assert!(msg.contains(&format!("schema version {newer}")), "{msg}");
+    assert!(msg.contains(&format!("this binary's {}", schema::version())), "{msg}");
+    assert!(err.hint().unwrap().contains("newer agentd"));
+
+    // One migration behind still opens: startup migrates it.
+    let conn = Connection::open(&fx.path).unwrap();
+    conn.pragma_update(None, "user_version", schema::version() - 1).unwrap();
+    drop(conn);
+    Store::open(&fx.path, fx.clock.clone()).unwrap();
+}
+
 // Only "no file at the path" is `not_found`: a caller that takes it for
 // "no log" may delete the directory (agentd/replication.md).
 #[test]

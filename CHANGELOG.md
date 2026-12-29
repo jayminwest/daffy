@@ -92,6 +92,8 @@ bullet with the area in bold.
 - **Dashboard**: JSON reads as structure and code wraps instead of scrolling sideways. An event's page, a blob that is JSON, a tool's input schema on Tools, a procedure run's result and input and procedure meta, and a JSON request part on Context show each key on its own line: a string with line breaks as its real lines, a string that holds JSON as that JSON (`JSON in a string`), a value over 1 KB closed with its size; the exact text stays under `raw JSON`. The last envelope on Trigger and a child's effective definition on Harness wrap and show their first 48 lines with `show all`. A run's result and input are now in the run page's main column. (daffy-aa14ca)
 - **Dashboard**: the remaining code blocks wrap the same way: a JS hook's source and its last run's console lines on Harness, a subsession's task on Trigger and `state.md` on Context show their first 48 lines with `show all`. (daffy-e82b5b)
 - **xtask**: `check:dash-ui` no longer takes a `ch` length as spacing: an indent of monospace text is the new `--indent` token (2ch) of `daffy.css`. (daffy-b9989d)
+- **core/context**: a tail render reads each blob once, so a tail that names the same blob twice (the same file read twice) costs one read, not two. (daffy-73244e)
+- **core/log**: `agentd` refuses an agent DB that a newer binary wrote (`PRAGMA user_version` past this binary's migrations) and exits 6 with "deploy a newer agentd binary", instead of opening it: a rollback would read an image tool output as text, and its next compaction would delete the blob a later binary needs. A DB one migration behind still opens and migrates. (daffy-73244e)
 
 ### Fixed
 

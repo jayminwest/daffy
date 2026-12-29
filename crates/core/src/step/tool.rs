@@ -269,11 +269,13 @@ impl Runner<'_> {
         })
     }
 
-    /// Step 5: `post_step` hooks on the effect's output (ok or not). A
-    /// `replace` gives the text the model sees and the log stores. An
+    /// Step 5: `post_step` hooks on the effect's output (ok or not). An
     /// effect that fleetd refused is `Blocked` by `fleetd` and pauses the
-    /// agent (`core/step.md`, "Calls to fleetd"). A `replace` drops the
-    /// output's image: the result is the hook's text.
+    /// agent (`core/step.md`, "Calls to fleetd"). The image survives only
+    /// from an `Ok` effect that no hook replaced: every other outcome, and a
+    /// `replace`, makes the result text (`core/tools.md`, "`read` of an
+    /// image"). A `replace` gives the text the log stores; step 6 caps it
+    /// before the model sees it.
     fn after(&self, step_id: Seq, attempt: u32, call: &ToolRequest, out: Effect) -> End {
         let (mut blocked_by, mut pause) = (None, None);
         let (outcome, text, view, image) = match out {

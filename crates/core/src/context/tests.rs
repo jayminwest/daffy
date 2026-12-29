@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value as Json, json};
 
-use super::{EMPTY_HANDOFF, EMPTY_STATE, build, build_with, render_each, render_tail};
+use super::{Blobs, EMPTY_HANDOFF, EMPTY_STATE, build, build_with, render_each, render_tail};
 use crate::compaction::{self, Direct};
 use crate::definition::{self, Definition};
 use crate::log::payloads::{
@@ -556,4 +556,27 @@ fn a_head_with_no_prefix_is_an_error_that_names_the_fix() {
     let err = build(&fx.store, Seq(1), 10).unwrap_err();
     assert_eq!(err.code(), "db_corrupt");
     assert!(err.to_string().contains("agentd init"), "{err}");
+}
+
+#[test]
+fn a_render_reads_each_blob_once() {
+    let mut fx = Fx::new();
+    let bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    let hash = fx.store.transaction(|tx| tx.put_blob(&bytes)).unwrap();
+    let mut blob_cache = Blobs::default();
+    assert_eq!(blob_cache.get(&fx.store, &hash, Seq(9)).unwrap(), bytes);
+    // The row is gone, so only the cache can answer a second read.
+    let conn = rusqlite::Connection::open(fx.store.path()).unwrap();
+    conn.execute("DELETE FROM blobs WHERE hash = ?1", [hash.as_str()]).unwrap();
+    drop(conn);
+    assert_eq!(blob_cache.get(&fx.store, &hash, Seq(9)).unwrap(), bytes);
+    // A miss is cached too, and every event that names the blob gets its
+    // own error with its seq.
+    let mut blob_cache = Blobs::default();
+    let err = blob_cache.get(&fx.store, &hash, Seq(7)).unwrap_err();
+    assert_eq!(err.code(), "db_corrupt");
+    assert!(err.to_string().contains("event 7"), "{err}");
+    fx.store.transaction(|tx| tx.put_blob(&bytes)).unwrap();
+    blob_cache.get(&fx.store, &hash, Seq(7)).unwrap_err();
+    assert_eq!(Blobs::default().get(&fx.store, &hash, Seq(7)).unwrap(), bytes);
 }

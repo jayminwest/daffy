@@ -41,6 +41,21 @@ fn seq_of(n: i64) -> Seq {
     Seq(u64::try_from(n).unwrap_or(0))
 }
 
+/// Refuses a DB that a newer binary wrote: its `user_version` is past the
+/// migrations this binary knows. Its log can hold a payload this binary
+/// reads as another variant (an image body as text, `core/log.md`, "Blobs",
+/// rule 9), and its next compaction would then delete a blob that a later
+/// binary needs.
+///
+/// # Errors
+///
+/// [`LogError::TooNewSchema`] when the DB is from a newer binary; SQLite
+/// failures.
+fn check_format(conn: &Connection) -> Result<()> {
+    let (found, known) = (schema::stored_version(conn)?, schema::version());
+    if found > known { Err(LogError::TooNewSchema { found, known }) } else { Ok(()) }
+}
+
 impl Tx<'_> {
     /// Appends `event` in this transaction and runs every projection on it.
     ///
@@ -250,10 +265,13 @@ impl Store {
     }
 
     /// Opens the agent DB at `path` and sets the pragmas. Never creates one.
+    /// A DB that a newer binary wrote is refused before any read or write:
+    /// its `user_version` is past this binary's migrations.
     ///
     /// # Errors
     ///
     /// [`LogError::NotFound`] only when no file is at `path`;
+    /// [`LogError::TooNewSchema`] when a newer binary wrote the DB;
     /// [`LogError::Storage`] when its metadata cannot be read (a parent
     /// directory it cannot search); [`LogError::Corrupt`] when the file is
     /// not a DB; other SQLite failures.
@@ -268,6 +286,7 @@ impl Store {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let conn = Connection::open_with_flags(path, flags)?;
         schema::configure(&conn)?;
+        check_format(&conn)?;
         Ok(Self::new(conn, path, clock))
     }
 

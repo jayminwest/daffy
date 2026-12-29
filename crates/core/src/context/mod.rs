@@ -332,7 +332,7 @@ impl Block {
 /// blocks merge into one message, `tool_result` blocks before envelopes.
 ///
 /// `store` resolves blob outputs and a tool step that started before
-/// `events`.
+/// `events`; each blob it holds is read once per render.
 ///
 /// # Errors
 ///
@@ -353,10 +353,11 @@ pub fn render_fork(store: &Store, events: &[Event]) -> Result<Vec<Message>> {
 
 fn render<'e>(store: &Store, events: impl Iterator<Item = &'e Event>) -> Result<Vec<Message>> {
     let mut calls: HashMap<Seq, String> = HashMap::new();
+    let mut blob_cache = Blobs::default();
     let mut blocks = Vec::new();
     for e in events {
         note_call(&mut calls, e);
-        if let Some(b) = block(store, e, &calls)? {
+        if let Some(b) = block(store, e, &calls, &mut blob_cache)? {
             blocks.push(b);
         }
     }
@@ -379,11 +380,40 @@ pub(crate) fn render_each(store: &Store, events: &[Event]) -> Result<Vec<Vec<Mes
     for e in &own {
         note_call(&mut calls, e);
     }
+    let mut blob_cache = Blobs::default();
     let mut out: Vec<Vec<Message>> = Vec::with_capacity(own.len());
     for e in &own {
-        out.push(block(store, e, &calls)?.map(Block::message).into_iter().collect());
+        let rendered = block(store, e, &calls, &mut blob_cache)?;
+        out.push(rendered.map(Block::message).into_iter().collect());
     }
     Ok(out)
+}
+
+/// The blobs a render has read, so that a tail that names the same blob
+/// more than once (the same file read twice, say) costs one `get_blob` per
+/// blob, not per event. Bounded by the distinct hashes of the events
+/// rendered.
+#[derive(Default)]
+struct Blobs {
+    /// `None`: the DB has no such blob; kept so that every event that
+    /// refers to it fails with its own seq.
+    seen: HashMap<Hash, Option<Vec<u8>>>,
+}
+
+impl Blobs {
+    /// The bytes of `hash`, read from `store` at most once per render.
+    ///
+    /// # Errors
+    ///
+    /// [`ContextError::Blob`] when the blob is missing; log failures.
+    fn get(&mut self, store: &Store, hash: &Hash, seq: Seq) -> Result<Vec<u8>> {
+        if let Some(got) = self.seen.get(hash) {
+            return got.clone().ok_or_else(|| ContextError::Blob { hash: hash.clone(), seq });
+        }
+        let got = store.get_blob(hash)?;
+        self.seen.insert(hash.clone(), got.clone());
+        got.ok_or_else(|| ContextError::Blob { hash: hash.clone(), seq })
+    }
 }
 
 /// Records the `tool_use_id` of a tool step's `step_started`, so that its
@@ -397,7 +427,12 @@ fn note_call(calls: &mut HashMap<Seq, String>, e: &Event) {
 }
 
 /// The block one event renders, if any: the tail rules for a single event.
-fn block(store: &Store, e: &Event, calls: &HashMap<Seq, String>) -> Result<Option<Block>> {
+fn block(
+    store: &Store,
+    e: &Event,
+    calls: &HashMap<Seq, String>,
+    blob_cache: &mut Blobs,
+) -> Result<Option<Block>> {
     Ok(match &e.kind {
         EventKind::StepCompleted(c) => match &c.output {
             StepOutput::Model(r) if c.outcome == Outcome::Ok => {
@@ -409,7 +444,7 @@ fn block(store: &Store, e: &Event, calls: &HashMap<Seq, String>) -> Result<Optio
             }
             StepOutput::Tool(out) => {
                 let id = tool_use_id(store, calls, e)?;
-                Some(Block::ToolResult(tool_result(store, e.seq, &id, out)?))
+                Some(Block::ToolResult(tool_result(store, e.seq, &id, out, blob_cache)?))
             }
             StepOutput::Model(_) | StepOutput::Failed { .. } => None,
         },
@@ -462,19 +497,22 @@ fn tool_use_id(store: &Store, calls: &HashMap<Seq, String>, e: &Event) -> Result
     }
 }
 
-fn tool_result(store: &Store, seq: Seq, id: &str, out: &ToolOutput) -> Result<Json> {
+fn tool_result(
+    store: &Store,
+    seq: Seq,
+    id: &str,
+    out: &ToolOutput,
+    blob_cache: &mut Blobs,
+) -> Result<Json> {
     let content = match &out.body {
         OutputBody::Text { text } => Json::String(text.clone()),
-        OutputBody::Blob { blob, .. } => Json::String(
-            store
-                .get_blob(blob)?
-                .and_then(|b| String::from_utf8(b).ok())
-                .ok_or_else(|| ContextError::Blob { hash: blob.clone(), seq })?,
-        ),
+        OutputBody::Blob { blob, .. } => {
+            let text = String::from_utf8(blob_cache.get(store, blob, seq)?)
+                .map_err(|_| ContextError::Blob { hash: blob.clone(), seq })?;
+            Json::String(text)
+        }
         OutputBody::Image { text, image, media_type, .. } => {
-            let bytes = store
-                .get_blob(image)?
-                .ok_or_else(|| ContextError::Blob { hash: image.clone(), seq })?;
+            let bytes = blob_cache.get(store, image, seq)?;
             image_content(text, media_type, &bytes)
         }
     };

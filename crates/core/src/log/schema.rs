@@ -54,9 +54,20 @@ pub const MIGRATIONS: &[&str] = &[
     "ALTER TABLE agent ADD COLUMN parent TEXT;",
 ];
 
-/// `user_version` after every migration.
-fn migration_count() -> u32 {
+/// The schema version this binary writes: `user_version` after every
+/// migration.
+#[must_use]
+pub fn version() -> u32 {
     u32::try_from(MIGRATIONS.len()).unwrap_or(u32::MAX)
+}
+
+/// The `user_version` of `conn`: the number of migrations its DB has applied.
+///
+/// # Errors
+///
+/// SQLite failures.
+pub fn stored_version(conn: &Connection) -> Result<u32> {
+    Ok(conn.pragma_query_value(None, "user_version", |r| r.get(0))?)
 }
 
 /// Applies [`PRAGMAS`].
@@ -68,19 +79,20 @@ pub fn configure(conn: &Connection) -> Result<()> {
 }
 
 /// Applies each migration past `user_version`. Call it in a transaction: the
-/// migrations and the new `user_version` then commit together. A DB from a
-/// newer binary (a higher `user_version`) is left as it is: its extra tables
-/// are additive, so this binary can still use it.
+/// migrations and the new `user_version` then commit together.
+///
+/// A DB from a newer binary (a higher `user_version`) never gets here:
+/// `Store::open` refuses it ([`version`]), because a newer log can hold a
+/// payload this binary reads as another variant.
 pub fn apply(conn: &Connection) -> Result<()> {
-    let applied: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    let applied = usize::try_from(applied).unwrap_or(usize::MAX);
+    let applied = usize::try_from(stored_version(conn)?).unwrap_or(usize::MAX);
     if applied >= MIGRATIONS.len() {
         return Ok(());
     }
     for sql in &MIGRATIONS[applied..] {
         conn.execute_batch(sql)?;
     }
-    conn.pragma_update(None, "user_version", migration_count())?;
+    conn.pragma_update(None, "user_version", version())?;
     Ok(())
 }
 
@@ -125,16 +137,18 @@ mod tests {
     }
 
     #[test]
-    fn apply_is_idempotent_and_leaves_a_newer_schema_alone() {
+    fn apply_is_idempotent_and_never_downgrades_a_newer_schema() {
         let conn = Connection::open_in_memory().unwrap();
         apply(&conn).unwrap();
         apply(&conn).unwrap();
         let v: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(v, migration_count());
-        conn.pragma_update(None, "user_version", migration_count() + 5).unwrap();
+        assert_eq!(v, version());
+        // `Store::open` refuses a newer DB; `apply` on its own still leaves
+        // one as it is.
+        conn.pragma_update(None, "user_version", version() + 5).unwrap();
         apply(&conn).unwrap();
         let v: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(v, migration_count() + 5);
+        assert_eq!(v, version() + 5);
     }
 
     #[test]
