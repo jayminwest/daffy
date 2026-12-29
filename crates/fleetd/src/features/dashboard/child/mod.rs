@@ -81,6 +81,7 @@ fn summary(c: &Child, now: Timestamp) -> Html {
             Item::new("Kind", Shown::Status, who::kind(c)),
             Item::new("Status", Shown::Status, c.status.to_uppercase()),
             Item::new("Model", Shown::Ident, c.model.as_deref()),
+            Item::new("Upstream", Shown::Ident, c.upstream.as_deref()),
             Item::new("Steps", Shown::Status, c.steps.to_string()),
             Item::new("Started", Shown::Time, when_value(Some(c.started_at), now)),
             Item::new("Ended", Shown::Time, when_value(c.ended_at, now)),

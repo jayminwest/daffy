@@ -3,7 +3,9 @@
 //! tools"): its row and catalog, the gateway's checks on its calls, and
 //! each tool's answer.
 
+use daffy_core::children::ChildContext;
 use daffy_core::codemode::CallOutcome;
+use daffy_core::log::payloads::{ModelId, SubsessionStarted};
 use daffy_core::procedure::journal::{Call, CallKind};
 
 use super::children::Child;
@@ -252,5 +254,52 @@ async fn a_run_s_script_reads_through_execute_and_never_edits_a_procedure() {
         .unwrap();
     assert_eq!((depth, actor.as_str()), (1, "fleetd"));
     drop(db);
+    w.fleetd.stop().await;
+}
+
+/// A call of `agent` that `upstream` served, at `at`.
+fn served(w: &World, agent: &str, upstream: &str, at: i64) {
+    w.fleetd
+        .fleet()
+        .write(|db| {
+            db.db().execute(
+                "INSERT INTO model_calls (agent, step_id, started_at, model, request_hash,
+                                          bytes, upstream)
+                 VALUES (?1, 1, ?3, 'm', 'h', 1, ?2)",
+                rusqlite::params![agent, upstream, at],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_fleet_tools_name_the_upstream_that_served_the_latest_call() {
+    let mut w = world(|_| {}).await;
+    w.grant("fleet.*");
+    w.clock.set(AT_1400);
+    let now = w.clock.now().as_millis();
+    served(&w, "pm", "Anthropic", now - 1_000);
+    let one = w.ok(1, "status", json!({"agent": "pm"})).await;
+    assert_eq!(one["upstream"], "Anthropic", "{one}");
+    let all = w.ok(2, "status", json!({})).await;
+    assert_eq!(all["agents"][0]["upstream"], "Anthropic", "{all}");
+    // A child of `pm`, with its own call.
+    let started = SubsessionStarted {
+        step_id: Seq(12),
+        context: ChildContext::Fresh,
+        model: ModelId("m".into()),
+        tools: Vec::new(),
+        worktree: None,
+        unit: "daffy-sub-12".into(),
+    };
+    w.log.append(NewEvent::new(EventKind::SubsessionStarted(started))).unwrap();
+    w.push().await;
+    served(&w, "pm/sub-12", "Bedrock", now - 500);
+    let kids = w.ok(3, "children", json!({"agent": "pm"})).await;
+    assert_eq!(kids["children"][0]["path"], "pm/sub-12", "{kids}");
+    assert_eq!(kids["children"][0]["upstream"], "Bedrock", "{kids}");
+    let child = w.ok(4, "status", json!({"agent": "pm/sub-12"})).await;
+    assert_eq!(child["upstream"], "Bedrock", "{child}");
     w.fleetd.stop().await;
 }

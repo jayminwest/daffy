@@ -81,6 +81,18 @@ fn call_at(f: &Fx, agent: &str, cost: i64, at: i64) {
         .unwrap();
 }
 
+/// A call of `agent` at `at` that the upstream `served` answered.
+fn served(f: &Fx, agent: &str, served: &str, at: i64) {
+    f.db.db()
+        .execute(
+            "INSERT INTO model_calls (agent, step_id, started_at, model, request_hash, bytes,
+                                      upstream)
+             VALUES (?1, 1, ?3, 'm', 'h', 1, ?2)",
+            rusqlite::params![agent, served, at],
+        )
+        .unwrap();
+}
+
 #[test]
 fn list_reads_each_child_from_the_replicas_at_every_depth() {
     let mut f = fx(&["pm"]);
@@ -113,6 +125,8 @@ fn list_reads_each_child_from_the_replicas_at_every_depth() {
     call(&f, "pm/lead/sub-2", 100);
     call(&f, "pm/sub-3", 1_000);
     call(&f, "pm/sub-30", 10_000);
+    served(&f, "pm/lead", "Anthropic", 3_000);
+    served(&f, "pm/lead", "Bedrock", 2_000);
 
     let rows = list(f.dir.path(), f.db.db(), &name("pm"), None).unwrap();
     let got: Vec<_> = rows
@@ -134,6 +148,11 @@ fn list_reads_each_child_from_the_replicas_at_every_depth() {
     assert_eq!(rows[4].ended_at, Some(Timestamp(9_000)));
     assert_eq!(rows[4].worktree.as_deref(), Some("/w/.daffy/worktrees/sub-3"));
     assert_eq!((rows[0].worktree.as_deref(), rows[1].worktree.as_deref()), (None, None));
+    // The upstream is the latest call of that path that reported one.
+    assert_eq!(rows[1].upstream.as_deref(), Some("Anthropic"), "pm/lead");
+    assert!(rows[0].upstream.is_none(), "pm/sub-5 called but reported no upstream");
+    // A row with no upstream leaves the field out of the JSON.
+    assert!(serde_json::to_value(&rows[0]).unwrap().get("upstream").is_none());
     assert!(list(f.dir.path(), f.db.db(), &name("qa"), None).unwrap().is_empty(), "no replica");
     // Running: pm/sub-5, pm/lead and pm/lead/sub-2.
     assert_eq!(running(f.dir.path(), &name("pm")).unwrap(), 3);
@@ -145,6 +164,7 @@ fn list_reads_each_child_from_the_replicas_at_every_depth() {
     let costs: Vec<_> = late.iter().map(|c| (c.path.to_string(), c.cost_micros)).collect();
     assert_eq!(costs[0], ("pm/sub-5".into(), 7));
     assert!(costs[1..].iter().all(|(_, c)| *c == 0), "{costs:?}");
+    assert!(late.iter().all(|c| c.upstream.is_none()), "their calls are before `since`");
 }
 
 #[test]

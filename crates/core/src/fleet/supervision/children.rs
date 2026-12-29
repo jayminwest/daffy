@@ -36,6 +36,10 @@ pub struct Child {
     /// `None` while fleetd has no model for it: a subagent whose replica
     /// has no `definition_loaded` yet.
     pub model: Option<String>,
+    /// The upstream that served its most recent call that reported one;
+    /// `None` with none, and left out of the JSON.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<String>,
     pub started_at: Timestamp,
     pub ended_at: Option<Timestamp>,
     /// The steps in the child's replica.
@@ -224,6 +228,7 @@ fn level(
             context: Some(s.context),
             status: item.map_or_else(|| "running".to_owned(), |i| i.status.clone()),
             model: Some(s.model.clone()),
+            upstream: None,
             started_at: s.ts,
             ended_at: item.map(|i| i.at),
             steps: steps(&path),
@@ -246,6 +251,7 @@ fn level(
             context: None,
             status: status.to_owned(),
             model: own.and_then(|l| l.model.clone()),
+            upstream: None,
             started_at: a.started_at,
             ended_at: a.ended_at,
             steps: steps(&path),
@@ -281,7 +287,8 @@ fn logs(data: &Path, agent: &AgentName, own: bool) -> rusqlite::Result<BTreeMap<
 
 /// [`children`] of `agent` from the replicas under fleetd's data
 /// directory `data` and the `model_calls` of `db` that started after
-/// `since` (all of them with `None`).
+/// `since` (all of them with `None`). Each child's `upstream` is its most
+/// recent call's after `since` that reported one.
 ///
 /// A path's cost is its own calls and its descendants': the half-open
 /// range `[?1 || '/', ?1 || '0')` (`'0'` is the byte after `'/'`), which
@@ -299,7 +306,7 @@ pub fn list(
     since: Option<Timestamp>,
 ) -> rusqlite::Result<Vec<Child>> {
     let logs = logs(data, agent, true)?;
-    let since = since.map_or(i64::MIN, Timestamp::as_millis);
+    let since_ms = since.map_or(i64::MIN, Timestamp::as_millis);
     let mut costs = BTreeMap::new();
     for path in logs.keys() {
         let p = path.to_string();
@@ -307,12 +314,17 @@ pub fn list(
             "SELECT COALESCE(SUM(cost_micros), 0) FROM model_calls
              WHERE started_at > ?2
                AND (agent = ?1 OR (agent >= ?1 || '/' AND agent < ?1 || '0'))",
-            params![p, since],
+            params![p, since_ms],
             |r| r.get(0),
         )?;
         costs.insert(path.clone(), u64::try_from(sum).unwrap_or(0));
     }
-    Ok(children(agent, &logs, &|p| costs.get(p).copied().unwrap_or(0)))
+    let mut rows = children(agent, &logs, &|p| costs.get(p).copied().unwrap_or(0));
+    for row in &mut rows {
+        let path = row.path.to_string();
+        row.upstream = super::status::upstream(db, &path, since).unwrap_or_default();
+    }
+    Ok(rows)
 }
 
 /// How many children of `agent` run, at every depth: a subsession with

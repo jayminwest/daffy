@@ -142,8 +142,9 @@ pub(super) fn fixture(w: &World) -> Vec<NewEvent> {
             .write(|db| {
                 db.db().execute(
                     "INSERT INTO model_calls (agent, step_id, started_at, model, request_hash,
-                     bytes, input_tokens, output_tokens, cache_read, cache_write, cost_micros)
-                     VALUES (?1, 1, ?2, 'm', 'h', 1, 100, 10, 0, 0, ?3)",
+                     bytes, upstream, input_tokens, output_tokens, cache_read, cache_write,
+                     cost_micros)
+                     VALUES (?1, 1, ?2, 'm', 'h', 1, 'Anthropic', 100, 10, 0, 0, ?3)",
                     rusqlite::params![path, now, cost],
                 )?;
                 Ok(())
@@ -208,7 +209,8 @@ fn each_row_holds_its_child(page: &str) {
         ),
     ] {
         let r = row(page, child);
-        for want in [kind, &format!("<td class=\"st\">{status}</span></td>"), model, cost] {
+        let status_cell = format!("<td class=\"st\">{status}</span></td>");
+        for want in [kind, status_cell.as_str(), model, cost, "Anthropic"] {
             assert!(r.contains(want), "{child}: {want}\n{r}");
         }
         assert_eq!(r.starts_with("<tr class=\"bad\">"), status.ends_with("LOST"), "{r}");
@@ -258,6 +260,8 @@ async fn the_children_page_shows_each_child_and_each_childs_page_its_steps() {
         assert!(!page.contains("id=\"lost\""), "{child}\n{page}");
         let main = &page[page.find("<main>").unwrap()..];
         assert!(!main.contains("<form"), "the children pages have no form: {main}");
+        assert!(main.contains("<dt>Upstream</dt>"), "{child}: its summary\n{main}");
+        assert!(main.contains("Anthropic"), "{child}: the served upstream\n{main}");
     }
 
     // The lost one names its last committed step, step 1 (a read), above

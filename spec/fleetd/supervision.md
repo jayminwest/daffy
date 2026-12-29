@@ -219,7 +219,9 @@ fleetd derives one status per agent, in this order (the first that holds):
 
 Each agent's view also has: `replicated_seq`, `agent_seq`, lag, the running
 and the latest definition version, the last `agentd_started`, cost and
-tokens in the last 24 h, cache hit rate, and open alerts.
+tokens in the last 24 h, cache hit rate, open alerts, and `upstream`: the
+upstream that served its most recent `model_calls` row of the last 24 h
+that reported one, left out of the JSON when none did (daffy-3792a0).
 
 ### Child status (M7)
 
@@ -235,7 +237,9 @@ parent's replica, and from the child's own replica:
 | subagent | `ended` | a `subagent_ended` |
 
 The cost of a child is the sum of its `model_calls` rows; an agent's cost
-includes its children's (`fleetd/model-proxy.md`, "Budgets").
+includes its children's (`fleetd/model-proxy.md`, "Budgets"). Its row also
+names `upstream`: the upstream that served its most recent call that
+reported one, left out when none did (daffy-3792a0).
 
 ### Alerts to the operator
 

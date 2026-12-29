@@ -170,8 +170,10 @@ fn step_completed(p: &StepCompleted) -> (String, Tone) {
     let body = match &p.output {
         StepOutput::Model(r) => {
             let u = &r.usage;
+            let served =
+                r.upstream.as_ref().map_or_else(String::new, |s| format!(", upstream {s}"));
             format!(
-                "{} in, {} out, cache read {}, stop {}",
+                "{} in, {} out, cache read {}, stop {}{served}",
                 u.input_tokens,
                 u.output_tokens,
                 u.cache_read_tokens,

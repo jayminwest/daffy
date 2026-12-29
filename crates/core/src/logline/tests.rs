@@ -123,6 +123,12 @@ const AGENT_CASES: &[(&str, &str, &str, Tone)] = &[
     ),
     (
         "step_completed",
+        r#"{"outcome": "ok", "output": {"type": "model", "id": "m1", "content": [], "stop_reason": "end_turn", "usage": {"input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 0, "cache_write_tokens": 0}, "upstream": "Anthropic"}, "duration_ms": 900, "verified": false}"#,
+        "ok 0.9s: 10 in, 5 out, cache read 0, stop end_turn, upstream Anthropic",
+        Tone::Plain,
+    ),
+    (
+        "step_completed",
         r#"{"outcome": "blocked", "output": {"type": "tool", "text": "no", "is_error": true, "blocked_by": "fleetd"}, "duration_ms": 5, "verified": true}"#,
         "blocked 0.0s (verified): blocked by fleetd: no",
         Tone::Warn,
