@@ -211,6 +211,54 @@ fn an_error_answer_maps_its_code_to_the_exit_code() {
     assert_eq!((r.code, r.err.as_str()), (exit::INVALID, "✗ bad\n  fix it\n"));
 }
 
+/// A socket that answers `line` and closes without reading a request, as
+/// agentd does to a peer that is not the operator. It counts its
+/// connections, so a test can tell a refusal from a retry.
+fn refusing(dir: &Path, line: &'static str) -> Arc<Mutex<usize>> {
+    let listener = UnixListener::bind(dir.join("agentd.sock")).unwrap();
+    let seen = Arc::new(Mutex::new(0));
+    let count = seen.clone();
+    thread::spawn(move || {
+        for conn in listener.incoming() {
+            let Ok(mut conn) = conn else { return };
+            // Counted before the answer, so a client that read the line has
+            // already made this connection.
+            *count.lock().unwrap() += 1;
+            // agentd answers first: this client's write may fail, and the
+            // line is still the answer.
+            let _ = writeln!(conn, "{line}");
+        }
+    });
+    seen
+}
+
+/// agentd's one line to a peer that is not the operator: the CLI says so
+/// and exits 1, instead of `agentd_down` (exit 8).
+const NOT_OPERATOR: &str = concat!(
+    r#"{"error":"uid 4242 is not the operator; agentd answers only exedev","#,
+    r#""code":"not_operator","hint":"run daffy as exedev, without sudo"}"#
+);
+
+#[test]
+fn a_peer_that_is_not_the_operator_gets_not_operator_and_exit_1() {
+    let dir = tempfile::tempdir().unwrap();
+    let seen = refusing(dir.path(), NOT_OPERATOR);
+    let r = daffy(&["status", "--data", path(dir.path())]);
+    assert_eq!(r.code, exit::ERROR, "{}", r.err);
+    assert!(r.err.starts_with("✗ uid 4242 is not the operator; "), "{}", r.err);
+    assert!(r.err.contains("agentd answers only "), "{}", r.err);
+    assert!(r.err.trim_end().ends_with(", without sudo"), "{}", r.err);
+    assert_eq!(*seen.lock().unwrap(), 1, "a refusal is not retried");
+    let doc = json(&daffy(&["--json", "status", "--data", path(dir.path())]));
+    assert_eq!(
+        (doc["code"].as_str(), doc["success"].as_bool()),
+        (Some("not_operator"), Some(false))
+    );
+    // `daffy log --json` reads through `follow`: the same answer.
+    let r = daffy(&["--json", "log", "--data", path(dir.path())]);
+    assert_eq!((r.code, json(&r)["code"].as_str()), (exit::ERROR, Some("not_operator")));
+}
+
 #[test]
 fn color_follows_no_color_then_force_color_then_tty() {
     assert!(!color_enabled(true, Some("1"), true));

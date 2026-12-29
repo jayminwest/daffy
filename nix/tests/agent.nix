@@ -182,7 +182,7 @@ pkgs.testers.runNixOSTest {
         agent.succeed(f"stat -c '%U:%G %a' {DATA}/definition.toml | grep -x 'daffy:daffy-op 640'")
         agent.succeed("stat -c '%U:%G %a' /home/agent | grep -x 'agent:agent 750'")
 
-    with check("uid exedev runs daffy status; uid daffy gets the link ops only; no other uid gets an answer"):
+    with check("uid exedev runs daffy status; uid daffy gets the link ops only; no other uid gets not_operator"):
         out = daffy("status")
         assert "agent-test" in out, out
         version = agent.succeed("agentd --version").strip()
@@ -192,12 +192,19 @@ pkgs.testers.runNixOSTest {
         # may use the link ops only (core/children.md, "Parent link").
         rc, out = agent.execute(f"runuser -u daffy -- daffy --data {DATA} status 2>&1")
         assert rc == 1 and "agentd's own uid has the link ops only" in out, (rc, out)
-        # A uid that can reach the socket (group daffy-op) but is neither is
-        # closed before a byte: agentd_down. Absolute path: systemd's PATH.
-        rc, out = agent.execute(
+        # A uid that can reach the socket (group daffy-op) but is neither the
+        # operator's nor agentd's gets one not_operator line before the close
+        # (exit 1), not agentd_down (exit 8). Absolute path: systemd's PATH.
+        nobody = (
             "systemd-run --quiet --wait --pipe --collect --uid=nobody --gid=daffy-op --"
-            f" /run/current-system/sw/bin/daffy --data {DATA} status 2>&1")
-        assert rc == 8, (rc, out)
+            " /run/current-system/sw/bin/daffy"
+        )
+        rc, out = agent.execute(f"{nobody} --data {DATA} status 2>&1")
+        assert rc == 1, (rc, out)
+        assert "is not the operator; agentd answers only " in out, (rc, out)
+        assert "without sudo" in out and "agentd is not running" not in out, (rc, out)
+        rc, out = agent.execute(f"{nobody} --json --data {DATA} status 2>&1")
+        assert rc == 1 and json.loads(out)["code"] == "not_operator", (rc, out)
 
     with check("agentd has no capability; uid daffy cannot become root"):
         status = agent.succeed(f"cat /proc/{prop('agentd', 'MainPID')}/status")

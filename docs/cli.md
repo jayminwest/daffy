@@ -298,7 +298,7 @@ with one envelope line with `success: false`.
 | Code | Name | Meaning |
 |---|---|---|
 | 0 | ok | Success |
-| 1 | error | Unexpected or internal failure, `unavailable` (agentd is still starting), or `not_operator` (a fleet VM command run as a user that is not the operator, e.g. with `sudo`) |
+| 1 | error | Unexpected or internal failure, `unavailable` (agentd is still starting), or `not_operator` (a command run as a user that is not the operator, e.g. with `sudo`, on agentd's socket or fleetd's) |
 | 2 | usage | Bad arguments, unknown command or flag |
 | 3 | not_found | A named thing does not exist |
 | 4 | conflict | The thing exists or is in the wrong state (`already paused`, `not paused`, `compact --emergency` on an agent that is not paused) |

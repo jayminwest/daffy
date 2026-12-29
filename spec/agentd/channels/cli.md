@@ -20,9 +20,13 @@ own uid. When the operator is another user, agentd's own uid gets the
 link ops only (`link_send`, `link_verify`, `link_hold`): the other agentd
 of the parent link (`core/children.md`, "Parent link"). Any other op from
 it answers code `not_allowed` (exit 1), and the connection stays open.
-Any other peer is closed before agentd reads a byte. From M3,
-tools run as another uid (O14), so the agent cannot pause, resume or speak
-as the operator. In M0-M2 both uids are the operator's, and that risk is
+Any other peer gets one `not_operator` line (exit 1), hint `run daffy as
+<operator>, without sudo`, and is closed before agentd reads a byte of its
+own, so it cannot change the log. agentd answers before it reads, so
+`daffy` reads that line even when its own write fails first: a user that
+is not the operator sees `not_operator`, not `agentd_down`. From M3, tools
+run as another uid (O14), so the agent cannot pause, resume or speak as
+the operator. In M0-M2 both uids are the operator's, and that risk is
 accepted. The socket holds no credential (`core/channels.md`).
 
 The protocol is newline-delimited JSON. Each request has an `op`. Each
@@ -155,7 +159,9 @@ one socket request.
   and a hint to run `daffy pause` first.
 - Error codes map from the socket's `code` field. `already paused` and `not
   paused` are `conflict` (4). agentd not running is `agentd_down` (8). Its
-  hint names the socket path and the command that starts agentd.
+  hint names the socket path and the command that starts agentd. A peer
+  that is not the operator is `not_operator` (1), its hint saying to run
+  daffy as the operator, without sudo.
 
 ## Functions
 
@@ -174,15 +180,17 @@ one socket request.
 3. A `cli` reply exists if and only if its `send` step has `step_completed`
    with `Ok`.
 4. `follow` never reads through the writer task. It cannot delay a step.
-5. Only the operator's uid and agentd's own get an answer on the socket,
-   and agentd's own uid, when it is not the operator's, gets the link ops
-   only.
+5. Only the operator's uid and agentd's own get an op answered on the
+   socket, and agentd's own uid, when it is not the operator's, gets the
+   link ops only. Any other peer gets one `not_operator` line, then the
+   close.
 
 ## Failures
 
 | Failure | Behavior |
 |---|---|
 | agentd is not running | The client exits with code 8 (`agentd_down`) and prints how to start agentd. |
+| The peer is not the operator | `not_operator` (exit 1): `uid <n> is not the operator; agentd answers only <operator>`, hint `run daffy as <operator>, without sudo`. |
 | Client disconnects before `{seq}` | The client sends again with the same `id`. Dedupe gives the first seq. |
 | Stale socket file after a crash | `start` removes it and listens again. |
 | `follow` client is slow | agentd drops the client after `channels.cli.follow_buffer` events. The client reconnects with `since` = its last seq. Nothing is lost. |
@@ -205,7 +213,8 @@ one socket request.
 - Given a kill of agentd, when `daffy status` runs, then it exits with code
   8.
 - Given a connection from a uid that is neither the operator's nor
-  agentd's, then agentd closes it, and the log does not change.
+  agentd's, then agentd answers one `not_operator` line and closes it, and
+  the log does not change.
 - Given a connection from agentd's own uid while the operator is another
   user, when it sends `send`, `pause` or `status`, then each answers
   `not_allowed`, the log does not change, and `link_verify` answers.

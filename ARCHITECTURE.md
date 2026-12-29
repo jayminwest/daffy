@@ -1312,7 +1312,8 @@ module adds its own line.
   `<data>/agentd.sock` 0660 (the unit sets group `daffy-op`), replaces a
   stale socket, checks the peer uid: `--operator`, else agentd's own; a
   peer with agentd's own uid that is not the operator may send only the
-  link ops).
+  link ops, and any other peer gets one `not_operator` line before the
+  close).
   `send` goes to the `InboxHandle` given to `start`; `pause`, `resume`,
   `compact` go to the `Control` trait, which the loop implements through
   its writer task (`StoreControl` is the direct form over a shared store);
