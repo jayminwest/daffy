@@ -197,7 +197,10 @@ exe.dev's exec shell (`/exe.dev/bin/sh`) has no NixOS `PATH`: a bare
 absolute path. fleetd sends `Accept: application/x-ndjson` and reads the
 exit code from the last line. A command that ran and exited non-zero is
 not an outage of `daffy-exe-api` (no `exe_api_down`); the probe then
-learns no unit state.
+learns no unit state. Every call counts, not only the watch's: a kill or
+a start (`stops`) and the dashboard's files page note each answer the
+same way, so an outage raises `exe_api_down` once, whichever call saw it
+first (`note_exe_api`).
 
 ### Agent status
 
