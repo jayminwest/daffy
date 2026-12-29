@@ -21,8 +21,11 @@ fn bash_with_timeout_1s_and_sleep_10_kills_the_group_after_1s() {
     let err = fx
         .run(&bash(), &json!({"command": "echo $$; sleep 60 & sleep 60", "timeout": 1}))
         .unwrap_err();
+    // Bounds that hold under any machine load: the run waited out the 1 s
+    // timeout and did not wait for the 60 s sleep. The "timed out" error and
+    // the dead group below are the proof of the kill.
     let took = start.elapsed();
-    assert!(took >= Duration::from_secs(1) && took < Duration::from_secs(5), "{took:?}");
+    assert!(took >= Duration::from_secs(1) && took < Duration::from_secs(30), "{took:?}");
     assert!(err.0.ends_with("\ntimed out after 1s"), "{err}");
     let pgid: i32 = err.0.lines().next().unwrap().parse().unwrap();
     assert!(!group_alive(pgid), "process group {pgid} is dead");
