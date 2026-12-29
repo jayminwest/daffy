@@ -209,8 +209,8 @@ fn plan(
     {
         return Ok(None);
     }
-    if let Some(root) = place.thread
-        && !is_thread_root(db, place, root)?
+    if let Some(thread_root) = place.thread
+        && !is_thread_root(db, place, thread_root)?
     {
         return Ok(None);
     }
@@ -220,7 +220,7 @@ fn plan(
     let mut contexts = Vec::with_capacity(members.len());
     for agent in &members {
         let in_thread = match place.thread {
-            Some(root) => participated(db, place, root, agent)?,
+            Some(thread_root) => participated(db, place, thread_root, agent)?,
             None => false,
         };
         contexts.push(RoomContext {
