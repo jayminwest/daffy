@@ -334,11 +334,8 @@ impl Seen {
         if let Some(&known) = self.roots.get(root.as_str()) {
             return known;
         }
-        let known = fleet
-            .reader()
-            .ok()
-            .and_then(|db| defs::is_agent(db.db(), root).ok())
-            .unwrap_or(false);
+        let known =
+            fleet.reader().ok().and_then(|db| defs::is_agent(db.db(), root).ok()).unwrap_or(false);
         self.roots.insert(root.as_str().to_owned(), known);
         known
     }
