@@ -14,6 +14,7 @@ pub(super) fn child(fx: &Fx, path: &str, text: &str, bytes: &[u8]) -> (Replica, 
     log.append(NewEvent::new(EventKind::DefinitionLoaded(e))).unwrap();
     let input = ModelInput {
         model: ModelId("m4".into()),
+        reasoning: None,
         request_hash: Hash::of(bytes),
         bytes: bytes.len() as u64,
     };
@@ -129,6 +130,7 @@ fn a_fresh_subsession_on_another_upstream_passes_on_its_own_pin() {
         task: "t",
         context: crate::children::ChildContext::Fresh,
         model: "cheap",
+        reasoning: None,
     };
     let text = crate::children::subsession::definition(&parent, &spawn, &[], None).unwrap();
     let pinned = |upstream: &str| {

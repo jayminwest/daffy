@@ -1,7 +1,7 @@
 //! Each agent's status (`fleetd/supervision.md`, "Agent status"): the pure
 //! [`status`] over [`Inputs`], the parsers of exe.dev's answers (`ls
 //! --json`, `systemctl show`), the replica's part of an agent's view, and
-//! the text of an `agent_down` alert.
+//! the texts of the `agent_down` and `fleet_silent` alerts.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -226,6 +226,18 @@ pub fn exit_code(code: i32, agent: &str) -> (&'static str, String) {
         _ => "read the journal lines".into(),
     };
     (exit::name(code), action)
+}
+
+/// The text of a `fleet_silent` alert: every watched agent stopped reaching
+/// fleetd at once, so no agent's own agentd is at fault (daffy-3666cd).
+#[must_use]
+pub fn fleet_silent(agents: &[&str]) -> String {
+    format!(
+        "every agent stopped reaching fleetd at once ({}): the fleetd integration is down, or \
+         the fleet VM's network. The agents' own agentd may be fine. Check the integration on \
+         the fleet VM (exe.dev integrations).",
+        agents.join(", ")
+    )
 }
 
 /// The text of an `agent_down` alert for `status`, with the unit and the

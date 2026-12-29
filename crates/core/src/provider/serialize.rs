@@ -15,12 +15,23 @@ struct Body<'a> {
     max_tokens: u32,
     #[serde(skip_serializing_if = "Json::is_null")]
     thinking: &'a Json,
+    /// `reasoning`, as the effort level (`core/provider.md`, "Request").
+    /// `None` leaves the key out: the bytes of a request with no level.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_config: Option<OutputConfig<'a>>,
     system: Vec<TextBlock<'a>>,
     tools: &'a RawValue,
     messages: Vec<Message>,
     stream: bool,
     provider: Pin<'a>,
     session_id: &'a str,
+}
+
+/// The request's `output_config`: what the model does with the call. daffy
+/// sets only the effort level.
+#[derive(Serialize)]
+struct OutputConfig<'a> {
+    effort: &'a str,
 }
 
 #[derive(Serialize)]
@@ -89,6 +100,7 @@ pub fn serialize(req: &Request, cfg: &ProviderConfig) -> Vec<u8> {
         model: &req.model,
         max_tokens: req.max_tokens,
         thinking: &req.thinking,
+        output_config: req.reasoning.map(|r| OutputConfig { effort: r.as_str() }),
         system: system(&req.system.blocks, text),
         tools: &req.tools,
         messages,

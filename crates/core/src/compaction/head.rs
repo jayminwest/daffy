@@ -14,10 +14,13 @@ fn own(e: &Event) -> bool {
 }
 
 /// Whether a prefix of `def` differs from `old` in a field that ties the
-/// context to one model: model, thinking or `cache_ttl` (R17).
+/// context to one request: model, thinking, reasoning or `cache_ttl` (R17).
 #[must_use]
 pub fn switched(old: &Prefix, new: &Prefix) -> bool {
-    old.model != new.model || old.thinking != new.thinking || old.cache_ttl != new.cache_ttl
+    old.model != new.model
+        || old.thinking != new.thinking
+        || old.reasoning != new.reasoning
+        || old.cache_ttl != new.cache_ttl
 }
 
 /// The upstream a request on `head`'s model pins under `def`, when that

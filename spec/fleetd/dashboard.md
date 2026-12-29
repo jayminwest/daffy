@@ -151,8 +151,13 @@ first: its Raised and Text are the newest alert of that path, its Code
 has the count of a repeat (`budget ×13`), its Ack acknowledges them all
 (`Ack 13`). A child's `budget` or `fleet_budget` alert of a code its
 ancestor has open folds into the ancestor's row, which shows the
-ancestor (daffy-aaf7d5). A line over it links `/alerts`, where every
-alert has its own row.
+ancestor (daffy-aaf7d5). While a fleet outage alert (`exe_api_down`,
+`fleet_silent`) is open, each agent's `agent_down`, `replication_lag`
+and `channel_down` fold under it too: its Code adds `+16` and its Text
+`16 folded: agent_down ×4, replication_lag ×8, channel_down ×4.`, and
+its Ack acknowledges those as well, so one outage is one row
+(daffy-3666cd). A line over it links `/alerts`, where every alert has
+its own row; on a phone the line of codes counts each open alert.
 
 ### Primitive pages (M9)
 
@@ -214,6 +219,7 @@ part of the loop the field changes, not the file that owns it.
 | `identity` | Context |
 | `model` | Model |
 | `thinking` | Model |
+| `reasoning` | Model |
 | `max_tokens` | Model |
 | `cache_ttl` | Model |
 | `timezone` | Context |
@@ -356,8 +362,8 @@ Below 700 px: the summary, the Control fieldset, the five cells stacked
   age, before → after); failures since; a running compaction.
 - **Next compaction.** Each prefix input (`core/context.md`, "Prefix
   source") whose value from the running definition differs from the
-  head's: model, thinking, tools array, identity text. One line each,
-  with the version that changed it. None: `The prefix is up to date.`
+  head's: model, thinking, reasoning, tools array, identity text. One
+  line each, with the version that changed it. None: `The prefix is up to date.`
 - **`state.md`.** Path (`files::state_path`), version, size against
   `limits.state_bytes`, last change (seq, cause), and its text, read
   from the VM as the files page reads it: a preview, clamped as a prose
@@ -1006,6 +1012,11 @@ ssh <a> /run/wrappers/bin/sudo -n -u agent /run/current-system/sw/bin/daffy file
   `ls` first, and `cat` when `ls` answers `invalid` (not a directory).
 - The OS permissions of user `agent` decide what fleetd can read. The
   page sees what the agent's tools see.
+- Every call is supervision's too: one that did not run is an outage of
+  `daffy-exe-api`, and the first of an outage raises `exe_api_down` once
+  (`fleetd/supervision.md`, "Failures"; the watch's `note_exe_api`). A
+  command that ran and failed (a stopped VM, a missing file) is no
+  outage.
 - The index shows, for each file, the agent's last view in its context
   (`agentd/files.md`): `current` if the view's hash equals `sha256`,
   `stale` if not, empty if no view. `ls` has no hash: the index compares
@@ -1418,7 +1429,7 @@ agent and a child, and later a procedure's agents.
 | Failure | Behavior |
 |---|---|
 | Replica behind | The page shows the lag and the time of the last event. The data is the replica's, never a guess. |
-| `daffy-exe-api` down | The files page shows `exe_api_down` and its hint. Kill and start fail with the error. The hold of a kill still applies. Other pages work. |
+| `daffy-exe-api` down | The files page shows `exe_api_down` and its hint, and raises the alert as the watch does: one row per outage. Kill and start fail with the error. The hold of a kill still applies. Other pages work. |
 | Agent VM down | The files page shows the VM state. The log and the inbox show the replica. |
 | File larger than `dashboard.file_max` | The first `file_max` bytes, and `truncated` with the size. |
 | Stream drops | `live: disconnected`. `EventSource` reconnects with `Last-Event-ID`. No event is lost or shown twice. |
@@ -1495,6 +1506,9 @@ pushes to a real fleetd, unless marked **live**.
   test 6; **live**: `vm-live` dashboard-files).
 - Given a path with `'; rm -rf /'`, then `daffy files` gets it as one
   path and answers `not found`.
+- Given `daffy-exe-api` does not run a `daffy files` call, then the page
+  shows `exe_api_down`, and fleetd has one `exe_api_down` alert row per
+  outage, not one per page view (`tests::files`).
 - Given a file the agent read and then changed outside its steps, then
   the index shows `stale` for it.
 - Given a stream that reconnects with `Last-Event-ID: 40`, then it gets

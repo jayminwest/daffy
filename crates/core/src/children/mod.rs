@@ -7,8 +7,8 @@
 //! - [`permit_child`], [`permit_send`], [`gateway_write`]: the "Permit"
 //!   table, so depth stays at most three (A3).
 //! - [`subset`]: a child's definition within its parent's (A9);
-//!   [`tools_for`] and [`model_for`]: a subsession's tools and model from
-//!   the spawn input.
+//!   [`tools_for`], [`model_for`] and [`reasoning_for`]: a subsession's
+//!   tools, model and reasoning level from the spawn input.
 //! - [`seed`]: the request prefix and the role block a subsession starts
 //!   from ([`Seed`], the blob of `subsession_seeded`).
 //! - [`result_item`]: the one `subsession:<step_id>` item, cut at
@@ -50,7 +50,7 @@ pub use path::{ChildPath, PathError, SUB_UNIT, check_name};
 pub use permit::{gateway_write, permit_child, permit_send};
 pub use result::{End, Outcome, TokenCut, cut_tokens, lost, result_item};
 pub use seed::{Seed, SeedError, Spawn, role_block, seed};
-pub use subset::{model_for, subset, tools_for};
+pub use subset::{model_for, reasoning_for, subset, tools_for};
 
 /// What a log is: the VM's agent, or one of the two kinds of child (A1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

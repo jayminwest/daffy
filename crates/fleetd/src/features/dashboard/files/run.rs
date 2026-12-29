@@ -16,11 +16,9 @@ use daffy_core::fleet::supervision::status;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::Settings;
-use crate::exe_api::{ExeApi, SW};
-
-/// sudo on the agent VM: exe.dev's exec shell has no NixOS `PATH`.
-const SUDO: &str = "/run/wrappers/bin/sudo";
+use crate::Fleet;
+use crate::exe_api::{ExeApi, SUDO, SW};
+use crate::features::supervision;
 
 /// The user whose view the page shows: the agent's tools run as it.
 const USER: &str = "agent";
@@ -55,19 +53,22 @@ enum Failed {
 }
 
 /// `path` on `agent`'s VM: a directory's listing, else (`ls` says it is
-/// no directory) the file.
+/// no directory) the file. Each `daffy files` call is supervision's too:
+/// an outage here is the watch's, and raises `exe_api_down` once
+/// (`fleetd/supervision.md`, "Failures").
 pub(super) async fn look(
     exe: &ExeApi,
-    s: &Settings,
+    fleet: &Fleet,
     agent: &AgentName,
     path: &str,
 ) -> Result<Found, ErrorBody> {
+    let s = fleet.settings();
     let ls = command(agent, "ls", path, ("--limit", u64::from(s.dir_max)));
-    let failed = match call::<Listing>(exe, &ls).await {
+    let failed = match call::<Listing>(exe, fleet, &ls).await {
         Ok(l) => return Ok(Found::Dir(l)),
         Err(Failed::Daffy(e)) if e.code == "invalid" => {
             let cat = command(agent, "cat", path, ("--max", s.file_max.bytes()));
-            match call::<Content>(exe, &cat).await {
+            match call::<Content>(exe, fleet, &cat).await {
                 Ok(c) => return Ok(Found::File(c)),
                 Err(f) => f,
             }
@@ -77,8 +78,17 @@ pub(super) async fn look(
     Err(body(exe, agent, failed).await)
 }
 
-async fn call<T: DeserializeOwned>(exe: &ExeApi, command: &str) -> Result<T, Failed> {
-    let ended = exe.run(command).await.map_err(|e| Failed::Api(e.to_string()))?;
+async fn call<T: DeserializeOwned>(
+    exe: &ExeApi,
+    fleet: &Fleet,
+    command: &str,
+) -> Result<T, Failed> {
+    let ended = exe.run(command).await.map_err(|e| Failed::Api(e.to_string()));
+    // A call that did not run is an outage of `daffy-exe-api`, as the
+    // watch sees it: its first failure raises `exe_api_down`.
+    let ok = !matches!(&ended, Err(Failed::Api(_)));
+    supervision::note_exe_api(fleet, ok).await;
+    let ended = ended?;
     let doc: Value = serde_json::from_str(&ended.stdout).unwrap_or_default();
     if doc["success"] == true {
         return serde_json::from_value(doc).map_err(|e| Failed::Exit {

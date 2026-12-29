@@ -23,7 +23,8 @@ const TASK: &str = "task";
 
 /// The definition text a subsession runs on (`agentd/definition.md`,
 /// "Subsession"): the parent's `text` at the start step, with the spawn's
-/// `tools` and model (`spawn.model`) on the parent's upstream for that model
+/// `tools`, model (`spawn.model`) and reasoning level (`spawn.reasoning`) on
+/// the parent's upstream for that model
 /// (`Definition::upstream_for`), `workdir` as its `tools.workdir` when
 /// it has a worktree, no channel (it reports through its result), the
 /// `compaction.models` windows of the models it runs on
@@ -47,6 +48,12 @@ pub fn definition(
         |names: &[String]| toml::Value::Array(names.iter().cloned().map(Into::into).collect());
     table.insert("identity".into(), format!("{}\n\n{role}", parent.identity).into());
     table.insert("model".into(), spawn.model.into());
+    // The spawn's level, when it sets one: the seed's, so the child's first
+    // request is the one its definition renders and its first step does not
+    // compact.
+    if let Some(level) = spawn.reasoning {
+        table.insert("reasoning".into(), level.as_str().into());
+    }
     let mut p = section(&mut table, "provider");
     p.insert("upstream".into(), parent.upstream_for(spawn.model).into());
     table.insert("provider".into(), p.into());

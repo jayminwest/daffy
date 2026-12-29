@@ -96,6 +96,7 @@ agentd adds `x-daffy-step: <step_id>` and `x-daffy-attempt: <attempt>`
 | `model` | `Request.model` |
 | `max_tokens` | `Request.max_tokens` |
 | `thinking` | `Request.thinking` |
+| `output_config` | `{"effort": "low" \| "medium" \| "high" \| "max"}`, from `Request.reasoning`. Not set → the key is left out, and the bytes are the ones of a request with no level. |
 | `system` | three text blocks: identity, state snapshot, handoff |
 | `tools` | the canonical tools array (`core/tools.md`) |
 | `messages` | the tail and the envelope (`core/context.md`) |
@@ -107,6 +108,9 @@ agentd adds `x-daffy-step: <step_id>` and `x-daffy-attempt: <attempt>`
   on the blocks in `core/context.md`, "Cache breakpoints". No other
   `cache_control`. No top-level `cache_control`.
 - No `temperature`, `top_p` or `top_k`. Thinking needs the defaults.
+- `output_config` holds only `effort`; daffy sets nothing else in it. A
+  level the model does not take is the provider's rejection, with the
+  pause hint of `core/step.md`, "Calls to fleetd".
 - Serialization is deterministic: fixed key order, no whitespace, no
   floats. The same `Request` gives the same bytes in every binary version.
 - Images: a tool output with an image (`core/tools.md`, "`read` of an
@@ -148,8 +152,8 @@ beginning.
 
 The model step logs:
 
-- `step_started.input`: `{model, request_hash, bytes}`. The request itself
-  is not stored. `context::build(head)` makes it again.
+- `step_started.input`: `{model, reasoning?, request_hash, bytes}`. The
+  request itself is not stored. `context::build(head)` makes it again.
 - `step_completed.output`: the `Response`, with `content` exactly as joined
   from the stream, as raw JSON.
 
@@ -302,7 +306,7 @@ says what each class does.
 | `provider.total_timeout` | `15m` | time for the whole stream |
 | `provider.bytes_per_token` | 3 | estimate for text with no `usage` |
 
-`model`, `thinking`, `max_tokens` and `cache_ttl` are in `core/context.md`.
+`model`, `thinking`, `reasoning`, `max_tokens` and `cache_ttl` are in `core/context.md`.
 Retry limits are in `core/step.md`.
 
 ## Not in scope

@@ -10,6 +10,7 @@ use crate::Seq;
 use crate::compaction;
 use crate::context::tests::{Fx, round, text, tool_use};
 use crate::context::{EMPTY_HANDOFF, EMPTY_STATE};
+use crate::definition::Reasoning;
 use crate::log::EventKind;
 use crate::log::payloads::{Outcome, StepKind};
 use crate::provider::{Message, Role, serialize};
@@ -34,7 +35,14 @@ fn spawned() -> (Fx, Vec<u8>, Seq) {
 }
 
 fn spawn(step_id: Seq, context: ChildContext) -> Spawn<'static> {
-    Spawn { parent: "pm", step_id, task: "review the diff", context, model: "cheap" }
+    Spawn {
+        parent: "pm",
+        step_id,
+        task: "review the diff",
+        context,
+        model: "cheap",
+        reasoning: None,
+    }
 }
 
 fn role_text(m: &Message) -> &str {
@@ -66,6 +74,21 @@ fn a_fresh_seed_has_the_parents_tools_and_no_history() {
     assert_eq!(seed.model, "cheap");
     assert_eq!(seed.messages.len(), 1);
     assert_eq!(role_text(&seed.messages[0]), role_block(&s, fx.def.children.result_max));
+}
+
+#[test]
+fn a_fresh_seed_carries_the_spawns_reasoning_level_and_a_fork_the_parents() {
+    let (fx, _, step_id) = spawned();
+    let mut s = spawn(step_id, ChildContext::Fresh);
+    s.reasoning = Some(Reasoning::Max);
+    let fresh = seed(&fx.store, &fx.def, &s, None).unwrap().0;
+    assert_eq!(fresh.reasoning, Some(Reasoning::Max));
+    assert_eq!(fresh.request(fx.def.max_tokens).unwrap().reasoning, Some(Reasoning::Max));
+    assert_eq!(fresh.prefix().reasoning, Some(Reasoning::Max));
+    assert_eq!(Seed::from_blob(&fresh.blob()).unwrap().reasoning, Some(Reasoning::Max));
+    // A fork takes its level from the parent's prefix, which has none here.
+    let forked = seed(&fx.store, &fx.def, &spawn(step_id, ChildContext::Fork), None).unwrap().0;
+    assert_eq!(forked.reasoning, None);
 }
 
 #[test]

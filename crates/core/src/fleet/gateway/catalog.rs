@@ -230,12 +230,18 @@ pub fn refreshed(
 }
 
 /// A failed refresh: `tool_backends.error`. The catalog stays as it was.
+/// A backend that does not exist, or that has been removed
+/// (`removed_at`; `fleetd/gateway.md`, "Tables"), keeps its row as it is:
+/// a removal wins over a refresh still in flight.
 ///
 /// # Errors
 ///
 /// SQLite failures.
 pub fn refresh_failed(db: &Connection, backend: &str, error: &str) -> Result<()> {
-    db.execute("UPDATE tool_backends SET error = ?2 WHERE name = ?1", params![backend, error])?;
+    db.execute(
+        "UPDATE tool_backends SET error = ?2 WHERE name = ?1 AND removed_at IS NULL",
+        params![backend, error],
+    )?;
     Ok(())
 }
 

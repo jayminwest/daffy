@@ -21,6 +21,7 @@ impl World {
     fn rerun(&mut self, agent: &str, step: Seq, attempt: u32, bytes: &[u8]) {
         let input = ModelInput {
             model: ModelId("m4".into()),
+            reasoning: None,
             request_hash: Hash::of(bytes),
             bytes: bytes.len() as u64,
         };
