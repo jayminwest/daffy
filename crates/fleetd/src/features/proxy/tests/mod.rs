@@ -4,6 +4,7 @@
 
 mod attribution;
 mod fake;
+mod provider_down;
 mod rerun;
 mod runs;
 mod upstream_error;
@@ -12,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use daffy_core::fleet::{CommandQueued, SOURCE_VM};
+use daffy_core::fleet::{Alert, CommandQueued, SOURCE_VM};
 use daffy_core::log::payloads::{
     DefinitionLoaded, EffectPolicy, ModelId, ModelInput, StepKind, StepStarted,
 };
@@ -30,17 +31,26 @@ use crate::tests::{options, run_fixture, unused_port};
 use crate::{Fleetd, features};
 
 fn def(name: &str, limits: &str) -> String {
+    def_on(name, "anthropic", limits)
+}
+
+fn def_on(name: &str, upstream: &str, limits: &str) -> String {
     format!(
         "name = \"{name}\"\nidentity = \"x\"\nmodel = \"m4\"\nmax_tokens = 1000\n\
-         provider.upstream = \"anthropic\"\n[limits]\n{limits}"
+         provider.upstream = \"{upstream}\"\n[limits]\n{limits}"
     )
 }
 
 /// A body as no serializer of fleetd's would write it: spacing, escapes,
 /// key order and a cache breakpoint that must all survive (R9).
 fn body(model: &str, n: u32) -> Vec<u8> {
+    body_on(model, n, "anthropic")
+}
+
+/// [`body`], pinned to `upstream`.
+fn body_on(model: &str, n: u32, upstream: &str) -> Vec<u8> {
     format!(
-        "{{ \"model\":\"{model}\" ,\"max_tokens\": 1000,\n \"system\":[{{\"type\":\"text\",\"text\":\"caf\\u00e9 \\\"q\\\" {n}\",\"cache_control\":{{\"type\":\"ephemeral\",\"ttl\":\"1h\"}}}}],  \"stream\":true,\"provider\":{{\"order\":[\"anthropic\"],\"allow_fallbacks\":false}}}}\n"
+        "{{ \"model\":\"{model}\" ,\"max_tokens\": 1000,\n \"system\":[{{\"type\":\"text\",\"text\":\"caf\\u00e9 \\\"q\\\" {n}\",\"cache_control\":{{\"type\":\"ephemeral\",\"ttl\":\"1h\"}}}}],  \"stream\":true,\"provider\":{{\"order\":[\"{upstream}\"],\"allow_fallbacks\":false}}}}\n"
     )
     .into_bytes()
 }
@@ -64,23 +74,38 @@ async fn world(wait: Duration, agents: &[(&str, &str)]) -> World {
 
 /// As [`world`], with fleetd's upstream at `upstream` instead of the fake.
 async fn world_at(wait: Duration, agents: &[(&str, &str)], upstream: Option<String>) -> World {
+    let defs: Vec<(&str, &str, &str)> =
+        agents.iter().map(|(name, limits)| (*name, "anthropic", *limits)).collect();
+    world_defs(wait, &defs, upstream, Duration::from_mins(2)).await
+}
+
+/// As [`world_at`], with each agent's definition pinned to its own
+/// upstream (name, upstream, `[limits]` lines) and a
+/// `supervision.provider_down_after` of `down_after`.
+async fn world_defs(
+    wait: Duration,
+    defs: &[(&str, &str, &str)],
+    upstream: Option<String>,
+    down_after: Duration,
+) -> World {
     let dir = tempfile::tempdir().unwrap();
     let clock = Arc::new(FakeClock::default());
     let up = Upstream::start().await;
     let mut o = options(dir.path(), &clock, features::FEATURES);
     o.settings.upstream = upstream.unwrap_or_else(|| up.url.clone());
     o.settings.replica_wait = wait;
+    o.settings.provider_down_after = down_after;
     o.settings.proc.fleet_vm = crate::tests::run_fixture::FLEET_VM.into();
     let fleetd = crate::start(o).await.unwrap();
     let mut w = World { dir, clock, fleetd, up, logs: HashMap::new() };
-    for (name, limits) in agents {
-        let text = def(name, limits);
+    for &(name, pin, limits) in defs {
+        let text = def_on(name, pin, limits);
         let add = json!({"op": "def_add", "agent": name, "text": text}).to_string();
         let added = ask(w.fleetd.socket(), &[&add]).await;
         assert!(added[0].get("code").is_none(), "{added:?}");
         let path = w.dir.path().join(format!("{name}.agent.db"));
         let store = Store::create(&path, name, w.clock.clone()).unwrap();
-        w.logs.insert((*name).to_owned(), (store, After::start()));
+        w.logs.insert(name.to_owned(), (store, After::start()));
         w.load(name, &text);
         w.push(name).await;
     }
@@ -210,6 +235,35 @@ impl World {
         let db = self.fleetd.fleet().reader().unwrap();
         let events = db.events(Seq(0), 1000).unwrap();
         events.iter().filter_map(|e| e.payload::<CommandQueued>().unwrap()).collect()
+    }
+
+    /// The `provider_down` alerts, as `(agent, text)`.
+    fn down_alerts(&self) -> Vec<(Option<String>, String)> {
+        let db = self.fleetd.fleet().reader().unwrap();
+        db.events(Seq(0), 1000)
+            .unwrap()
+            .into_iter()
+            .filter_map(|e| {
+                let alert = e.payload::<Alert>().unwrap()?;
+                (alert.code == daffy_core::proxy::provider_down::PROVIDER_DOWN)
+                    .then_some((e.agent.clone(), alert.text))
+            })
+            .collect()
+    }
+
+    /// The open upstream outages, from `fleet.db`.
+    fn outages(&self) -> Vec<daffy_core::proxy::provider_down::Outage> {
+        let db = self.fleetd.fleet().reader().unwrap();
+        daffy_core::proxy::provider_down::outages(db.db()).unwrap()
+    }
+
+    /// Waits until `held` holds: the outage task looks every `OUTAGE_TICK`.
+    async fn wait_for(&self, what: &str, mut held: impl FnMut() -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while !held() {
+            assert!(std::time::Instant::now() < deadline, "timed out waiting for {what}");
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
     }
 }
 

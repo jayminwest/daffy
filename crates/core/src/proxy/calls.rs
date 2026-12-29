@@ -34,6 +34,10 @@ pub struct Call {
     pub started_at: Timestamp,
     /// The body's `model`, or empty.
     pub model: String,
+    /// The body's `provider.order[0]`, the upstream the call is pinned to
+    /// (`fleetd/model-proxy.md`, check 5); `None` when the body has none.
+    /// A failed call's outage is this upstream's (`provider_down`).
+    pub pinned: Option<String>,
     pub request_hash: Hash,
     pub bytes: u64,
     /// The procedure run of an agent call's path (`run-<id>/c<n>-<k>`, or
@@ -48,13 +52,14 @@ fn i64_of(n: u64) -> i64 {
 
 fn insert(tx: &FleetTx<'_>, call: &Call) -> Result<i64> {
     tx.db().execute(
-        "INSERT INTO model_calls (agent, step_id, started_at, model, request_hash, bytes)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO model_calls (agent, step_id, started_at, model, pinned, request_hash, bytes)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             call.path,
             i64_of(call.step_id),
             call.started_at.as_millis(),
             call.model,
+            call.pinned,
             call.request_hash.as_str(),
             i64_of(call.bytes),
         ],
@@ -134,7 +139,8 @@ pub struct End {
 /// Updates row `id` once its stream ended. A call whose stream broke
 /// counts with the cost `OpenRouter` reported so far, or 0. A stream
 /// `error` event writes the attempt's `upstream_error`; a good call leaves
-/// it NULL.
+/// it NULL. The end also opens, refreshes or ends its upstream's outage
+/// ([`super::provider_down`], O26), in the same transaction.
 ///
 /// # Errors
 ///
@@ -163,7 +169,7 @@ pub fn finish(db: &mut FleetDb, id: i64, end: &End) -> Result<()> {
                 micros(u.cost.unwrap_or(0.0)),
             ],
         )?;
-        Ok(())
+        super::provider_down::note(tx, id, end)
     })
 }
 

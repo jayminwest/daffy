@@ -104,6 +104,9 @@ struct Cli {
     /// An alert of the same agent and code within this is not pushed again (`supervision.alert_quiet`)
     #[arg(long, value_name = "DURATION", default_value = "10m", value_parser = duration)]
     alert_quiet: Duration,
+    /// An upstream outage this old raises `provider_down` (`supervision.provider_down_after`)
+    #[arg(long, value_name = "DURATION", default_value = "2m", value_parser = duration)]
+    provider_down_after: Duration,
     /// The `notify` integration: alerts to the operator's devices
     #[arg(long, value_name = "URL", default_value = "https://notify.int.exe.xyz/")]
     notify_url: String,
@@ -254,6 +257,9 @@ pub struct Settings {
     pub silent_after: Duration,
     /// `supervision.alert_quiet`.
     pub alert_quiet: Duration,
+    /// `supervision.provider_down_after`: an upstream outage this old
+    /// raises the fleet's `provider_down` alert (`fleetd/model-proxy.md`).
+    pub provider_down_after: Duration,
     /// The `notify` integration (`POST /`).
     pub notify_url: String,
     /// The free space of `<data>`'s filesystem under which fleetd raises
@@ -331,6 +337,7 @@ impl Settings {
             vm_poll: Duration::from_mins(1),
             silent_after: Duration::from_secs(90),
             alert_quiet: Duration::from_mins(10),
+            provider_down_after: Duration::from_mins(2),
             notify_url: "https://notify.int.exe.xyz/".into(),
             disk_alert: Percent(10),
             page_events: 200,
@@ -461,6 +468,7 @@ fn settings(cli: &Cli, host: impl FnOnce() -> Result<String, String>) -> Result<
         vm_poll: cli.vm_poll,
         silent_after: cli.silent_after,
         alert_quiet: cli.alert_quiet,
+        provider_down_after: cli.provider_down_after,
         notify_url: cli.notify_url.clone(),
         disk_alert: cli.disk_alert,
         page_events: cli.dashboard_page_events,

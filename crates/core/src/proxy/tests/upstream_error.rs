@@ -13,6 +13,7 @@ fn call(fx: &Fx, step_id: u64) -> Call {
         step_id,
         started_at: fx.clock.now(),
         model: "m4".into(),
+        pinned: None,
         request_hash: Hash::of(b"x"),
         bytes: 1,
         run: None,
@@ -35,14 +36,14 @@ fn an_existing_db_gains_the_column_and_keeps_its_rows() {
             [],
         )
         .unwrap();
-    // A newer fleetd applies migration 3 to the same file: the old row stays
-    // and has no error.
+    // A newer fleetd applies the migrations after it to the same file: the
+    // old row stays and has no error.
     fleet.migrate(&[BASE, SCHEMA]).unwrap();
     let applied: i64 = fleet
         .db()
         .query_row("SELECT applied FROM fleet_schema WHERE feature = 'proxy'", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(applied, 3);
+    assert_eq!(applied, 4);
     let error: Option<String> = fleet
         .db()
         .query_row("SELECT upstream_error FROM model_calls WHERE id = 1", [], |r| r.get(0))

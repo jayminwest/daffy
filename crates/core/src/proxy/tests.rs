@@ -4,6 +4,7 @@ mod agent_scope;
 mod attribution;
 mod budget_waits;
 mod in_flight;
+mod provider_down;
 mod upstream_error;
 
 use std::sync::Arc;
@@ -153,6 +154,7 @@ impl Fx {
             step_id: 1,
             started_at: self.clock.now(),
             model: "m4".into(),
+            pinned: None,
             request_hash: Hash::of(b""),
             bytes: 0,
             run: None,
@@ -172,6 +174,7 @@ fn of(path: &str, step: Seq, bytes: &[u8]) -> Call {
         step_id: step.get(),
         started_at: Timestamp(0),
         model: String::new(),
+        pinned: None,
         request_hash: Hash::of(bytes),
         bytes: bytes.len() as u64,
         run: None,
@@ -426,6 +429,7 @@ fn an_auto_budget_wait_queues_a_resume_once_the_oldest_calls_leave_the_window() 
         step_id: step.get(),
         started_at: fx.clock.now(),
         model: "m4".into(),
+        pinned: None,
         request_hash: Hash::of(&bytes),
         bytes: 1,
         run: None,
@@ -455,6 +459,7 @@ fn rows_of_a_crash_are_closed_and_a_broken_stream_keeps_its_cost() {
         step_id: 4,
         started_at: fx.clock.now(),
         model: "m4".into(),
+        pinned: None,
         request_hash: Hash::of(b"x"),
         bytes: 1,
         run: None,

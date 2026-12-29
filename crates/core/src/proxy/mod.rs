@@ -11,6 +11,9 @@
 //!   write transaction: a call in flight counts against the budgets.
 //! - [`calls`]: the `model_calls` rows, [`calls::spent`], the budget waits
 //!   of `limits.budget_resume = "auto"` and the fleet budget.
+//! - [`provider_down`]: one outage per upstream whose calls fail in the
+//!   upstream-down class (O26), one fleet `provider_down` alert per
+//!   outage, and the recovery that clears both.
 //! - [`Meter`]: reads `usage`, the message id, the served upstream and the
 //!   type of a stream `error` event from a copy of the response stream. It
 //!   never fails and never changes a byte.
@@ -26,6 +29,7 @@
 pub mod calls;
 mod check;
 mod meter;
+pub mod provider_down;
 #[cfg(test)]
 mod tests;
 
@@ -100,6 +104,17 @@ pub const SCHEMA: Schema = Schema {
         // attempt (`overloaded_error`), so an outage reads back per upstream;
         // NULL for a call that answered.
         "ALTER TABLE model_calls ADD COLUMN upstream_error TEXT;",
+        // 4 (daffy-9df7da): the upstream the body pinned (`provider.order`),
+        // so a failed call names the upstream that failed, and one
+        // `provider_down` row per upstream whose calls are failing (O26).
+        "ALTER TABLE model_calls ADD COLUMN pinned TEXT;
+         CREATE TABLE provider_down (
+           upstream    TEXT    PRIMARY KEY,
+           since       INTEGER NOT NULL,
+           alert_seq   INTEGER,
+           last_status INTEGER,
+           last_error  TEXT
+         );",
     ],
 };
 
