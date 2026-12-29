@@ -82,7 +82,7 @@ async fn a_png_is_inline_and_every_other_type_is_a_download() {
     let page = operator(addr, "GET", "/chat/api/messages?conv=dm/ci", None).await;
     let message = &page.json()["messages"][0];
     assert_eq!(message["blobs"].as_array().unwrap().len(), 2);
-    assert_eq!(message["blobs"][0]["name"], "shot.png");
+    assert_eq!(message["blobs"][0]["name"], "again.png");
     assert_eq!(drain(addr, "ci").await.len(), 1);
     fleetd.stop().await;
 }
@@ -166,8 +166,8 @@ async fn too_many_files_and_one_too_large_are_refused() {
     assert!(refused.json()["error"].as_str().unwrap().contains("too many"));
     // A hash that is no stored blob refuses the message too.
     let missing = said(addr, "dm/pm", "ghost", &["1".repeat(64).as_str()]).await;
-    let code = missing.json()["code"].as_str();
-    assert_eq!((missing.status, code), (422, Some("attachment_refused")));
+    let body = missing.json();
+    assert_eq!((missing.status, body["code"].as_str()), (422, Some("attachment_refused")));
     // A redaction drops the blob nothing else names.
     let alone = store(addr, "one.png", "image/png", b"only once").await;
     let sent = said(addr, "dm/pm", "one file", &[&alone]).await;

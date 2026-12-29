@@ -168,7 +168,7 @@ pub(super) fn place(key: &str) -> Option<Place> {
 }
 
 /// The key of a send: a person's own `msg_id`, else 16 random bytes in hex
-/// (`fleetd/chat.md`, "IdemKey").
+/// (`fleetd/chat.md`, "`IdemKey`").
 ///
 /// # Errors
 ///
@@ -179,7 +179,7 @@ pub(super) fn key(msg_id: Option<&str>) -> Result<IdemKey, ErrorBody> {
         .map(str::trim)
         .filter(|id| !id.is_empty())
         .map_or_else(|| uuid::Uuid::new_v4().simple().to_string(), str::to_owned);
-    IdemKey::parse(&format!("operator/{id}")).map_err(|e| refuse::send_refused(&e))
+    IdemKey::parse(&format!("operator/{id}")).map_err(refuse::send_refused)
 }
 
 /// The hashes a send names.

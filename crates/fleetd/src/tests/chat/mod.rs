@@ -218,8 +218,8 @@ async fn an_agents_send_is_one_message_and_its_key_answers_the_same_id() {
     let never = agent(addr, "pm", "POST", "/v1/chat/verify", Some(json!({"key": "pm/1/3"}))).await;
     assert_eq!(never.json()["happened"], false);
     // pm's own message in its own DM wakes no agent.
-    assert!(drain(addr, "pm").await.is_empty());
-    assert!(drain(addr, "ci").await.is_empty());
+    assert_eq!(drain(addr, "pm").await, Vec::<Value>::new());
+    assert_eq!(drain(addr, "ci").await, Vec::<Value>::new());
     fleetd.stop().await;
 }
 
@@ -233,13 +233,9 @@ async fn an_agent_posts_only_to_its_own_dm_and_its_rooms() {
     assert_eq!(foreign.status, 403, "{}", foreign.text());
     assert_eq!(foreign.json()["code"], "address_not_allowed");
     // A room it is no member of either.
-    let room = operator(
-        addr,
-        "POST",
-        "/chat/api/rooms",
-        Some(json!({"slug": "ops", "members": ["ci"]})),
-    )
-    .await;
+    let room =
+        operator(addr, "POST", "/chat/api/rooms", Some(json!({"slug": "ops", "members": ["ci"]})))
+            .await;
     assert_eq!(room.status, 200, "{}", room.text());
     let refused = post(addr, "pm", body("room/ops", "hi", "pm/2/2")).await;
     assert_eq!(refused.status, 403, "{}", refused.text());

@@ -214,6 +214,11 @@ fn fleet_send_posts_a_message_with_its_files() {
     assert!(r.out.starts_with("sent "), "{}", r.out);
     assert!(r.out.ends_with(" to room/daffy\n"), "{}", r.out);
     assert_eq!(counts(&f), (queued + 1, blobs + 1));
+    assert_fleet_send_refusals(&f, (queued + 1, blobs + 1));
+}
+
+/// Refusal paths of `daffy fleet send`: unknown room and unreadable file.
+fn assert_fleet_send_refusals(f: &Fleet, expected_counts: (i64, i64)) {
     // A room that is not there is not found, and the hint lists the rooms.
     let r = f.daffy(&["fleet", "send", "room:nope", "hi"]);
     assert_eq!(r.code, exit::NOT_FOUND, "{}", r.err);
@@ -223,5 +228,5 @@ fn fleet_send_posts_a_message_with_its_files() {
     let r = f.daffy(&["fleet", "send", "pm", "hi", "--file", path(&missing)]);
     assert_eq!(r.code, exit::INVALID, "{}", r.err);
     assert!(r.err.contains("Nothing was posted."), "{}", r.err);
-    assert_eq!(counts(&f), (queued + 1, blobs + 1), "the refusals stored nothing");
+    assert_eq!(counts(f), expected_counts, "the refusals stored nothing");
 }

@@ -8,7 +8,7 @@ use daffy_core::control::ErrorBody;
 use daffy_core::fleet::AgentName;
 use daffy_core::fleet::chat::{
     AttachError, AttachRefused, MAX_ATTACHMENTS, MAX_BLOB_BYTES, MAX_TEXT_BYTES, MessageId,
-    RedactError, RedactRefused, RoomError, RoomRefused, RoomId, SendError, SendRefused,
+    RedactError, RedactRefused, RoomError, RoomId, RoomRefused, SendError, SendRefused,
 };
 
 use crate::http;
@@ -37,13 +37,13 @@ fn status(code: &str) -> StatusCode {
 /// A send's refusal as its body.
 pub(super) fn send_error(e: &SendError) -> ErrorBody {
     match e {
-        SendError::Refused(r) => send_refused(r),
+        SendError::Refused(r) => send_refused(*r),
         SendError::Db(e) => crate::fleet::error_body(e),
     }
 }
 
 /// `r` as an error body.
-pub(super) fn send_refused(r: &SendRefused) -> ErrorBody {
+pub(super) fn send_refused(r: SendRefused) -> ErrorBody {
     match r {
         SendRefused::Empty => {
             ErrorBody::new("empty", "the message is empty. Write something.", None)
@@ -80,14 +80,14 @@ pub(super) fn send_refused(r: &SendRefused) -> ErrorBody {
 /// A stored attachment's refusal as its body.
 pub(super) fn attach_error(e: &AttachError) -> ErrorBody {
     match e {
-        AttachError::Send(e) => send_refused(e),
-        AttachError::Refused(e) => attach_refused(e),
+        AttachError::Send(e) => send_refused(*e),
+        AttachError::Refused(e) => attach_refused(*e),
         AttachError::Db(e) => crate::fleet::error_body(e),
     }
 }
 
 /// `a` as an error body.
-pub(super) fn attach_refused(a: &AttachRefused) -> ErrorBody {
+pub(super) fn attach_refused(a: AttachRefused) -> ErrorBody {
     match a {
         AttachRefused::TooManyFiles => ErrorBody::new(
             "attachment_refused",
@@ -191,9 +191,7 @@ pub(super) fn room_refused(r: &RoomRefused) -> ErrorBody {
         RoomRefused::AlreadyExists => {
             ErrorBody::new("already_exists", "that room exists already.", None)
         }
-        RoomRefused::UnknownRoom => {
-            ErrorBody::new("unknown_room", "there is no such room.", None)
-        }
+        RoomRefused::UnknownRoom => ErrorBody::new("unknown_room", "there is no such room.", None),
         RoomRefused::UnknownAgent { name } => ErrorBody::new(
             "unknown_agent",
             format!("{name:?} is no agent of the fleet."),
@@ -210,13 +208,13 @@ pub(super) fn room_refused(r: &RoomRefused) -> ErrorBody {
 /// A redaction's refusal as its body.
 pub(super) fn redact_error(e: &RedactError) -> ErrorBody {
     match e {
-        RedactError::Refused(r) => redact_refused(r),
+        RedactError::Refused(r) => redact_refused(*r),
         RedactError::Db(e) => crate::fleet::error_body(e),
     }
 }
 
 /// `r` as an error body.
-pub(super) fn redact_refused(r: &RedactRefused) -> ErrorBody {
+pub(super) fn redact_refused(r: RedactRefused) -> ErrorBody {
     match r {
         RedactRefused::UnknownMessage => {
             ErrorBody::new("unknown_message", "there is no such message.", None)

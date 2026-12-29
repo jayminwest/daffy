@@ -154,7 +154,7 @@ impl Chat {
             Target::NoThread => Err(refuse::no_thread(&key, place.thread)),
             Target::NotMember(rooms) => Err(refuse::not_member(&key, &rooms)),
             Target::NoAgent(agent) => Err(refuse::no_agent(agent.as_str())),
-            Target::NotAddress => Err(refuse::send_refused(&SendRefused::AddressNotAllowed)),
+            Target::NotAddress => Err(refuse::send_refused(SendRefused::AddressNotAllowed)),
         }
     }
 
@@ -179,7 +179,7 @@ impl Chat {
         let found = self
             .read(move |db| {
                 let known = match &who {
-                    Some(a) => daffy_core::fleet::definitions::is_agent(db.db(), a)?,
+                    Some(a) => is_agent(db, a)?,
                     None => false,
                 };
                 Ok((known, chat::list_rooms(db)?))
@@ -294,10 +294,18 @@ fn dm_target(db: &FleetDb, place: &Place, who: Option<&AgentName>) -> Result<Tar
     if place.thread.is_some() {
         return Ok(Target::NoThread);
     }
-    if !definitions::is_agent(db.db(), agent)? {
+    if !is_agent(db, agent)? {
         return Ok(Target::NoAgent(agent.clone()));
     }
     Ok(Target::Ok)
+}
+
+/// Whether `agent` is registered in `agents`, mapping `DefError` into `FleetError`.
+pub(super) fn is_agent(db: &FleetDb, agent: &AgentName) -> Result<bool, FleetError> {
+    definitions::is_agent(db.db(), agent).map_err(|e| match e {
+        definitions::DefError::Fleet(f) => f,
+        other => FleetError::Storage { detail: other.to_string() },
+    })
 }
 
 /// The rooms `agent` is a member of.

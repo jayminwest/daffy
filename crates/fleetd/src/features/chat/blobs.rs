@@ -114,9 +114,8 @@ async fn upload(
     };
     let caller = ChatCaller::Operator { id: user.id.clone(), read_only: user.read_only };
     let now = chat.now();
-    let stored = chat
-        .write(move |db| Ok(chat::store_blob(db, &caller, &name, &mime, &data, now)))
-        .await;
+    let stored =
+        chat.write(move |db| Ok(chat::store_blob(db, &caller, &name, &mime, &data, now))).await;
     match stored {
         Ok(Ok(meta)) => Json(json!({
             "hash": meta.hash.as_str(),
@@ -135,18 +134,12 @@ async fn known(chat: &Chat, conv: &Conversation) -> Result<(), ErrorBody> {
     match conv {
         Conversation::Dm(name) => {
             let agent = name.clone();
-            let found = chat
-                .read(move |db| daffy_core::fleet::definitions::is_agent(db.db(), &agent))
-                .await?;
+            let found = chat.read(move |db| super::is_agent(db, &agent)).await?;
             if found { Ok(()) } else { Err(refuse::no_agent(name.as_str())) }
         }
         Conversation::Room(room) => {
             let rooms = chat.rooms().await?;
-            if rooms.contains(room) {
-                Ok(())
-            } else {
-                Err(refuse::no_room(room.as_str(), &rooms))
-            }
+            if rooms.contains(room) { Ok(()) } else { Err(refuse::no_room(room.as_str(), &rooms)) }
         }
     }
 }

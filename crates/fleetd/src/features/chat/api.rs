@@ -14,7 +14,8 @@ use daffy_core::control::ErrorBody;
 use daffy_core::fleet::AgentName;
 use daffy_core::fleet::auth::User;
 use daffy_core::fleet::chat::{
-    self, AttachmentMeta, BlobHash, ChatCaller, MessageId, RoomId, StoredBody,
+    self, AttachmentMeta, BlobHash, ChatCaller, MessageId, RoomError, RoomId, RoomRefused,
+    StoredBody,
 };
 use daffy_core::fleet::{FleetDb, FleetError};
 use rusqlite::OptionalExtension;
@@ -84,7 +85,14 @@ pub(super) async fn create(
     let caller = ChatCaller::Operator { id: user.id.clone(), read_only: user.read_only };
     let (mine, members) = (slug.clone(), body.members.clone());
     let now = chat.now();
-    let made = chat.write(move |db| Ok(chat::create_room(db, &mine, &members, &caller, now))).await;
+    let made = chat
+        .write(move |db| {
+            if let Err(e) = check_members(db, &members)? {
+                return Ok(Err(e));
+            }
+            Ok(chat::create_room(db, &mine, &members, &caller, now))
+        })
+        .await;
     match made {
         Ok(Ok(())) => Json(json!({"room": slug.as_str(), "members": body.members})).into_response(),
         Ok(Err(e)) => refuse::body(&refuse::room_error(&e)),
@@ -107,8 +115,14 @@ pub(super) async fn members(
     };
     let caller = ChatCaller::Operator { id: user.id.clone(), read_only: user.read_only };
     let (here, list) = (room.clone(), body.members.clone());
-    let changed =
-        chat.write(move |db| Ok(chat::set_room_members(db, &here, &list, &caller))).await;
+    let changed = chat
+        .write(move |db| {
+            if let Err(e) = check_members(db, &list)? {
+                return Ok(Err(e));
+            }
+            Ok(chat::set_room_members(db, &here, &list, &caller))
+        })
+        .await;
     match changed {
         Ok(Ok(())) => Json(json!({"room": room.as_str(), "members": body.members})).into_response(),
         Ok(Err(e)) => refuse::body(&refuse::room_error(&e)),
@@ -116,12 +130,22 @@ pub(super) async fn members(
     }
 }
 
+/// Verifies every name in `members` is a registered agent in `agents`.
+fn check_members(db: &FleetDb, members: &[String]) -> Result<Result<(), RoomError>, FleetError> {
+    for name in members {
+        let Ok(agent) = AgentName::parse(name) else {
+            return Ok(Err(RoomRefused::UnknownAgent { name: name.clone() }.into()));
+        };
+        if !super::is_agent(db, &agent)? {
+            return Ok(Err(RoomRefused::UnknownAgent { name: name.clone() }.into()));
+        }
+    }
+    Ok(Ok(()))
+}
+
 /// `GET /chat/api/messages?conv=&thread=&before=&limit=`: one page of a
 /// conversation, newest last.
-pub(super) async fn messages(
-    State(chat): State<Chat>,
-    Query(query): Query<PageQuery>,
-) -> Response {
+pub(super) async fn messages(State(chat): State<Chat>, Query(query): Query<PageQuery>) -> Response {
     let Some(conv) = wire::conversation(&query.conv) else {
         return refuse::body(&refuse::invalid_place(&query.conv));
     };

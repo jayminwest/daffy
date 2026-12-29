@@ -42,7 +42,7 @@ pub(super) async fn send(
 /// The post of an agent's send.
 async fn post(chat: &Chat, agent: &AgentName, body: &SendBody) -> Result<Value, ErrorBody> {
     let place = body.place.place().ok_or_else(|| refuse::invalid_place(&body.place.conv))?;
-    let key = IdemKey::parse(&body.key).map_err(|e| refuse::send_refused(&e))?;
+    let key = IdemKey::parse(&body.key).map_err(refuse::send_refused)?;
     let message = MessageBody { text: body.text.clone(), blobs: wire::hashes(&body.blobs)? };
     chat.target(&place, Some(agent)).await?;
     let caller = ChatCaller::Agent(agent.clone());
@@ -86,9 +86,8 @@ pub(super) async fn upload(
     let caller = ChatCaller::Agent(agent);
     let now = chat.now();
     let data = body.to_vec();
-    let stored = chat
-        .write(move |db| Ok(chat::store_blob(db, &caller, &name, &mime, &data, now)))
-        .await;
+    let stored =
+        chat.write(move |db| Ok(chat::store_blob(db, &caller, &name, &mime, &data, now))).await;
     match stored {
         Ok(Ok(meta)) => Json(wire::blob(&meta)).into_response(),
         Ok(Err(e)) => refuse::body(&refuse::attach_error(&e)),

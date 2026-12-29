@@ -8,13 +8,9 @@ use super::{as_user, body, client, drain, fleetd, operator, reply, send};
 
 /// A room `slug` with `members`, through the API; the answer must be 200.
 async fn room(addr: std::net::SocketAddr, slug: &str, members: &[&str]) {
-    let made = operator(
-        addr,
-        "POST",
-        "/chat/api/rooms",
-        Some(json!({"slug": slug, "members": members})),
-    )
-    .await;
+    let made =
+        operator(addr, "POST", "/chat/api/rooms", Some(json!({"slug": slug, "members": members})))
+            .await;
     assert_eq!(made.status, 200, "{}", made.text());
 }
 
@@ -59,7 +55,7 @@ async fn a_room_reaches_its_members_by_mention_broadcast_and_ambient() {
     // An agent's own message is never delivered to it, and reaches the rest.
     let sent = super::post(addr, "ci", body("room/daffy", "ci here", "ci/1/1")).await;
     assert_eq!(sent.status, 200, "{}", sent.text());
-    assert!(drain(addr, "ci").await.is_empty());
+    assert_eq!(drain(addr, "ci").await, Vec::<Value>::new());
     let pm = drain(addr, "pm").await;
     assert_eq!(pm[0]["sender"], "agent:ci");
     assert_eq!(pm[0]["text"], "ci here");
@@ -72,8 +68,7 @@ async fn a_room_is_created_and_its_members_replaced() {
     let fleetd = fleetd(dir.path()).await;
     let addr = fleetd.agent_addr();
     room(addr, "daffy", &["pm"]).await;
-    let again =
-        operator(addr, "POST", "/chat/api/rooms", Some(json!({"slug": "daffy"}))).await;
+    let again = operator(addr, "POST", "/chat/api/rooms", Some(json!({"slug": "daffy"}))).await;
     assert_eq!(again.status, 409, "{}", again.text());
     assert_eq!(again.json()["code"], "already_exists");
     let bad = operator(addr, "POST", "/chat/api/rooms", Some(json!({"slug": "Bad_Slug"}))).await;
@@ -90,24 +85,15 @@ async fn a_room_is_created_and_its_members_replaced() {
     assert_eq!(listed.status, 200, "{}", listed.text());
     assert_eq!(listed.json()["rooms"], json!([{"room": "daffy", "members": ["pm"]}]));
     // A replaced member loses the room: it gets no new delivery.
-    let changed = operator(
-        addr,
-        "POST",
-        "/chat/api/rooms/daffy/members",
-        Some(json!({"members": ["ci"]})),
-    )
-    .await;
+    let changed =
+        operator(addr, "POST", "/chat/api/rooms/daffy/members", Some(json!({"members": ["ci"]})))
+            .await;
     assert_eq!(changed.status, 200, "{}", changed.text());
     said(addr, "room:daffy", "hello").await;
-    assert!(drain(addr, "pm").await.is_empty());
+    assert_eq!(drain(addr, "pm").await, Vec::<Value>::new());
     assert_eq!(drain(addr, "ci").await.len(), 1);
-    let unknown = operator(
-        addr,
-        "POST",
-        "/chat/api/rooms/nope/members",
-        Some(json!({"members": []})),
-    )
-    .await;
+    let unknown =
+        operator(addr, "POST", "/chat/api/rooms/nope/members", Some(json!({"members": []}))).await;
     assert_eq!((unknown.status, unknown.json()["code"].as_str()), (404, Some("unknown_room")));
     fleetd.stop().await;
 }
@@ -124,8 +110,8 @@ async fn a_thread_reaches_only_the_agents_in_it() {
     // pm replies in the thread: it is in it now, and ci is not.
     let sent = super::post(addr, "pm", reply("room/daffy", root, "first reply", "pm/1/1")).await;
     assert_eq!(sent.status, 200, "{}", sent.text());
-    assert!(drain(addr, "pm").await.is_empty());
-    assert!(drain(addr, "ci").await.is_empty());
+    assert_eq!(drain(addr, "pm").await, Vec::<Value>::new());
+    assert_eq!(drain(addr, "ci").await, Vec::<Value>::new());
     // The operator's reply reaches pm, which is in the thread, and not ci.
     let sent = operator(
         addr,
@@ -138,7 +124,7 @@ async fn a_thread_reaches_only_the_agents_in_it() {
     let pm = drain(addr, "pm").await;
     let pair = (pm[0]["addressed"].as_str(), pm[0]["thread_id"].as_i64());
     assert_eq!(pair, (Some("thread"), Some(root)));
-    assert!(drain(addr, "ci").await.is_empty());
+    assert_eq!(drain(addr, "ci").await, Vec::<Value>::new());
     // A thread root that is not there is 404.
     let absent = operator(
         addr,

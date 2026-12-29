@@ -41,16 +41,14 @@ impl Send {
         for path in &self.file {
             files.push(read(path)?);
         }
-        let msg_id = self
-            .msg_id
-            .clone()
-            .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
+        let msg_id =
+            self.msg_id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
         let args =
             json!({"to": self.to, "text": self.text.join(" "), "files": files, "msg_id": msg_id});
         let answer = fleet.call("chat_send", args)?;
         let id = answer["id"].as_i64().unwrap_or_default();
-        let conv = answer["conv"].as_str().unwrap_or_default();
-        Ok((answer, format!("sent {id} to {conv}")))
+        let line = format!("sent {id} to {}", answer["conv"].as_str().unwrap_or_default());
+        Ok((answer, line))
     }
 }
 

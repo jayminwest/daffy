@@ -16,13 +16,10 @@ use super::{Chat, api, refuse};
 /// attachments stored first, and the deliveries of its conversation.
 pub(super) async fn send(chat: Chat, request: Value) -> Result<Value, ErrorBody> {
     let body: ControlSend = serde_json::from_value(request).map_err(|e| {
-        ErrorBody::new(
-            "invalid",
-            format!("chat_send takes {{to, text, files, msg_id}}: {e}"),
-            None,
-        )
+        ErrorBody::new("invalid", format!("chat_send takes {{to, text, files, msg_id}}: {e}"), None)
     })?;
     let place = chat.place(&body.to).await?;
+    chat.target(&place, None).await?;
     let key = wire::key(body.msg_id.as_deref())?;
     let blobs = store(&chat, &body.files).await?;
     let count = body.files.len();
