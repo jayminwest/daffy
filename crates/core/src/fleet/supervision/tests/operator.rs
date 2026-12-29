@@ -157,8 +157,7 @@ fn an_ack_of_a_code_acks_every_open_alert_of_it_and_no_other() {
     let theirs = alerts::raise(&mut f.db, Some("pm"), "exe_proc_down", "down").unwrap();
     let acked = acks::ack_code(&mut f.db, None, "exe_proc_down", &Actor::Fleetd, "back").unwrap();
     assert_eq!(acked, [one, two]);
-    let open: Vec<_> =
-        acks::open(f.db.db(), None).unwrap().into_iter().map(|o| o.seq).collect();
+    let open: Vec<_> = acks::open(f.db.db(), None).unwrap().into_iter().map(|o| o.seq).collect();
     assert_eq!(open, [other, theirs], "another code and an agent's alert stay open");
     let again = acks::ack_code(&mut f.db, None, "exe_proc_down", &Actor::Fleetd, "");
     assert!(again.unwrap().is_empty(), "acked already");

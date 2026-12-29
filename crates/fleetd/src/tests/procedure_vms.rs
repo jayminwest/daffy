@@ -26,7 +26,13 @@ use crate::features::procedure_vms::{self, ProcVms, Swept};
 use crate::features::procedures::{FEATURE as PROCEDURES, RUNS};
 use crate::{Feature, Fleetd, features};
 
-const FEATURES: &[Feature] = &[features::base::FEATURE, PROCEDURES, RUNS, procedure_vms::FEATURE];
+const FEATURES: &[Feature] = &[
+    features::base::FEATURE,
+    features::supervision::FEATURE,
+    PROCEDURES,
+    RUNS,
+    procedure_vms::FEATURE,
+];
 
 /// The procedure every run of these tests is of.
 const NIGHTLY: &str = "export const meta = { name: \"nightly\" };\n\
