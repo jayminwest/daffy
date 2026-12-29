@@ -137,7 +137,7 @@ pkgs.testers.runNixOSTest {
   };
 
   testScript = ''
-    import base64, contextlib, json, shlex, time
+    import base64, contextlib, json, re, shlex, time
     import datetime as dt
 
     DATA = "/var/lib/daffy"
@@ -162,6 +162,13 @@ pkgs.testers.runNixOSTest {
 
     def prop(unit, p):
         return pm.succeed(f"systemctl show -p {p} --value {unit}").strip()
+
+    def unit_path(unit):
+        """A unit's PATH: its Environment= minus the other variables."""
+        env = prop(unit, "Environment")
+        m = re.search(r"(?:^|\s)PATH=(\S+)", env)
+        assert m, (unit, env)
+        return m.group(1)
 
     def until(what, ok, timeout=60):
         """Waits until `ok()` is true."""
@@ -316,6 +323,23 @@ pkgs.testers.runNixOSTest {
         assert [e["payload"]["name"] for e in events(PM, "subagent_started")] == ["lead"]
         assert prop("daffy-child@lead", "User") == "daffy"
         assert prop("daffy-child@lead", "Restart") == "always"
+        # agentd/vm.md, "Units": a child has every setting of agentd.service
+        # but its ExecStart (nix/agentd-unit.nix), its PATH too, and no entry
+        # of that PATH twice (daffy-c1ec).
+        for p in ["User", "Group", "SupplementaryGroups", "CapabilityBoundingSet",
+                  "Restart", "RestartUSec", "RestartPreventExitStatus", "KillMode",
+                  "TimeoutStopUSec", "UMask"]:
+            val = prop("daffy-child@lead", p)
+            assert val and val == prop("agentd", p), (p, val)
+        assert prop("daffy-child@lead", "Group") == "daffy-op"
+        assert prop("daffy-child@lead", "UMask") == "0077"
+        assert prop("daffy-child@lead", "KillMode") == "mixed"
+        assert set(prop("daffy-child@lead", "SupplementaryGroups").split()) == {"daffy", "agent"}
+        paths = {unit: unit_path(unit) for unit in ["agentd", "daffy-child@lead"]}
+        for unit, path in paths.items():
+            entries = path.split(":")
+            assert len(entries) == len(set(entries)), (unit, path)
+        assert paths["daffy-child@lead"] == paths["agentd"], paths
         pid = prop("daffy-child@lead", "MainPID")
         cmdline = pm.succeed(f"tr '\\0' ' ' < /proc/{pid}/cmdline")
         assert f"--data {DATA}/children/lead --parent pm --tool-user agent" in cmdline, cmdline
