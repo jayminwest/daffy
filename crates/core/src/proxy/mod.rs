@@ -11,8 +11,9 @@
 //!   write transaction: a call in flight counts against the budgets.
 //! - [`calls`]: the `model_calls` rows, [`calls::spent`], the budget waits
 //!   of `limits.budget_resume = "auto"` and the fleet budget.
-//! - [`Meter`]: reads `usage`, the message id and the served upstream from
-//!   a copy of the response stream. It never fails and never changes a byte.
+//! - [`Meter`]: reads `usage`, the message id, the served upstream and the
+//!   type of a stream `error` event from a copy of the response stream. It
+//!   never fails and never changes a byte.
 //!
 //! fleetd reads the body only through [`Body::parse`] and forwards the
 //! original bytes (invariant 1).
@@ -95,6 +96,10 @@ pub const SCHEMA: Schema = Schema {
         // `budget` the path whose `limits.daily_cost` refused; NULL for the
         // fleet budget, and for a `budget` row of 1: its agent's own.
         "ALTER TABLE budget_waits ADD COLUMN budget TEXT;",
+        // 3 (daffy-0f5f95): the type of a stream `error` event of a failed
+        // attempt (`overloaded_error`), so an outage reads back per upstream;
+        // NULL for a call that answered.
+        "ALTER TABLE model_calls ADD COLUMN upstream_error TEXT;",
     ],
 };
 

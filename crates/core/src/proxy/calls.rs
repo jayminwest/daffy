@@ -129,7 +129,9 @@ pub struct End {
 }
 
 /// Updates row `id` once its stream ended. A call whose stream broke
-/// counts with the cost `OpenRouter` reported so far, or 0.
+/// counts with the cost `OpenRouter` reported so far, or 0. A stream
+/// `error` event writes the attempt's `upstream_error`; a good call leaves
+/// it NULL.
 ///
 /// # Errors
 ///
@@ -140,15 +142,16 @@ pub fn finish(db: &mut FleetDb, id: i64, end: &End) -> Result<()> {
     let tokens = |n: u64| m.has_usage.then(|| i64_of(n));
     db.transaction(|tx| {
         tx.db().execute(
-            "UPDATE model_calls SET duration_ms = ?2, status = ?3, upstream = ?4, message_id = ?5,
-               input_tokens = ?6, output_tokens = ?7, cache_read = ?8, cache_write = ?9,
-               cost_micros = ?10
+            "UPDATE model_calls SET duration_ms = ?2, status = ?3, upstream = ?4,
+               upstream_error = ?5, message_id = ?6, input_tokens = ?7, output_tokens = ?8,
+               cache_read = ?9, cache_write = ?10, cost_micros = ?11
              WHERE id = ?1",
             params![
                 id,
                 i64_of(end.duration_ms),
                 end.status,
                 m.upstream,
+                m.error,
                 m.id,
                 tokens(u.input_tokens),
                 tokens(u.output_tokens),
