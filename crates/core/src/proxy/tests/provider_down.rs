@@ -74,9 +74,9 @@ fn a_failed_call_opens_the_outage_and_one_alert_after_the_wait() {
     assert_eq!(sweep(&mut fx), vec![], "younger than provider_down_after");
     fx.clock.advance(AFTER);
     assert_eq!(sweep(&mut fx).len(), 1);
-    let alerts = alerts(&fx);
-    assert_eq!(alerts.len(), 1);
-    let (agent, text) = &alerts[0];
+    let raised = alerts(&fx);
+    assert_eq!(raised.len(), 1);
+    let (agent, text) = &raised[0];
     assert_eq!(agent, &None, "the fleet's alert, not the agent's");
     assert!(text.contains("upstream anthropic has failed since 2026-01-01T00:00:00Z"), "{text}");
     assert!(text.contains("for 1 agents (pm)"), "{text}");

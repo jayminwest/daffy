@@ -193,9 +193,7 @@ pub fn sweep(db: &mut FleetDb, now: Timestamp, after: Duration) -> Result<Vec<Se
                 "SELECT upstream, since, last_status, last_error FROM provider_down
                  WHERE alert_seq IS NULL ORDER BY upstream",
             )?;
-            let rows = stmt.query_map([], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-            })?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
             rows.collect::<rusqlite::Result<_>>()?
         };
         let mut raised = Vec::new();
