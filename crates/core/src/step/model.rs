@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
-use super::backoff::Backoff;
-use super::{ModelRequest, Ran, Runner, text};
+use super::backoff::{Backoff, signalled};
+use super::{ModelRequest, Ran, Remodel, Runner, in_flight, text};
 use crate::hooks::StepInfo;
 use crate::log::payloads::{
     AgentPaused, AlertRaised, EffectPolicy, ModelId, ModelInput, Outcome, PauseBy, Response,
@@ -23,6 +23,9 @@ enum Called {
     /// when there is one, is for the pause: the definition field that the
     /// provider's refusal names.
     Failed(String, Option<&'static str>),
+    /// The loop was paused or stopped during a wait: no try started after
+    /// it, and the step stays in flight (`core/step.md`, "Calls to fleetd").
+    Interrupted,
 }
 
 /// What a failed call of its class does (`core/step.md`, "Calls to fleetd").
@@ -57,10 +60,26 @@ impl Runner<'_> {
     /// pauses the agent in its `step_completed` transaction: by `Fleetd`
     /// for a refusal, else by `Agentd` with the `paused` alert.
     ///
+    /// A model step of this source that is in flight reruns here instead,
+    /// with its own `step_id` and attempt: a pause or a stop ended its retry
+    /// wait, and the resume reruns it (`core/step.md`, "Calls to fleetd").
+    ///
     /// # Errors
     ///
     /// Log failures. The step then stays in flight; recovery reruns it.
-    pub async fn run_model(&mut self, call: ModelRequest<'_>) -> Result<Ran> {
+    ///
+    /// `None`: a pause or a stop ended a retry wait. No `step_completed` is
+    /// written, the step stays in flight, and the loop sees the signal at
+    /// its next boundary.
+    pub async fn run_model(&mut self, call: ModelRequest<'_>) -> Result<Option<Ran>> {
+        if let Some((step_id, attempt)) = self.in_flight_model()? {
+            let again = Remodel {
+                request: call.request.clone(),
+                tokens: call.tokens,
+                turn_steps: call.turn_steps,
+            };
+            return self.rerun_model(step_id, attempt, &again, call.with).await;
+        }
         let start = self.clock.now();
         let mut events = call.with;
         events.push(
@@ -78,9 +97,36 @@ impl Runner<'_> {
         self.model_attempt(step_id, 1, start, call.request, info).await
     }
 
+    /// The in-flight model step of this runner's source: its `step_id` and
+    /// attempt. A pause or a stop ended its retry wait, so it has no
+    /// `step_completed` and the resume reruns it, with the same `step_id` and
+    /// attempt (`core/step.md`, "Calls to fleetd").
+    ///
+    /// # Errors
+    ///
+    /// Log failures.
+    fn in_flight_model(&self) -> Result<Option<(Seq, u32)>> {
+        let open = self.write(|s| {
+            s.open_projections()?;
+            in_flight(s)
+        })?;
+        for step in open {
+            if step.tool.is_some() {
+                continue;
+            }
+            let started = self.write(|s| s.read(step.started_seq..=step.started_seq))?;
+            if started.first().is_some_and(|e| e.source == self.source) {
+                return Ok(Some((step.step_id, step.attempt)));
+            }
+        }
+        Ok(None)
+    }
+
     /// Reruns the in-flight model step `step_id` as `attempt` with the
     /// request `again` gives: a new `step_started` with the same `step_id`,
-    /// then steps 2-7. For `recover()`.
+    /// then steps 2-7. `with` commits before it, as in [`Runner::run_model`].
+    /// For `recover()`, and for the step whose retry wait a pause or a stop
+    /// ended.
     ///
     /// # Errors
     ///
@@ -89,12 +135,14 @@ impl Runner<'_> {
         &mut self,
         step_id: Seq,
         attempt: u32,
-        again: &super::Remodel,
-    ) -> Result<Ran> {
+        again: &Remodel,
+        with: Vec<NewEvent>,
+    ) -> Result<Option<Ran>> {
         let start = self.clock.now();
+        let mut events = with;
         let started = EventKind::StepStarted(self.model_started(&again.request, attempt)?);
-        let started = self.event(started, StepLink::Of(step_id));
-        self.write(|s| s.append(started))?;
+        events.push(self.event(started, StepLink::Of(step_id)));
+        self.write(|s| s.append_all(events))?;
         let info = StepInfo::Model {
             model: again.request.model.clone(),
             tokens: again.tokens,
@@ -120,7 +168,9 @@ impl Runner<'_> {
         })
     }
 
-    /// Steps 2-7 of a model step whose `step_started` is committed.
+    /// Steps 2-7 of a model step whose `step_started` is committed. `None`: a
+    /// pause or a stop ended a retry wait, so the step stays in flight
+    /// (`core/step.md`, "Calls to fleetd").
     async fn model_attempt(
         &mut self,
         step_id: Seq,
@@ -128,13 +178,13 @@ impl Runner<'_> {
         start: Timestamp,
         req: &crate::provider::Request,
         info: StepInfo,
-    ) -> Result<Ran> {
+    ) -> Result<Option<Ran>> {
         if let Some(gate) = self.pre_step(step_id, attempt, info.clone())? {
             let hook = gate.hook.clone().unwrap_or_default();
             let error = text::blocked_by_hook(&hook, &gate.reason);
             let events = self.verdicts(&gate, step_id);
             let pause = (PauseBy::Agentd, format!("model step {step_id} was {error}"));
-            return self.finish(
+            let done = self.finish(
                 step_id,
                 start,
                 Outcome::Blocked,
@@ -142,8 +192,9 @@ impl Runner<'_> {
                 events,
                 Some(pause),
             );
+            return done.map(Some);
         }
-        match self.call(step_id, attempt, req).await? {
+        let ran = match self.call(step_id, attempt, req).await? {
             Called::Ok(response) => {
                 let content = response.content.to_string();
                 let gate = self.post_step(step_id, attempt, info, content);
@@ -179,7 +230,11 @@ impl Runner<'_> {
                     Some((PauseBy::Agentd, reason)),
                 )
             }
-        }
+            // No `step_completed`: the step stays in flight, and its next run
+            // reruns it (`core/step.md`, "Calls to fleetd").
+            Called::Interrupted => return Ok(None),
+        }?;
+        Ok(Some(ran))
     }
 
     /// Step 4: the call, with retries by class (`core/step.md`, "Calls to
@@ -206,7 +261,14 @@ impl Runner<'_> {
                 Err(e) => e,
             };
             match self.after_failure(&err, &mut outage, &mut retries, &mut backoff)? {
-                After::Wait(wait) => self.sleep.sleep(wait).await,
+                After::Wait(wait) => {
+                    // A wait ends early on the loop's pause and kill signals,
+                    // and no try starts after one (`core/step.md`, "Calls to
+                    // fleetd").
+                    if signalled(self.sleep.sleep(wait), self.sleep.interrupted()).await {
+                        return Ok(Called::Interrupted);
+                    }
+                }
                 After::End(called) => return Ok(called),
             }
         }

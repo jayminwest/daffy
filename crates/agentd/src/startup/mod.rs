@@ -289,6 +289,10 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
     drop(now.hooks.run_notify(HookPoint::OnStart, &Subject::None));
     let disk = DiskCheck::new(&data, now.loaded.def.limits.disk_alert, o.disk);
     shared.set_current(now.current());
+    // The loop's sleeper: a model step's retry wait ends on a pause or a
+    // stop (`core/step.md`, "Calls to fleetd"). Recovery keeps `o.sleep`: it
+    // completes every in-flight step whatever the pause.
+    let sleep = shared.sleep();
     Ok(Agent {
         data,
         shared,
@@ -302,7 +306,7 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
         router,
         cli,
         slack,
-        sleep: o.sleep,
+        sleep,
         disk,
         effects,
         codemode: reach,

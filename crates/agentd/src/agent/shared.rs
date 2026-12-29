@@ -1,6 +1,6 @@
 //! What the loop shares with the tasks around it: the writer, the inbound
-//! side of the inbox, the control ops and the stop (`agentd/loop.md`,
-//! "Writer" and "Stop").
+//! side of the inbox, the control ops, the stop and the signals that end a
+//! retry wait (`agentd/loop.md`, "Writer" and "Stop").
 //!
 //! The writer is the one write connection, `Arc<Mutex<Store>>`. Each writer
 //! (a step, a receive, a control op, a timer tool, the stop) holds the lock
@@ -23,8 +23,8 @@ use daffy_core::log::{EventKind, NewEvent, Store};
 use daffy_core::step::Sleep;
 use daffy_core::timefmt::Zone;
 use daffy_core::{Clock, Seq};
-use tokio::sync::Notify;
 
+use super::signal::{LoopSleep, Signals};
 use crate::channels::cli::{Control, ControlError, StoreControl};
 
 /// The definition fields that tasks outside the loop read, from the last
@@ -48,9 +48,9 @@ pub struct Shared {
     current: RwLock<Current>,
     /// For `receive` only: `deliver` and `fire_due` are the loop's.
     inbox: Inbox,
-    /// A new item, a control op or a stop: the idle loop looks again.
-    wake: Notify,
-    stop: AtomicBool,
+    /// The wake, the pause and the stop: the idle loop looks again, and a
+    /// retry wait of a model step ends (`core/step.md`, "Calls to fleetd").
+    signals: Arc<Signals>,
     stopped: AtomicBool,
     /// A `daffy compact` (no `emergency`) waits for the next boundary.
     compact: Arc<AtomicBool>,
@@ -77,12 +77,15 @@ impl Shared {
         stderr: Sink,
         exit: Box<dyn Fn() + Send + Sync>,
     ) -> Self {
+        // The sleeper of the loop: its waits end on the pause and the stop,
+        // which are the signals' (`core/step.md`, "Calls to fleetd").
+        let signals = Arc::new(Signals::new(store.clone()));
+        let sleep: Arc<dyn Sleep> = Arc::new(LoopSleep::new(sleep, signals.clone()));
         Self {
             store,
             current: RwLock::new(current),
             inbox,
-            wake: Notify::new(),
-            stop: AtomicBool::new(false),
+            signals,
             stopped: AtomicBool::new(false),
             compact: Arc::default(),
             clock,
@@ -107,19 +110,25 @@ impl Shared {
 
     /// Wakes the idle loop. A wake with no waiter is kept for the next wait.
     pub(crate) fn wake(&self) {
-        self.wake.notify_one();
+        self.signals.wake();
     }
 
     /// Waits for [`Shared::wake`].
     pub(crate) async fn woken(&self) {
-        self.wake.notified().await;
+        self.signals.woken().await;
+    }
+
+    /// The loop's sleeper: a wait ends early on a pause or a stop
+    /// (`core/step.md`, "Calls to fleetd").
+    pub(crate) fn sleep(&self) -> Arc<dyn Sleep> {
+        self.sleep.clone()
     }
 
     /// SIGTERM: the loop starts no new step. If a step still runs after
     /// `loop.stop_grace`, the stop is written and the process ends; the step
     /// stays in flight for recovery.
     pub fn request_stop(self: &Arc<Self>) {
-        if self.stop.swap(true, Ordering::SeqCst) {
+        if !self.signals.request_stop() {
             return;
         }
         self.wake();
@@ -136,7 +145,7 @@ impl Shared {
     /// Whether a stop was requested.
     #[must_use]
     pub fn stopping(&self) -> bool {
-        self.stop.load(Ordering::SeqCst)
+        self.signals.stopping()
     }
 
     /// Runs the `on_stop` hooks, then appends `agentd_stopping`, once.

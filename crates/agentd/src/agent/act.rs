@@ -141,7 +141,10 @@ impl Agent {
                 .map(|d| NewEvent::new(EventKind::InboxDelivered(d)))
                 .collect(),
         };
-        self.runner().run_model(call).await?;
+        // A pause or a stop ends a retry wait: the step stays in flight, and
+        // the next boundary sees the signal (`core/step.md`, "Calls to
+        // fleetd"). The step's next run reruns it with its own `step_id`.
+        let _ = self.runner().run_model(call).await?;
         Ok(())
     }
 

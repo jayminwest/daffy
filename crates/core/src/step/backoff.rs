@@ -1,13 +1,16 @@
 //! Waits between retries of a failed model call (`core/step.md`, "Calls to
 //! fleetd"): 1 s, doubled each time, ceiling 60 s. A `retry-after` sets the
 //! next wait, up to the ceiling. Each wait is cut by a random amount of up to
-//! 20 %, so the agents of a fleet do not retry in step (O26). The wait itself
-//! goes through a [`Sleep`], so tests move a [`FakeClock`] instead of waiting
-//! on wall time.
+//! 20 %, so the agents of a fleet do not retry in step (O26). A wait also ends
+//! early on the loop's pause and kill signals, which a [`Sleep`] gives as
+//! [`Sleep::interrupted`]. The wait itself goes through a [`Sleep`], so tests
+//! move a [`FakeClock`] instead of waiting on wall time.
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::task::Poll;
 use std::time::Duration;
 
 use crate::FakeClock;
@@ -23,10 +26,34 @@ const JITTER_PERCENT: u64 = 20;
 pub type SleepFuture<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 
 /// Waits for a duration. agentd gives [`TokioSleep`]; tests give
-/// [`FakeSleep`].
+/// [`FakeSleep`]. A retry wait ends early when [`Sleep::interrupted`]
+/// resolves first (`core/step.md`, "Calls to fleetd").
 pub trait Sleep: Send + Sync {
     /// Resolves after `d`.
     fn sleep(&self, d: Duration) -> SleepFuture<'_>;
+
+    /// Resolves when the loop is paused or stopped: a wait between retries
+    /// ends early on those signals, so an operator pause or a `kill` stops
+    /// the agent during an outage and no try starts after it
+    /// (`core/step.md`, "Calls to fleetd"). A sleeper with no loop, such as
+    /// [`TokioSleep`], never resolves it.
+    fn interrupted(&self) -> SleepFuture<'_> {
+        Box::pin(std::future::pending::<()>())
+    }
+}
+
+/// Waits for `wait`, and says whether `signal` ended it first. The signal is
+/// polled first, so one that is already in effect wins over a wait that is
+/// already over: no try starts after a pause, even one that lands as the
+/// wait begins.
+pub(super) async fn signalled(mut wait: SleepFuture<'_>, mut signal: SleepFuture<'_>) -> bool {
+    std::future::poll_fn(move |cx| {
+        if signal.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(true);
+        }
+        wait.as_mut().poll(cx).map(|()| false)
+    })
+    .await
 }
 
 /// Waits on tokio's timer.
@@ -40,23 +67,37 @@ impl Sleep for TokioSleep {
 }
 
 /// Moves a [`FakeClock`] forward by each wait at once, and records the waits.
+/// While it is interrupted, each wait ends at once: the loop is paused or
+/// stopped.
 #[derive(Debug)]
 pub struct FakeSleep {
     clock: Arc<FakeClock>,
     waits: Mutex<Vec<Duration>>,
+    interrupted: AtomicBool,
 }
 
 impl FakeSleep {
     /// A sleeper that moves `clock`.
     #[must_use]
     pub fn new(clock: Arc<FakeClock>) -> Self {
-        Self { clock, waits: Mutex::default() }
+        Self { clock, waits: Mutex::default(), interrupted: AtomicBool::new(false) }
     }
 
     /// Every wait so far, in order.
     #[must_use]
     pub fn waits(&self) -> Vec<Duration> {
         self.waits.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Ends each wait at once, as a pause or a stop of the loop does
+    /// (`core/step.md`, "Calls to fleetd").
+    pub fn interrupt(&self) {
+        self.interrupted.store(true, Ordering::SeqCst);
+    }
+
+    /// Ends no wait early again: the resume.
+    pub fn resume(&self) {
+        self.interrupted.store(false, Ordering::SeqCst);
     }
 }
 
@@ -65,6 +106,16 @@ impl Sleep for FakeSleep {
         self.waits.lock().unwrap_or_else(PoisonError::into_inner).push(d);
         self.clock.advance(d);
         Box::pin(std::future::ready(()))
+    }
+
+    fn interrupted(&self) -> SleepFuture<'_> {
+        let interrupted = self.interrupted.load(Ordering::SeqCst);
+        Box::pin(async move {
+            if interrupted {
+                return;
+            }
+            std::future::pending::<()>().await;
+        })
     }
 }
 
@@ -179,6 +230,33 @@ mod tests {
         sleep.sleep(Duration::from_secs(5)).await;
         assert_eq!(clock.now().saturating_since(FakeClock::START), Duration::from_secs(5));
         assert_eq!(sleep.waits(), [Duration::from_secs(5)]);
+    }
+
+    /// A wait that is over, and a signal that never comes.
+    fn ready() -> SleepFuture<'static> {
+        Box::pin(std::future::ready(()))
+    }
+
+    fn never() -> SleepFuture<'static> {
+        Box::pin(std::future::pending::<()>())
+    }
+
+    #[tokio::test]
+    async fn a_signal_that_is_in_effect_wins_over_a_wait_that_is_over() {
+        assert!(!signalled(ready(), never()).await, "a wait with no signal ends it");
+        assert!(signalled(never(), ready()).await, "a signal with no wait left ends it");
+        assert!(signalled(ready(), ready()).await, "a signal already in effect wins");
+    }
+
+    #[tokio::test]
+    async fn fake_sleep_interrupts_each_wait_until_the_resume() {
+        let clock = Arc::new(FakeClock::default());
+        let sleep = FakeSleep::new(clock);
+        assert!(!signalled(ready(), sleep.interrupted()).await);
+        sleep.interrupt();
+        assert!(signalled(ready(), sleep.interrupted()).await, "paused: the wait ends at once");
+        sleep.resume();
+        assert!(!signalled(ready(), sleep.interrupted()).await);
     }
 
     #[tokio::test(start_paused = true)]

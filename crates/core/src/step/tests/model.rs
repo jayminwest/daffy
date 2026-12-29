@@ -55,6 +55,15 @@ fn model_with(
     script: Vec<Result<Response, ProviderError>>,
     with: Vec<NewEvent>,
 ) -> Ran {
+    try_model(fx, script, with).expect("a pause or a stop left the step in flight")
+}
+
+/// Runs one model step; `None` when a pause or a stop ended a retry wait.
+fn try_model(
+    fx: &mut Fixture,
+    script: Vec<Result<Response, ProviderError>>,
+    with: Vec<NewEvent>,
+) -> Option<Ran> {
     let faux = Faux::new(script);
     let lines = fx.lines.clone();
     let sink = move |l: &str| lines.lock().unwrap().push(l.to_owned());
@@ -248,6 +257,29 @@ fn an_outage_then_a_connect_failure_then_an_outage_raises_two_upstream_down_aler
     assert_eq!(fx.lines().len(), 2);
     assert_eq!(pauses(&fx), Vec::<AgentPaused>::new());
     assert_eq!(fx.attempts(Seq(1)), [1]);
+}
+
+#[test]
+fn a_pause_in_a_retry_wait_leaves_the_step_in_flight_and_its_rerun_keeps_the_attempt() {
+    let mut fx = Fixture::new();
+    // The operator pauses the agent during the outage.
+    fx.sleep.interrupt();
+    // A second try would take the `Ok` and complete the step.
+    let first = try_model(&mut fx, vec![upstream(503), Ok(response())], Vec::new());
+    assert!(first.is_none(), "the step stays in flight");
+    assert_eq!(fx.kinds(), ["step_started"], "no step_completed, and no second step");
+    assert_eq!(fx.sleep.waits().len(), 1, "the wait ended on the pause");
+    assert_eq!(fx.attempts(Seq(1)), [1]);
+    assert_eq!(pauses(&fx), Vec::<AgentPaused>::new(), "the loop is paused, not this step");
+    // The resume reruns the in-flight step: the same `step_id`, the same
+    // attempt (a retry is not a new attempt), and one `step_completed`.
+    fx.sleep.resume();
+    let ran = model(&mut fx, vec![Ok(response())]);
+    assert_eq!(ran.completed.outcome, Outcome::Ok);
+    assert_eq!(ran.step_id, Seq(1));
+    assert_eq!(fx.attempts(Seq(1)), [1, 1], "a retry is not a new attempt");
+    assert_eq!(fx.kinds(), ["step_started", "step_started", "step_completed"]);
+    assert_eq!(fx.completed(Seq(1)), ran);
 }
 
 #[test]

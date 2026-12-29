@@ -122,7 +122,12 @@ impl Runner<'_> {
         let Some(call) = tool else {
             if s.step.policy == EffectPolicy::Rerun {
                 let again = self.write(|store| Ok(remodel(store, &s.source)))??;
-                self.rerun_model(id, attempt + 1, &again).await?;
+                // Recovery's sleeper has no loop signals, so its rerun cannot
+                // be cut short; were it ever, the step still completes here
+                // (invariant 6, `core/step.md`).
+                if self.rerun_model(id, attempt + 1, &again, Vec::new()).await?.is_none() {
+                    self.end(s, Outcome::Interrupted, surface(self))?;
+                }
             } else {
                 self.end(s, Outcome::Interrupted, surface(self))?;
             }
