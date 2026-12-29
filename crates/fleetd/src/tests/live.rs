@@ -184,12 +184,7 @@ impl Stream {
 
     /// The same stream as `user`, a read-only operator too (`fleetd/auth.md`,
     /// "Writes").
-    async fn as_user(
-        addr: SocketAddr,
-        path: &str,
-        user: &str,
-        last_event_id: Option<u64>,
-    ) -> Self {
+    async fn as_user(addr: SocketAddr, path: &str, user: &str, last_event_id: Option<u64>) -> Self {
         let mut req = reqwest::Client::new()
             .get(format!("http://{addr}{path}"))
             .header("X-Exedev-Userid", user);
