@@ -14,6 +14,7 @@ use crate::replica::{After, Replica, batch};
 use crate::{Clock, FakeClock, Timestamp};
 
 mod agent_scope;
+mod backlog;
 mod children;
 mod listing;
 mod operator;
@@ -289,7 +290,7 @@ fn each_replica_alert_becomes_one_row_and_the_view_reads_the_projection() {
 }
 
 fn due(db: &FleetDb) -> Option<Due> {
-    alerts::next(db.db(), Duration::from_mins(10)).unwrap()
+    alerts::next(db.db(), Duration::from_mins(10), db.clock().now()).unwrap()
 }
 
 #[test]
@@ -380,10 +381,10 @@ fn rows_handled_before_deliveries_were_recorded_are_done() {
     let v1 = Schema { feature: SCHEMA.feature, migrations: &SCHEMA.migrations[..1] };
     db.migrate(&[BASE, v1]).unwrap();
     let old = alerts::raise(&mut db, None, "disk_low", "a").unwrap();
-    let d = due(&db).unwrap();
+    // The cursor write by hand: the pusher's own reads need `alert_acks`,
+    // which migration 3 makes.
     db.transaction(|tx| {
-        tx.db()
-            .execute("UPDATE alert_cursor SET seq = ?1", [i64::try_from(d.seq.get()).unwrap()])?;
+        tx.db().execute("UPDATE alert_cursor SET seq = ?1", [i64::try_from(old.get()).unwrap()])?;
         Ok(())
     })
     .unwrap();

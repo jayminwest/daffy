@@ -145,6 +145,7 @@ bullet with the area in bold.
   missing. It used to fail at systemd's credentials step and restart without
   end; now a missing key raises `github_app_no_key` and a missing registry
   credential means a public image, as documented.
+- **fleetd**: the alert pusher no longer bursts on the operator's phone after a fleetd that was not pushing. A row the operator acked before the pusher got to it is never pushed (`acked`), a row older than 15 min is late, and more than one row due at one look is one summary push (`daffy fleet: backlog`, naming each agent and code with its count, at most 200 rows a summary), with every row in it recorded `late`. The pusher also no longer stalls silently: a failed read of the next row or a failed write of a delivery writes one journal line per try and raises `alert_push_stalled` on the fleet after 3 in a row, at most one row per `alert_quiet`, and `daffy fleet status` shows the cursor's lag (`alert lag <n>`, `alert_cursor` in `--json`) so a stuck pusher is visible. (daffy-fd3dbb, daffy-21a89e)
 
 ### Security
 

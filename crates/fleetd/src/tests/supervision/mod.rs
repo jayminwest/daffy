@@ -24,6 +24,7 @@ use super::socket::ask;
 use crate::{Fleetd, features};
 
 mod actions;
+mod backlog;
 mod notify;
 mod stops;
 

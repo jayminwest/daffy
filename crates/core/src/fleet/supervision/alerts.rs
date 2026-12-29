@@ -21,6 +21,14 @@
 //!   within `alert_quiet`: its source sees the same condition at each look,
 //!   or an outside caller can send it, and a row each time would grow
 //!   `fleet.db` without bound.
+//! - A row the operator acked (`alert_acks`) is recorded but never pushed:
+//!   the cursor moves past it (daffy-fd3dbb).
+//! - One row older than [`STALE`] is late, and more than one row due at a
+//!   look is a backlog: [`batch`] drains either as one summary push
+//!   (`daffy fleet: backlog`), so a fleetd that was not pushing does not
+//!   burst ([`SUMMARY_MAX`] rows a summary, daffy-fd3dbb).
+//! - [`cursor`] is the push cursor and its lag: the rows past it that the
+//!   pusher has not handled, for `daffy fleet status` (daffy-21a89e).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -31,7 +39,23 @@ use serde::Serialize;
 
 use super::super::procedures::notify::{PROC_FAILED, ProcPush};
 use super::super::{Actor, AgentName, Alert, FleetDb, FleetError, FleetKind, Result};
+use crate::units::format_duration;
 use crate::{Seq, Timestamp};
+
+/// The stale bound: a row older than this when the pusher looks is late
+/// (`fleetd/supervision.md`, "Alerts to the operator"): it goes out in a
+/// backlog summary, never as a live push (daffy-fd3dbb).
+pub const STALE: Duration = Duration::from_mins(15);
+
+/// The most rows one backlog summary drains. A longer backlog takes one
+/// summary per this many rows, so a summary stays short.
+pub const SUMMARY_MAX: usize = 200;
+
+/// The code of a backlog summary's push: `daffy fleet: backlog`.
+pub const BACKLOG: &str = "backlog";
+
+/// The most agent-and-code groups one summary names; the rest are counted.
+const NAMED_MAX: usize = 12;
 
 /// One `alert` row the pusher has not handled yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,8 +70,39 @@ pub struct Due {
     pub text: String,
     /// A run's push title, in place of [`Due::title`]'s.
     pub heading: Option<String>,
-    /// `false`: the same agent and code was pushed within `alert_quiet`.
+    /// `false`: the same agent and code was pushed within `alert_quiet`,
+    /// the row is acked, or it is a procedure's failure.
     pub push: bool,
+    /// The operator acked the row (`alert_acks`) before the pusher got to
+    /// it: never pushed (daffy-fd3dbb).
+    pub acked: bool,
+    /// Older than [`STALE`] when the pusher looked: late, so it goes out in
+    /// a backlog summary (daffy-fd3dbb).
+    pub late: bool,
+}
+
+/// One push the pusher makes: one live row, or the backlog it drains as one
+/// summary (daffy-fd3dbb). The cursor moves past every row it covers,
+/// pushed, acked or quiet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Batch {
+    /// What goes to notify: the row itself, or the summary; `None` when
+    /// every row it covers is acked or quiet, so nothing is pushed.
+    pub push: Option<Due>,
+    /// Every row the push covers, in seq order; the cursor moves past the
+    /// last.
+    pub rows: Vec<Due>,
+    /// `push` is a summary of `rows`, not one of them.
+    pub summary: bool,
+}
+
+impl Batch {
+    /// The row whose delivery records a failed push: the first one that
+    /// would have been pushed.
+    #[must_use]
+    pub fn first(&self) -> Option<&Due> {
+        self.rows.iter().find(|d| d.push)
+    }
 }
 
 /// The longest push body, in bytes. notify answers 400 "body exceeds
@@ -168,22 +223,105 @@ pub fn scan(db: &mut FleetDb, agent: &AgentName, replica: &Path) -> Result<usize
 }
 
 /// The first `alert` or `proc_push` row after the push cursor, with
-/// whether to push it.
+/// whether to push it, whether the operator acked it and whether it is
+/// stale.
 ///
 /// # Errors
 ///
 /// SQLite failures; a row that does not decode.
-pub fn next(db: &Connection, quiet: Duration) -> Result<Option<Due>> {
-    let row: Option<(i64, i64, String, Option<String>, String)> = db
+pub fn next(db: &Connection, quiet: Duration, now: Timestamp) -> Result<Option<Due>> {
+    row_after(db, cursor_seq(db)?, quiet, now)
+}
+
+/// The next push the pusher makes: the first row after the cursor when it
+/// is fresh and alone, or one summary of the backlog it drains
+/// (`fleetd/supervision.md`, "Alerts to the operator"; daffy-fd3dbb).
+/// `None` when no row is left.
+///
+/// # Errors
+///
+/// SQLite failures; a row that does not decode.
+pub fn batch(db: &Connection, quiet: Duration, now: Timestamp) -> Result<Option<Batch>> {
+    let mut after = cursor_seq(db)?;
+    let mut rows: Vec<Due> = Vec::new();
+    // Rows of one batch are not quieted against each other: the batch is one
+    // push, and a summary names a repeated code with its count. `alert_quiet`
+    // reads the pushes recorded before this look, and [`done_batch`] records
+    // this batch's for the next one.
+    while rows.len() < SUMMARY_MAX {
+        let Some(due) = row_after(db, after, quiet, now)? else { break };
+        after = i64::try_from(due.seq.get()).unwrap_or(i64::MAX);
+        rows.push(due);
+    }
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let summary = is_summary(&mut rows, quiet);
+    let pushing: Vec<Due> = rows.iter().filter(|d| d.push).cloned().collect();
+    let push = if summary {
+        let seq = rows.last().map_or(Seq(0), |d| d.seq);
+        Some(Due {
+            seq,
+            ts: now,
+            agent: None,
+            code: BACKLOG.into(),
+            text: summary_text(&pushing, now),
+            heading: None,
+            push: true,
+            acked: false,
+            late: false,
+        })
+    } else {
+        pushing.into_iter().next()
+    };
+    Ok(Some(Batch { push, rows, summary }))
+}
+
+/// Whether `rows` needs a backlog summary; if not, fresh same-`(agent, code)`
+/// rows within `quiet` of the first one are quieted (`push = false`) so the
+/// first goes out live and repeats record `quiet`.
+fn is_summary(rows: &mut [Due], quiet: Duration) -> bool {
+    let mut first: Option<(&str, &str, i64)> = None;
+    let mut repeats = Vec::new();
+    let limit = ms(quiet);
+    for (idx, due) in rows.iter().enumerate() {
+        if !due.push {
+            continue;
+        }
+        if due.late {
+            return true;
+        }
+        let agent = due.agent.as_deref().unwrap_or_default();
+        let ts = due.ts.as_millis();
+        match first {
+            Some((a, c, at)) if a == agent && c == due.code && ts - at < limit => {
+                repeats.push(idx);
+            }
+            Some(_) => return true,
+            None => first = Some((agent, &due.code, ts)),
+        }
+    }
+    for idx in repeats {
+        rows[idx].push = false;
+    }
+    false
+}
+
+/// The first `alert` or `proc_push` row with `seq > after`, with whether to
+/// push it, whether the operator acked it and whether it is stale.
+fn row_after(db: &Connection, after: i64, quiet: Duration, now: Timestamp) -> Result<Option<Due>> {
+    let row: Option<(i64, i64, String, Option<String>, String, i64)> = db
         .query_row(
-            "SELECT seq, ts, kind, agent, payload FROM fleet_events
-             WHERE kind IN ('alert', 'proc_push') AND seq > (SELECT seq FROM alert_cursor)
-             ORDER BY seq LIMIT 1",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            "SELECT e.seq, e.ts, e.kind, e.agent, e.payload,
+                    EXISTS (SELECT 1 FROM alert_acks a WHERE a.alert_seq = e.seq)
+             FROM fleet_events e
+             WHERE e.kind IN ('alert', 'proc_push') AND e.seq > ?1
+             ORDER BY e.seq LIMIT 1",
+            [after],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
         )
         .optional()?;
-    let Some((seq, ts, kind, agent, payload)) = row else { return Ok(None) };
+    let Some((seq, ts, kind, agent, payload, acked)) = row else { return Ok(None) };
     let bad = |e: serde_json::Error| FleetError::Storage {
         detail: format!("fleet event {seq}: {kind}: {e}"),
     };
@@ -195,6 +333,8 @@ pub fn next(db: &Connection, quiet: Duration) -> Result<Option<Due>> {
         text: String::new(),
         heading: None,
         push: true,
+        acked: acked != 0,
+        late: now.saturating_since(Timestamp(ts)) > STALE,
     };
     if kind == ProcPush::KIND {
         let p: ProcPush = serde_json::from_str(&payload).map_err(bad)?;
@@ -207,6 +347,8 @@ pub fn next(db: &Connection, quiet: Duration) -> Result<Option<Due>> {
         due.push = alert.code != PROC_FAILED;
         (due.code, due.text) = (alert.code, alert.text);
     }
+    // An acked row is never pushed; the cursor still moves past it.
+    due.push &= !due.acked;
     let pushed: Option<i64> = db
         .query_row(
             "SELECT ts FROM alert_pushes WHERE agent = ?1 AND code = ?2",
@@ -218,34 +360,124 @@ pub fn next(db: &Connection, quiet: Duration) -> Result<Option<Due>> {
     Ok(Some(due))
 }
 
-/// `due` is handled: pushed (`due.push`) or coalesced. Moves the cursor
-/// past it, records its delivery, and for a push records its time for
-/// `alert_quiet`.
+/// The seq of the last row the pusher handled (`alert_cursor`).
+fn cursor_seq(db: &Connection) -> Result<i64> {
+    Ok(db.query_row("SELECT seq FROM alert_cursor", [], |r| r.get(0))?)
+}
+
+/// The text of a backlog summary: how many rows, how old the oldest one is,
+/// and each agent and code with its count, oldest first (daffy-fd3dbb).
+fn summary_text(rows: &[Due], now: Timestamp) -> String {
+    let oldest = rows.iter().map(|d| d.ts).min().unwrap_or(now);
+    let age = format_duration(now.saturating_since(oldest));
+    let mut groups: Vec<(String, u32)> = Vec::new();
+    for due in rows {
+        let name = format!("{} {}", due.agent.as_deref().unwrap_or("fleet"), due.code);
+        match groups.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, count)) => *count += 1,
+            None => groups.push((name, 1)),
+        }
+    }
+    let more = groups.len().saturating_sub(NAMED_MAX);
+    let parts: Vec<String> = groups
+        .iter()
+        .take(NAMED_MAX)
+        .map(|(name, count)| if *count > 1 { format!("{name} x{count}") } else { name.clone() })
+        .collect();
+    let names = parts.join(", ");
+    let names = if more > 0 { format!("{names} and {more} more") } else { names };
+    let (what, them) = if rows.len() == 1 { ("alert", "it") } else { ("alerts", "them") };
+    format!(
+        "{} {what} while fleetd was not pushing (oldest {age} ago): {names}. \
+         Read {them} with daffy fleet alerts.",
+        rows.len()
+    )
+}
+
+/// `batch` is handled: records each row's delivery, moves the cursor past
+/// the last, and for each push records its time for `alert_quiet`.
+///
+/// # Errors
+///
+/// SQLite failures.
+pub fn done_batch(db: &mut FleetDb, batch: &Batch) -> Result<()> {
+    db.transaction(|tx| {
+        let at = tx.now().as_millis();
+        for due in &batch.rows {
+            let seq = i64::try_from(due.seq.get()).unwrap_or(i64::MAX);
+            let state = state_of(batch.summary, due);
+            let tries = i64::from(matches!(state, State::Pushed | State::Late));
+            tx.db().execute(
+                "INSERT INTO alert_deliveries (seq, state, at, tries, error)
+                 VALUES (?1, ?2, ?3, ?4, NULL)
+                 ON CONFLICT(seq) DO UPDATE SET state = excluded.state, at = excluded.at,
+                   tries = tries + excluded.tries, error = NULL",
+                params![seq, state.as_str(), at, tries],
+            )?;
+            if due.push {
+                tx.db().execute(
+                    "INSERT INTO alert_pushes (agent, code, ts) VALUES (?1, ?2, ?3)
+                     ON CONFLICT(agent, code) DO UPDATE SET ts = excluded.ts",
+                    params![due.agent.as_deref().unwrap_or_default(), due.code, due.ts.as_millis()],
+                )?;
+            }
+        }
+        if let Some(last) = batch.rows.last() {
+            let seq = i64::try_from(last.seq.get()).unwrap_or(i64::MAX);
+            tx.db().execute("UPDATE alert_cursor SET seq = ?1", [seq])?;
+        }
+        Ok(())
+    })
+}
+
+/// Where a row's push stands once its batch is handled.
+fn state_of(summary: bool, due: &Due) -> State {
+    if due.acked {
+        State::Acked
+    } else if !due.push {
+        State::Quiet
+    } else if summary {
+        State::Late
+    } else {
+        State::Pushed
+    }
+}
+
+/// `due` is handled: pushed (`due.push`), acked or coalesced. Moves the
+/// cursor past it, records its delivery, and for a push records its time
+/// for `alert_quiet`.
 ///
 /// # Errors
 ///
 /// SQLite failures.
 pub fn done(db: &mut FleetDb, due: &Due) -> Result<()> {
-    db.transaction(|tx| {
-        let seq = i64::try_from(due.seq.get()).unwrap_or(i64::MAX);
-        tx.db().execute("UPDATE alert_cursor SET seq = ?1", [seq])?;
-        let (state, tries) = if due.push { (State::Pushed, 1) } else { (State::Quiet, 0) };
-        tx.db().execute(
-            "INSERT INTO alert_deliveries (seq, state, at, tries, error)
-             VALUES (?1, ?2, ?3, ?4, NULL)
-             ON CONFLICT(seq) DO UPDATE SET state = excluded.state, at = excluded.at,
-               tries = tries + excluded.tries, error = NULL",
-            params![seq, state.as_str(), tx.now().as_millis(), tries],
-        )?;
-        if due.push {
-            tx.db().execute(
-                "INSERT INTO alert_pushes (agent, code, ts) VALUES (?1, ?2, ?3)
-                 ON CONFLICT(agent, code) DO UPDATE SET ts = excluded.ts",
-                params![due.agent.as_deref().unwrap_or_default(), due.code, due.ts.as_millis()],
-            )?;
-        }
-        Ok(())
-    })
+    let push = due.push.then(|| due.clone());
+    done_batch(db, &Batch { push, rows: vec![due.clone()], summary: false })
+}
+
+/// The push cursor and its lag (`daffy fleet status`; daffy-21a89e).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Cursor {
+    /// The seq of the last row the pusher handled.
+    pub seq: Seq,
+    /// The `alert` and `proc_push` rows after it, which it has not handled.
+    pub lag: u64,
+}
+
+/// The push cursor and how many `alert` and `proc_push` rows are past it: a
+/// lag that stays up means the pusher is stuck (`daffy fleet status`).
+///
+/// # Errors
+///
+/// SQLite failures.
+pub fn cursor(db: &Connection) -> Result<Cursor> {
+    let seq = cursor_seq(db)?;
+    let lag: i64 = db.query_row(
+        "SELECT COUNT(*) FROM fleet_events WHERE kind IN ('alert', 'proc_push') AND seq > ?1",
+        [seq],
+        |r| r.get(0),
+    )?;
+    Ok(Cursor { seq: Seq(u64::try_from(seq).unwrap_or(0)), lag: u64::try_from(lag).unwrap_or(0) })
 }
 
 /// The longest `error` [`failed`] keeps, in bytes.
@@ -280,17 +512,41 @@ pub fn failed(db: &mut FleetDb, due: &Due, error: &str) -> Result<()> {
 ///
 /// SQLite failures.
 pub fn rejected(db: &mut FleetDb, due: &Due, error: &str) -> Result<()> {
+    let batch = Batch { push: None, rows: vec![due.clone()], summary: false };
+    rejected_batch(db, &batch, error)
+}
+
+/// As [`rejected`] for a whole [`Batch`]: every row the push covered is
+/// `rejected` with `error` and one more try, and the cursor moves past the
+/// last, so one refused summary never holds up the rows after it. A row the
+/// push did not cover keeps its own state: `acked` or `quiet`.
+///
+/// # Errors
+///
+/// SQLite failures.
+pub fn rejected_batch(db: &mut FleetDb, batch: &Batch, error: &str) -> Result<()> {
     let error = clip(error.trim(), ERROR_MAX);
     db.transaction(|tx| {
-        let seq = i64::try_from(due.seq.get()).unwrap_or(i64::MAX);
-        tx.db().execute("UPDATE alert_cursor SET seq = ?1", [seq])?;
-        tx.db().execute(
-            "INSERT INTO alert_deliveries (seq, state, at, tries, error)
-             VALUES (?1, ?2, ?3, 1, ?4)
-             ON CONFLICT(seq) DO UPDATE SET state = excluded.state, at = excluded.at,
-               tries = tries + 1, error = excluded.error",
-            params![seq, State::Rejected.as_str(), tx.now().as_millis(), error],
-        )?;
+        let at = tx.now().as_millis();
+        for due in &batch.rows {
+            let seq = i64::try_from(due.seq.get()).unwrap_or(i64::MAX);
+            let (state, tries, why) = if due.push {
+                (State::Rejected, 1, Some(error))
+            } else {
+                (state_of(false, due), 0, None)
+            };
+            tx.db().execute(
+                "INSERT INTO alert_deliveries (seq, state, at, tries, error)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(seq) DO UPDATE SET state = excluded.state, at = excluded.at,
+                   tries = tries + excluded.tries, error = excluded.error",
+                params![seq, state.as_str(), at, tries, why],
+            )?;
+        }
+        if let Some(last) = batch.rows.last() {
+            let seq = i64::try_from(last.seq.get()).unwrap_or(i64::MAX);
+            tx.db().execute("UPDATE alert_cursor SET seq = ?1", [seq])?;
+        }
         Ok(())
     })
 }
@@ -317,6 +573,12 @@ pub enum State {
     Pushed,
     /// Coalesced by `supervision.alert_quiet`: not pushed, on purpose.
     Quiet,
+    /// The operator acked it before the pusher got to it: never pushed
+    /// (daffy-fd3dbb).
+    Acked,
+    /// Drained in a backlog summary, not pushed alone: it was older than
+    /// [`STALE`], or another row was due with it (daffy-fd3dbb).
+    Late,
     /// Handled before fleetd recorded deliveries: pushed or coalesced.
     Done,
 }
@@ -331,6 +593,8 @@ impl State {
             Self::Rejected => "rejected",
             Self::Pushed => "pushed",
             Self::Quiet => "quiet",
+            Self::Acked => "acked",
+            Self::Late => "late",
             Self::Done => "done",
         }
     }
@@ -341,6 +605,8 @@ impl State {
             "rejected" => Self::Rejected,
             "pushed" => Self::Pushed,
             "quiet" => Self::Quiet,
+            "acked" => Self::Acked,
+            "late" => Self::Late,
             "done" => Self::Done,
             _ => Self::Pending,
         }

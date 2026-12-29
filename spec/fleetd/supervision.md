@@ -292,6 +292,18 @@ An `agent_down` alert holds the exit code, its name from
 `agentd/startup.md`, the last journal lines, and the operator action from
 that table.
 
+The pusher walks the rows in seq order and pushes each once. A row the
+operator acked (`alert_acks`) before the pusher got to it is never
+pushed: its delivery is `acked` and the cursor moves past it. A row older
+than 15 min when the pusher looks is late, and more than one row due at
+one look is a backlog: either goes out as one summary push, title
+`daffy fleet: backlog`, body `<n> alerts while fleetd was not pushing
+(oldest <age> ago): <agent> <code> x<count>, ... Read them with daffy
+fleet alerts.` (at most 12 agent-and-code groups, then `and <n> more`;
+at most 200 rows a summary), and each row's delivery is `late`. The rows'
+own texts stay in `daffy fleet alerts`. So a fleetd that was not pushing
+does not burst on the operator's phone (daffy-fd3dbb).
+
 fleetd checks the free space of the filesystem of its data directory
 once a minute, as `check_disk` in `core/log.md`. Under
 `daffy.fleet.diskAlert` free (default 10%, as `limits.disk_alert`) it
@@ -301,10 +313,15 @@ last `alert` row, so a restart does not raise it again early.
 `daffy fleet alerts` and the dashboard's Alerts page read the rows
 through one core read (`fleet::supervision::listing`, daffy-e0d2d1): the
 `alert` rows and the `proc_push` rows, each with its delivery state
-(`alert_deliveries`: pending, failed, rejected, pushed, quiet). A push
-row shows as `proc:<name>` with its run's status as the code and its
-body as the text; it has no ack, so it is never open and `--open` does
-not list it.
+(`alert_deliveries`: pending, failed, rejected, pushed, quiet, acked,
+late). A push row shows as `proc:<name>` with its run's status as the
+code and its body as the text; it has no ack, so it is never open and
+`--open` does not list it.
+
+`daffy fleet status` also prints the pusher's lag on its first line:
+`alert lag <n>`, the `alert` and `proc_push` rows past `alert_cursor`
+(`alert_cursor: {seq, lag}` in `--json`; daffy-21a89e). A lag that stays
+up is a pusher that cannot push or record.
 
 The texts of fleetd's own alerts on the fleet (no agent):
 
@@ -421,7 +438,8 @@ Each option is the fleetd flag of the same name (`--vm-poll`,
 | fleetd crash | systemd restarts it. Agents see unreachable and retry. Long-polls reconnect. |
 | fleet VM down | Agents keep their logs and run tool steps. Model calls wait. The operator gets no alerts: `notify` lives on the fleet VM. Post-MVP: a watcher of fleetd. |
 | `daffy-exe-api` fails | Status falls back to `silent` for silent agents. fleetd raises `exe_api_down` once per outage: the first failed call after one that answered. |
-| `notify` fails | The `alert` row stays. fleetd records the failure (the error and the try count) as the row's delivery and retries the push with backoff; `daffy fleet alerts` shows each row's delivery: `pending`, `failed`, `rejected`, `pushed` or `quiet`. A push that arrived but whose record in `fleet.db` failed stays `pending`: fleetd tries the record again with backoff, not the push. Only a fleetd crash between a push and its record pushes it twice. |
+| `notify` fails | The `alert` row stays. fleetd records the failure (the error and the try count) as the row's delivery and retries the push with backoff; `daffy fleet alerts` shows each row's delivery: `pending`, `failed`, `rejected`, `pushed`, `quiet`, `acked` or `late`. A push that arrived but whose record in `fleet.db` failed stays `pending`: fleetd tries the record again with backoff, not the push. Only a fleetd crash between a push and its record pushes it twice. |
+| the pusher cannot read or record | A read of the next row or a write of a delivery that fails writes one journal line per try (`alert_pusher: …`), and after 3 failures in a row raises `alert_push_stalled` on the fleet, at most one row per `alert_quiet`; the retries back off to 60 s. `daffy fleet status` shows the cursor's lag, so a stuck pusher is visible even before that alert (daffy-21a89e). |
 | `notify` refuses a push | A 4xx other than 408 or 429 cannot succeed on a retry: the row's delivery is `rejected` with the error, and the pusher moves past it, so one row never holds up the rows after it (an alert refused for its length held every push for 45 h, seen live 2026-11-07). A body is cut to 1800 bytes with `… (cut: daffy fleet alerts)` before the push (notify took 1962 bytes and refused 4324); the row keeps the whole text. |
 | fleet.db corrupt | fleetd exits with 7. Agents keep running and wait on model calls. The operator restores the file from the exe.dev disk or rebuilds: definitions come back from each agent's last `definition_loaded`, replicas from `daffy replica rebuild`. |
 
@@ -450,6 +468,16 @@ Each option is the fleetd flag of the same name (`--vm-poll`,
 - Given `notify` down, then the alert's delivery is `failed` with the
   error; once `notify` is back, it is `pushed`. A fleetd alert raised
   live is `pushed` (**live**: `vm-live` notify).
+- Given an alert the operator acked before it was pushed, then notify
+  gets no push for it, its delivery is `acked`, and the cursor moves past
+  it (daffy-fd3dbb).
+- Given one row 16 min old, or three rows due at one look, then notify
+  gets one `daffy fleet: backlog` push naming the count and the codes, and
+  each row's delivery is `late` (daffy-fd3dbb).
+- Given `fleet.db` that refuses the cursor write, or an `alert_cursor`
+  table that is gone, then the pusher writes a journal line per try and
+  raises one `alert_push_stalled` row per `alert_quiet`; `daffy fleet
+  status` shows `alert lag` and `--json` its `alert_cursor` (daffy-21a89e).
 - Given an alert whose text is longer than notify takes, then its push
   is cut and arrives; given one notify answers 400, then its delivery is
   `rejected` and the next alert is `pushed`.
