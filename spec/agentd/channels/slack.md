@@ -101,8 +101,11 @@ identity text (`core/context.md`, "Prefix source"). fleetd's `agents` map
 is not used for it: a 204 carries no map.
 
 On a transport error or 5xx: retry with backoff, 1 s doubled, ceiling 60 s.
-After `channels.down_alert` with no successful poll, agentd raises
-`channel_down` (`core/channels.md`).
+The error a failed poll or ack reports names what answered: fleetd for its
+own status, and the exe.dev integration proxy in front of it for a 502, 503
+or 504, which the queue never answers itself, with the proxy's body as it
+came (its reason and trace id). After `channels.down_alert` with no
+successful poll, agentd raises `channel_down` (`core/channels.md`).
 
 ### Meta
 
@@ -237,7 +240,7 @@ read → `Unknown`.
 
 | Failure | Behavior |
 |---|---|
-| fleetd down | No inbound. Slack retries to fleetd (`fleetd/slack.md`). After `channels.down_alert`, `channel_down`. Outbound still works. |
+| fleetd down, or the exe.dev edge cannot reach it | No inbound. Slack retries to fleetd (`fleetd/slack.md`). After `channels.down_alert`, `channel_down`: it names the integration proxy for the edge's 502, 503 or 504, and fleetd for its own. Outbound still works. |
 | The `slack-<agent>` integration missing or not attached | Each Slack call gets 404 from the edge. `send` gives `Error`: `no Slack integration for this VM. On the fleet VM, run daffy slack add <agent>.` |
 | Bot removed from a conversation | `not_in_channel` on send. Inbound from it stops (Slack sends no events). |
 | Operator not a member | `Error` (see "Visibility"). |
@@ -282,6 +285,9 @@ fleetd queue. Then:
   appends nothing.
 - Given a crash after `receive` and before the ack, then fleetd resends,
   and the inbox has one item.
+- Given the exe.dev integration proxy answers the poll or the ack 503, then
+  after `channels.down_alert` the `channel_down` text names the integration
+  proxy and keeps its body; a 500 from fleetd itself names fleetd.
 - Given a VM, then no file and no environment variable holds `xoxb-`,
   `xapp-` or `xoxe-` (M3 test 9, **live**).
 

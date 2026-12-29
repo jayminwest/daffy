@@ -249,6 +249,12 @@ pub struct QueueState {
     pub lose_acks: bool,
     /// Every poll gets a 500.
     pub failing: bool,
+    /// Every poll gets a 503 from the exe.dev integration proxy in front of
+    /// fleetd, with this body.
+    pub proxy: Option<String>,
+    /// Every ack gets a 503 from the exe.dev integration proxy in front of
+    /// fleetd.
+    pub proxy_acks: bool,
 }
 
 #[derive(Clone, Default)]
@@ -259,6 +265,9 @@ async fn poll(State(q): State<FakeFleetd>) -> Response {
         let st = q.0.lock().unwrap();
         if st.failing {
             return (StatusCode::INTERNAL_SERVER_ERROR, "down").into_response();
+        }
+        if let Some(body) = st.proxy.clone() {
+            return (StatusCode::SERVICE_UNAVAILABLE, body).into_response();
         }
         if !st.items.is_empty() {
             return Json(json!({"items": st.items, "agents": st.agents})).into_response();
@@ -271,6 +280,10 @@ async fn poll(State(q): State<FakeFleetd>) -> Response {
 async fn ack(State(q): State<FakeFleetd>, Json(body): Json<Value>) -> Response {
     let ids: Vec<i64> = serde_json::from_value(body["ids"].clone()).unwrap();
     let mut st = q.0.lock().unwrap();
+    if st.proxy_acks {
+        let reason = "integration service unreachable";
+        return (StatusCode::SERVICE_UNAVAILABLE, reason).into_response();
+    }
     if !st.lose_acks {
         st.items.retain(|i| !ids.contains(&i["id"].as_i64().unwrap()));
     }

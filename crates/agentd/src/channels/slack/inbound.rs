@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use daffy_core::channels::{Downtime, InboxHandle};
 use daffy_core::fleet::dashboard_channel;
-use daffy_core::fleet::inbound::{Ack, Batch, Item};
+use daffy_core::fleet::inbound::{self, Ack, Batch, Item};
 use daffy_core::fleet::procedures::notify;
 use daffy_core::log::payloads::InboxItem;
 use daffy_core::slack::{FAMILY, item, mentions};
@@ -79,7 +79,7 @@ async fn poll(inner: &Inner, fleetd: &str, inbox: &Arc<dyn InboxHandle>) -> Resu
     }
     let body = res.text().await.map_err(|e| e.to_string())?;
     if status != 200 {
-        return Err(format!("fleetd answered {status}: {}", body.trim()));
+        return Err(inbound::answered("the poll", status, &body));
     }
     let batch: Batch = serde_json::from_str(&body).map_err(|e| format!("fleetd's batch: {e}"))?;
     let mut acked = Vec::new();
@@ -176,8 +176,9 @@ async fn ack(inner: &Inner, fleetd: &str, ids: Vec<i64>) -> Result<(), String> {
         .await
         .map_err(|e| format!("cannot reach fleetd: {}", e.without_url()))?;
     if res.status().is_success() {
-        Ok(())
-    } else {
-        Err(format!("fleetd answered {} to the ack", res.status().as_u16()))
+        return Ok(());
     }
+    let status = res.status().as_u16();
+    let body = res.text().await.map_err(|e| e.to_string())?;
+    Err(inbound::answered("the ack", status, &body))
 }
