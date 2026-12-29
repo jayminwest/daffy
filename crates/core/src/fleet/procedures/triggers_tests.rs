@@ -77,7 +77,8 @@ impl T {
     /// What the alert pusher sends now (`title\nbody`), each row handled.
     fn pushed(&mut self) -> Vec<String> {
         let mut out = Vec::new();
-        while let Some(d) = alerts::next(self.db.db(), QUIET).unwrap() {
+        let now = self.db.clock().now();
+        while let Some(d) = alerts::next(self.db.db(), QUIET, now).unwrap() {
             if d.push {
                 out.push(format!("{}\n{}", d.title(), d.body()));
             }

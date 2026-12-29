@@ -251,11 +251,15 @@ fn codes(v: &Value) -> String {
     if codes.is_empty() { "-".into() } else { codes.join(",") }
 }
 
-/// The switches, then one line per agent:
+/// The switches and the pusher's lag, then one line per agent:
 /// `<agent>  <status>  lag <n>  v<running>/<latest>  $<cost> 24h  alerts <codes>`.
 fn table(v: &Value) -> String {
     let kill = if v["kill_switch"] == true { "on" } else { "off" };
-    let mut out = format!("kill switch {kill}  fleet budget {}\n", usd_or_off(&v["fleet_budget"]));
+    let lag = v["alert_cursor"]["lag"].as_u64().unwrap_or(0);
+    let mut out = format!(
+        "kill switch {kill}  fleet budget {}  alert lag {lag}\n",
+        usd_or_off(&v["fleet_budget"])
+    );
     let agents = v["agents"].as_array().cloned().unwrap_or_default();
     if agents.is_empty() {
         out.push_str("no agents. Add one with daffy def add <agent> <file>.");
@@ -423,16 +427,20 @@ mod tests {
 
     #[test]
     fn the_table_has_the_switches_and_one_line_per_agent() {
-        let v = json!({"kill_switch": true, "fleet_budget": "12.50", "agents": [
+        let v = json!({"kill_switch": true, "fleet_budget": "12.50",
+            "alert_cursor": {"seq": 9, "lag": 3}, "agents": [
             {"agent": "pm", "status": "held", "lag": 2, "running": 1, "latest": 2,
              "usage": {"cost": "0.40"}, "alerts": ["agent_down", "budget"]}
         ]});
         assert_eq!(
             table(&v),
-            "kill switch on  fleet budget $12.50\npm  held  lag 2  v1/v2  $0.40 24h  alerts agent_down,budget"
+            "kill switch on  fleet budget $12.50  alert lag 3\n\
+             pm  held  lag 2  v1/v2  $0.40 24h  alerts agent_down,budget"
         );
         let none = json!({"kill_switch": false, "fleet_budget": null, "agents": []});
-        assert!(table(&none).starts_with("kill switch off  fleet budget off\nno agents."));
+        assert!(
+            table(&none).starts_with("kill switch off  fleet budget off  alert lag 0\nno agents.")
+        );
     }
 
     #[test]

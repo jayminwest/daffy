@@ -15,7 +15,8 @@
 //! - [`status`]: the status table, pure ([`status::Inputs`]).
 //! - [`children`]: each child of an agent and its status (M7).
 //! - [`alerts`]: replica alerts into `alert` rows, and the push cursor with
-//!   `supervision.alert_quiet`.
+//!   `supervision.alert_quiet`: one live push, one backlog summary, and the
+//!   cursor's lag.
 //! - [`acks`]: open and acknowledged alerts (`alert_acks`).
 //! - [`listing`]: the alert and `proc_push` rows with their delivery
 //!   and ack, for `daffy fleet alerts` and the dashboard.

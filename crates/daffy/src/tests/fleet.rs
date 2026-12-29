@@ -17,7 +17,7 @@ fn hold_kill_and_their_undo_show_in_status_and_log() {
     let f = with_pm();
     let r = f.daffy(&["fleet", "status"]);
     assert_eq!(r.code, exit::OK, "{}", r.err);
-    assert!(r.out.starts_with("kill switch off  fleet budget off\npm  "), "{}", r.out);
+    assert!(r.out.starts_with("kill switch off  fleet budget off  alert lag 0\npm  "), "{}", r.out);
 
     let r = f.daffy(&["fleet", "hold", "pm", "--reason", "looks stuck"]);
     assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (exit::OK, "", ""));
@@ -144,4 +144,23 @@ fn fleet_pause_takes_an_agent_or_a_subagent_path() {
     assert_eq!(r.code, exit::INVALID, "{}", r.err);
     let r = f.daffy(&["fleet", "pause", "nobody/verifier"]);
     assert_eq!(r.code, exit::NOT_FOUND, "{}", r.err);
+}
+
+/// `daffy fleet status` shows the alert pusher's lag: the `alert` rows past
+/// `alert_cursor` (daffy-21a89e).
+#[test]
+fn fleet_status_shows_the_alert_cursor_lag() {
+    let f = with_pm();
+    let seq = f
+        .fleet()
+        .write(|db| daffy_core::fleet::supervision::alerts::raise(db, Some("pm"), "budget", "over"))
+        .unwrap();
+    assert!(seq.get() > 0);
+    // This fleetd's notify is a closed port: the push fails and the cursor
+    // stays before the row, so the lag is one.
+    let doc = json(&f.daffy(&["--json", "fleet", "status"]));
+    assert_eq!(doc["alert_cursor"]["lag"], 1, "{doc}");
+    assert!(doc["alert_cursor"]["seq"].is_u64(), "{doc}");
+    let r = f.daffy(&["fleet", "status"]);
+    assert!(r.out.starts_with("kill switch off  fleet budget off  alert lag 1\n"), "{}", r.out);
 }

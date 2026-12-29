@@ -84,8 +84,9 @@ struct One {
     agent: Option<String>,
 }
 
-/// `{agents: [view]}`, one agent's view, or one child's: `agent` may be
-/// a child path.
+/// `{kill_switch, fleet_budget, alert_cursor, agents: [view]}`, one agent's
+/// view, or one child's: `agent` may be a child path. `alert_cursor` is the
+/// pusher's cursor and its lag (`alerts::Cursor`, daffy-21a89e).
 pub(super) fn status(s: &Sup, v: Value) -> Result<Value, ErrorBody> {
     let One { agent: one } = args(v)?;
     let db = s.fleet.reader().map_err(|e| error_body(&e))?;
@@ -108,7 +109,13 @@ pub(super) fn status(s: &Sup, v: Value) -> Result<Value, ErrorBody> {
     let kill = sup::kill_switch(db.db()).map_err(|e| error_body(&e))?;
     let budget =
         daffy_core::proxy::calls::fleet_budget(db.db()).map_err(|e| error_body(&e.into()))?;
-    Ok(json!({ "kill_switch": kill, "fleet_budget": budget, "agents": views }))
+    let cursor = sup::alerts::cursor(db.db()).map_err(|e| error_body(&e))?;
+    Ok(json!({
+        "kill_switch": kill,
+        "fleet_budget": budget,
+        "alert_cursor": cursor,
+        "agents": views,
+    }))
 }
 
 /// One child's view (`fleetd/supervision.md`, "Child status"): its row
