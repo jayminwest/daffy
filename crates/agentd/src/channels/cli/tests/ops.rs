@@ -153,7 +153,8 @@ fn a_bad_line_gets_an_invalid_answer_and_the_connection_stays() {
 #[test]
 fn agentd_s_own_uid_gets_the_link_ops_only_and_the_log_does_not_change() {
     // The test runs as agentd's uid; the operator is another. A uid that is
-    // neither is closed (`server::peer_of`); a test cannot connect as one.
+    // neither is refused (`server::not_operator`); a test cannot connect as
+    // one.
     let me = nix::unistd::getuid().as_raw();
     let a = Agent::with("", |c| c.operator_uid = me.wrapping_add(1));
     for op in [

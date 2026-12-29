@@ -1,6 +1,8 @@
 //! The socket server: accept, check the peer's uid, then answer one JSON
-//! line per request line. Blocking work (the inbox, [`Control`], `status`)
-//! runs on blocking tasks so a slow commit never stalls other clients.
+//! line per request line. A peer that is not the operator gets one
+//! `not_operator` line and the close. Blocking work (the inbox, [`Control`],
+//! `status`) runs on blocking tasks so a slow commit never stalls other
+//! clients.
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
@@ -32,6 +34,8 @@ pub(super) struct Shared {
     pub clock: Arc<dyn Clock>,
     pub settings: Arc<RwLock<Settings>>,
     pub uid: u32,
+    /// The operator as the refusal names them: the user name, else `uid <n>`.
+    pub operator: String,
     pub binary: String,
     pub poll: Duration,
     pub commits: Arc<Notify>,
@@ -82,11 +86,17 @@ enum Peer {
     Agentd,
 }
 
-/// Only the operator's uid and agentd's own get an answer. Any other peer
-/// is closed before a byte is read, so it cannot change the log.
-fn allowed(stream: &UnixStream, uid: u32) -> Option<Peer> {
-    let peer = stream.peer_cred().ok()?.uid();
-    peer_of(peer, uid, nix::unistd::getuid().as_raw())
+/// The uid of the peer on the other end of a connection, if the kernel
+/// gives it (`SO_PEERCRED`, or `getpeereid` on macOS).
+fn peer_uid(stream: &UnixStream) -> Option<u32> {
+    stream.peer_cred().ok().map(|c| c.uid())
+}
+
+/// Only the operator's uid and agentd's own get an op answered. Any other
+/// peer gets one `not_operator` line and is closed before a byte of its own
+/// is read, so it cannot change the log.
+fn allowed(peer: Option<u32>, operator: u32) -> Option<Peer> {
+    peer.and_then(|p| peer_of(p, operator, nix::unistd::getuid().as_raw()))
 }
 
 /// The [`Peer`] that uid `peer` is, with `operator` the operator's uid and
@@ -102,6 +112,26 @@ fn peer_of(peer: u32, operator: u32, own: u32) -> Option<Peer> {
     }
 }
 
+/// The one line a peer that is not the operator and not agentd itself gets
+/// (root through `sudo`, a tool's uid) before the close: it says who the
+/// operator is, so `sudo daffy` says what to do instead.
+fn not_operator(peer: Option<u32>, operator: &str) -> ErrorBody {
+    let who = peer.map_or_else(|| "a peer with no uid".to_owned(), |uid| format!("uid {uid}"));
+    ErrorBody::new(
+        "not_operator",
+        format!("{who} is not the operator; agentd answers only {operator}"),
+        Some(format!("run daffy as {operator}, without sudo")),
+    )
+}
+
+/// The operator as the refusal names them: the user name, else `uid <n>`.
+pub(super) fn operator_name(uid: u32) -> String {
+    nix::unistd::User::from_uid(uid.into())
+        .ok()
+        .flatten()
+        .map_or_else(|| format!("uid {uid}"), |u| u.name)
+}
+
 fn is_link(request: &Request) -> bool {
     matches!(
         request,
@@ -110,7 +140,15 @@ fn is_link(request: &Request) -> bool {
 }
 
 async fn connection(stream: UnixStream, sh: Arc<Shared>) {
-    let Some(peer) = allowed(&stream, sh.uid) else { return };
+    let uid = peer_uid(&stream);
+    let Some(peer) = allowed(uid, sh.uid) else {
+        // agentd answers before it reads, so a peer that sent nothing or a
+        // whole request is closed all the same: the line is tiny, and it
+        // fits the socket's buffer.
+        let (_read, mut write) = stream.into_split();
+        let _ = reply(&mut write, &error(&not_operator(uid, &sh.operator))).await;
+        return;
+    };
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -277,7 +315,7 @@ fn status_of(sh: &Shared) -> Result<daffy_core::control::Status, ErrorBody> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Peer, peer_of};
+    use super::{Peer, allowed, not_operator, peer_of};
 
     #[test]
     fn only_the_operator_s_uid_and_agentd_s_own_are_peers() {
@@ -286,5 +324,25 @@ mod tests {
         assert_eq!(peer_of(1001, 1000, 1001), Some(Peer::Agentd));
         assert_eq!(peer_of(1002, 1000, 1001), None);
         assert_eq!(peer_of(1000, 1000, 1000), Some(Peer::Operator), "M0-M2: one uid");
+    }
+
+    #[test]
+    fn a_peer_with_no_uid_is_refused_like_any_other() {
+        let me = nix::unistd::getuid().as_raw();
+        assert_eq!(allowed(Some(me), me), Some(Peer::Operator));
+        assert_eq!(allowed(Some(me.wrapping_add(2)), me), None);
+        assert_eq!(allowed(None, me), None);
+    }
+
+    #[test]
+    fn a_peer_that_is_not_the_operator_gets_not_operator_and_a_hint() {
+        let body = not_operator(Some(4242), "exedev");
+        assert_eq!(body.code, "not_operator");
+        assert_eq!(body.error, "uid 4242 is not the operator; agentd answers only exedev");
+        assert_eq!(body.hint.as_deref(), Some("run daffy as exedev, without sudo"));
+        // A peer the kernel gives no uid for still gets a line.
+        let body = not_operator(None, "exedev");
+        assert_eq!(body.code, "not_operator");
+        assert!(body.error.starts_with("a peer with no uid is not the operator"), "{body:?}");
     }
 }

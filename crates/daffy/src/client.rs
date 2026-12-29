@@ -1,7 +1,9 @@
 //! The control socket client (`agentd/channels/cli.md`): one request line,
 //! one answer line; `follow` streams. A `send` that gets no answer in 5 s,
 //! or loses its connection, goes again with the same `id`, up to 3 times.
-//! Any other failure to reach agentd is `agentd_down` (exit 8).
+//! A peer that is not the operator gets one `not_operator` line (exit 1)
+//! and a close, maybe before its request: the client reads that line
+//! either way. Any other failure to reach agentd is `agentd_down` (exit 8).
 
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
@@ -71,17 +73,29 @@ impl Client {
         Ok(s)
     }
 
-    /// One try: connect, write `req`, read one line.
-    fn once(&self, req: &Request) -> Result<Value, Remote> {
-        let mut s = self.connect(Some(self.opts.timeout))?;
-        let line = serde_json::to_string(req).map_err(|e| self.down(&e.to_string()))?;
-        writeln!(s, "{line}").map_err(|e| self.down(&reason(&e)))?;
+    /// One answer line from `s`. An error answer is `Ok` here: `call` maps
+    /// its code, so a `not_operator` is not sent again.
+    fn answer(&self, s: UnixStream) -> Result<Value, Remote> {
         let mut answer = String::new();
         match BufReader::new(s).read_line(&mut answer) {
             Ok(0) => Err(self.down("it closed the connection")),
             Ok(_) => serde_json::from_str(&answer)
                 .map_err(|e| self.down(&format!("it gave a line that is not JSON: {e}"))),
             Err(e) => Err(self.down(&reason(&e))),
+        }
+    }
+
+    /// One try: connect, write `req`, read one line. A peer that is not the
+    /// operator gets agentd's `not_operator` line and a close, maybe before
+    /// this write: the line counts either way.
+    fn once(&self, req: &Request) -> Result<Value, Remote> {
+        let mut s = self.connect(Some(self.opts.timeout))?;
+        let line = serde_json::to_string(req).map_err(|e| self.down(&e.to_string()))?;
+        let sent = writeln!(s, "{line}");
+        match (self.answer(s), sent) {
+            (Ok(v), _) => Ok(v),
+            (Err(_), Err(e)) => Err(self.down(&reason(&e))),
+            (Err(e), Ok(())) => Err(e),
         }
     }
 
@@ -142,7 +156,13 @@ impl Follow {
         let req = Request::Follow { since: self.last, kinds: self.kinds.clone(), wait: self.wait };
         let mut s = self.client.connect(None)?;
         let line = serde_json::to_string(&req).map_err(|e| self.client.down(&e.to_string()))?;
-        writeln!(s, "{line}").map_err(|e| self.client.down(&reason(&e)))?;
+        // A peer that is not the operator gets agentd's `not_operator` line
+        // and a close, maybe before this write: read the line either way.
+        if let Err(e) = writeln!(s, "{line}") {
+            let _ = s.set_read_timeout(Some(self.client.opts.timeout));
+            let v = self.client.answer(s)?;
+            return Err(ErrorBody::of(&v).map_or_else(|| self.client.down(&reason(&e)), Remote));
+        }
         Ok(BufReader::new(s))
     }
 

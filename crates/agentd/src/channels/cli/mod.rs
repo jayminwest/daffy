@@ -233,6 +233,7 @@ impl Channel for CliChannel {
             clock: self.clock.clone(),
             settings: self.settings.clone(),
             uid: self.config.operator_uid,
+            operator: server::operator_name(self.config.operator_uid),
             binary: self.config.binary.clone(),
             poll: self.config.poll,
             commits: self.commits.clone(),
