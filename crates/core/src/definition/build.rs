@@ -11,9 +11,9 @@ use toml::Value;
 use super::compaction;
 use super::read::Reader;
 use super::{
-    Background, Bash, Channels, Children, CliChannel, Codemode, Context, Definition, DefinitionSync,
-    Family, FieldError, Files, Hooks, Limits, Loop, Operator, Plugins, Provider, Replication,
-    RequireView, State, Tools, hooks,
+    Background, Bash, Channels, Children, CliChannel, Codemode, Context, Definition,
+    DefinitionSync, Family, FieldError, Files, Hooks, Limits, Loop, Operator, Plugins, Provider,
+    Replication, RequireView, State, Tools, hooks,
 };
 use crate::channels::Address;
 use crate::fleet::AgentName;
