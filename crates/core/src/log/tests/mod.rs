@@ -287,7 +287,7 @@ fn a_known_kind_with_a_bad_payload_reads_as_corrupt() {
 /// and without its optional fields, and `check_versions` accepts a log that
 /// holds it. Nothing here writes it yet.
 #[test]
-fn an_app_event_v1_row_decodes_and_upcasts_with_and_without_optional_fields() {
+fn an_app_event_v1_row_decodes_with_and_without_optional_fields() {
     let (fx, store) = fixture();
     raw_insert(
         &fx.path,
@@ -309,20 +309,23 @@ fn an_app_event_v1_row_decodes_and_upcasts_with_and_without_optional_fields() {
     let EventKind::AppEvent(full) = &read[0].kind else {
         unreachable!("app_event decodes as AppEvent")
     };
-    assert_eq!((full.app.as_str(), full.app_version.as_str()), ("shop", "1.4.0"));
-    assert_eq!(full.event_type, "release.verified");
+    assert_eq!(
+        (full.app.as_str(), full.app_version.as_str(), full.event_type.as_str()),
+        ("shop", "1.4.0", "release.verified")
+    );
     assert_eq!(full.thread.as_deref(), Some("t-42"));
     assert_eq!(full.causation, Some(AppCausation { from: Some("42".into()), depth: 1 }));
-    assert_eq!(full.data["ok"].as_bool(), Some(true));
-    assert_eq!(read[0].kind.version(), 1);
+    assert_eq!((full.data["ok"].as_bool(), read[0].kind.version()), (Some(true), 1));
 
     let EventKind::AppEvent(minimal) = &read[1].kind else {
         unreachable!("app_event decodes as AppEvent")
     };
-    assert_eq!(minimal.thread, None);
-    assert_eq!(minimal.causation, None);
+    assert_eq!((minimal.thread.as_deref(), &minimal.causation), (None, &None));
     assert_eq!(minimal.data["ok"].as_bool(), Some(false));
+}
 
+#[test]
+fn upcast_accepts_app_event_v1_and_refuses_v2() {
     // v 1 is the version this release reads; a v 2 would need its own release.
     assert!(can_read("app_event", 1));
     assert!(!can_read("app_event", 2));
