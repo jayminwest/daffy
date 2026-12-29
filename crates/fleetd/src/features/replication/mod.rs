@@ -1,7 +1,8 @@
 //! The replication feature (`agentd/replication.md`): one replica file per
 //! agent under `<data>/replicas/`, the agent routes that write and serve
 //! it, the operator's `restore` and `replica_rebuild`, and the watch
-//! (`replication_lag`, `replica_corrupt`).
+//! (`replication_lag`, `replica_corrupt`) over every replica, an agent's or
+//! a child's.
 //!
 //! - `POST /v1/replica`: a push, through [`Replica::accept`].
 //! - `GET /v1/replica/state`: `{epoch, replicated_seq, last_hash}`.
@@ -24,7 +25,7 @@ mod ops;
 use std::collections::HashMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -145,16 +146,38 @@ impl Replicas {
         hold(&self.accepted).get(agent).copied().unwrap_or(0)
     }
 
-    /// The agents that have a replica file.
+    /// The paths that have a replica file, at every depth: an agent's
+    /// `pm`, a child's `pm/lead` or `pm/lead/sub-3` (M7, A6).
     fn agents(&self) -> Vec<String> {
-        let Ok(dir) = fs::read_dir(&self.dir) else { return Vec::new() };
-        let mut out: Vec<String> = dir
-            .filter_map(Result::ok)
-            .filter_map(|e| e.file_name().to_str()?.strip_suffix(".db").map(str::to_owned))
-            .collect();
+        let mut out = Vec::new();
+        walk(&self.dir, "", 0, &mut out);
         out.sort();
         out
     }
+}
+
+/// How many directories deep a replica path goes: `<agent>/<name>/` is the
+/// deepest (A3), so `replicas/pm/lead/sub-3.db`.
+const DEPTH: usize = 2;
+
+/// Adds to `out` the path of each replica file under `dir`, `prefix` the
+/// path of `dir` from `replicas/` and `depth` its segments.
+fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.filter_map(Result::ok) {
+        let Ok(name) = entry.file_name().into_string() else { continue };
+        let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+        if is_dir && depth < DEPTH {
+            walk(&entry.path(), &path_of(prefix, &name), depth + 1, out);
+        } else if !is_dir && let Some(stem) = name.strip_suffix(".db") {
+            out.push(path_of(prefix, stem));
+        }
+    }
+}
+
+/// `stem` under `prefix`: a replica's path, an agent's or a child's.
+fn path_of(prefix: &str, stem: &str) -> String {
+    if prefix.is_empty() { stem.to_owned() } else { format!("{prefix}/{stem}") }
 }
 
 /// The largest push body. A push holds at least one row, and a row's blob
@@ -380,5 +403,7 @@ async fn restore_file(
     .await
 }
 
+#[cfg(test)]
+mod child_tests;
 #[cfg(test)]
 mod tests;
