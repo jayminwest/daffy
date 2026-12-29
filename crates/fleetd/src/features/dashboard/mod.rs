@@ -179,9 +179,13 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// The layer on every dashboard route (`http::private`): the request runs
-/// with the fleet's `dashboard.clamp_lines` and `dashboard.json_collapse`.
+/// with the fleet's `dashboard.clamp_lines` and `dashboard.json_collapse`,
+/// and with the operator's permission to write (`fleetd/auth.md`,
+/// "Writes"): a read-only operator's pages draw no action form.
 pub(crate) async fn limits(State(fleet): State<Fleet>, req: Request, next: Next) -> Response {
-    ui::limits::scope(ui::limits::Limits::of(fleet.settings()), next.run(req)).await
+    let read_only = req.extensions().get::<User>().is_some_and(|u| u.read_only);
+    let limits = ui::limits::Limits::of(fleet.settings()).read_only(read_only);
+    ui::limits::scope(limits, next.run(req)).await
 }
 
 impl Dash {

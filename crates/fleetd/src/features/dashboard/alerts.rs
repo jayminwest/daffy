@@ -107,7 +107,8 @@ fn raised(ts: Timestamp, now: Timestamp) -> Html {
 /// The Fleet page's open alerts (`open-alerts`), folded ([`fold`]),
 /// newest first: a table of Raised (the newest's), Agent, Code (`×3` for
 /// three), Text (the newest's) and an Ack button for them all that comes
-/// `back`; `None.` with none.
+/// `back`; `None.` with none. A read-only operator has no Ack column
+/// (`fleetd/auth.md`, "Writes").
 pub(super) fn open_table(open: &[Open], now: Timestamp, back: &str) -> Html {
     let rows = fold(open).into_iter().map(|f| {
         let o = f.newest;
@@ -124,14 +125,15 @@ pub(super) fn open_table(open: &[Open], now: Timestamp, back: &str) -> Html {
             .cell(cell_text(&o.alert.text))
             .cell(forms::ack_ids(&f.seqs, back))
     });
-    Table::new(Some("open-alerts"))
+    let mut table = Table::new(Some("open-alerts"))
         .col("Raised", Kind::Time)
         .col("Agent", Kind::Ident)
         .col("Code", Kind::Ident)
-        .col("Text", Kind::Prose)
-        .col("Ack", Kind::Status)
-        .rows(rows)
-        .render()
+        .col("Text", Kind::Prose);
+    if ui::limits::writes() {
+        table = table.col("Ack", Kind::Status);
+    }
+    table.rows(rows).render()
 }
 
 /// The agent page's open alerts (`alert-boxes`), each in a compact box:

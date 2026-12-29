@@ -22,6 +22,7 @@ use daffy_core::fleet::procedures::{RESUMABLE, RunRow};
 
 use super::{is_live, run};
 use crate::features::dashboard::post::{Post, conflict, see_other};
+use crate::features::dashboard::ui;
 use crate::features::dashboard::ui::Html;
 use crate::features::dashboard::ui::control::{Button, Input, labelled};
 use crate::features::dashboard::ui::fields::{self, Form};
@@ -44,8 +45,12 @@ fn resumable(r: &RunRow) -> bool {
 
 /// The run page's actions: Cancel while it runs; Resume when it may be
 /// queued again; Fork after its last call (`calls`: its journal's length)
-/// once it has ended.
+/// once it has ended. A read-only operator has none (`fleetd/auth.md`,
+/// "Writes").
 pub(super) fn actions(r: &RunRow, calls: usize) -> Html {
+    if !ui::limits::writes() {
+        return Html::default();
+    }
     let id = r.run;
     let mut out = Html::default();
     let sp = Html::text(" ");

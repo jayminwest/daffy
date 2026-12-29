@@ -130,17 +130,18 @@ fn backends_table(backends: &[BackendView], back: &str, now: Timestamp) -> Strin
             .cell(age(b.refreshed_at, now))
             .cell(forms::backend_buttons(&b.name, back))
     });
-    Table::new(Some("backends"))
+    let mut table = Table::new(Some("backends"))
         .stack()
         .col("Backend", Kind::Ident)
         .wide_col("URL", Kind::Code)
         .col("Tools", Kind::Num)
-        .col("Refreshed", Kind::Time)
-        .col("", Kind::Status)
-        .empty("No backends.")
-        .rows(rows)
-        .render()
-        .into_string()
+        .col("Refreshed", Kind::Time);
+    // Refresh and Remove: none for a read-only operator (`fleetd/auth.md`,
+    // "Writes").
+    if ui::limits::writes() {
+        table = table.col("", Kind::Status);
+    }
+    table.empty("No backends.").rows(rows).render().into_string()
 }
 
 /// `1 tool`, `n tools`.

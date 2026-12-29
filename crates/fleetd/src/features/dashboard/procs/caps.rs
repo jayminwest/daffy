@@ -20,6 +20,7 @@ use super::editor::{Form, answer, write};
 use super::href;
 use crate::features::dashboard::Dash;
 use crate::features::dashboard::post::Post;
+use crate::features::dashboard::ui;
 use crate::features::dashboard::ui::Html;
 use crate::features::dashboard::ui::block::h2;
 use crate::features::dashboard::ui::control::{Button, Input, labelled};
@@ -38,17 +39,21 @@ pub(super) fn section(name: &str, caps: Option<Caps>) -> Html {
     let Some(c) = caps else { return Html::default() };
     let cost = c.daily_cost.map_or_else(|| "none".to_owned(), |usd| format!("${usd} a day"));
     let models = c.models.as_ref().map_or_else(|| "any".to_owned(), |m| m.join(", "));
+    let now = Line::new().text(&format!("Cost: {cost}. Models: {models}."));
+    let head = h2("Caps").then(&para(Some("proc-caps"), Look::Plain, &now));
+    // The form that sets them: none for a read-only operator
+    // (`fleetd/auth.md`, "Writes").
+    if !ui::limits::writes() {
+        return head;
+    }
     let daily = c.daily_cost.map_or_else(|| "off".to_owned(), |usd| usd.to_string());
     let ids = c.models.map_or_else(|| "any".to_owned(), |m| m.join(","));
     // A bar: it wraps between its labels, never inside one.
     let body = labelled("Daily (USD or off)", Input::text("daily").value(daily).size(8))
         .then(&labelled("Models (ids or any)", Input::text("models").value(ids).size(36)))
         .then(&Button::new("Set caps").submit().html());
-    let now = Line::new().text(&format!("Cost: {cost}. Models: {models}."));
     let how = Line::new().text("As ").code("daffy proc cap").text(".");
-    h2("Caps")
-        .then(&para(Some("proc-caps"), Look::Plain, &now))
-        .then(&fields::post(Some("caps"), FormLook::Bar, &format!("{}/caps", href(name)), &body))
+    head.then(&fields::post(Some("caps"), FormLook::Bar, &format!("{}/caps", href(name)), &body))
         .then(&Html::text("\n"))
         .then(&para(None, Look::Hint, &how))
 }

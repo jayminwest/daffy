@@ -115,7 +115,12 @@ pub(super) fn main(
         validate: &format!("{path}/validate"),
         valid: if let Note::Valid(v) = &f.note { (*v).into() } else { Validated::Not },
     });
-    left.push(&h2(&format!("{name}.js (draft of v{base})")));
+    let heading = if ui::limits::writes() {
+        format!("{name}.js (draft of v{base})")
+    } else {
+        format!("{name}.js (v{base})")
+    };
+    left.push(&h2(&heading));
     left.push(&form);
     left.push(&Html::text("\n"));
     if let Some(from) = f.from.and_then(|v| procs::get(db.db(), name, v).ok()) {
@@ -171,6 +176,11 @@ fn summary(p: &Listed, now: daffy_core::Timestamp) -> String {
 
 /// Enable or Disable, Delete and Run.
 fn actions(p: &Listed) -> Html {
+    // Run, Enable or Disable, and Delete: none for a read-only operator
+    // (`fleetd/auth.md`, "Writes").
+    if !ui::limits::writes() {
+        return Html::default();
+    }
     let path = href(&p.name);
     let (to, label) = if p.enabled { ("disable", "Disable") } else { ("enable", "Enable") };
     let args = labelled("Args (JSON)", Input::text("args").size(28).placeholder("{}"))

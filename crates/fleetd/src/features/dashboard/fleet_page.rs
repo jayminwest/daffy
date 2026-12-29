@@ -25,7 +25,7 @@ use super::ui::chart::{Ent, Series, Unit, num};
 use super::ui::notice::{Line, Look, para};
 use super::ui::table::{Row, RowState, Table};
 use super::ui::tiles::{Action, Mark, Tile, Tone, tiles};
-use super::ui::{Html, Kind, inline};
+use super::ui::{Html, Kind, inline, limits};
 use super::views::{self, AgentRow, FleetView};
 use super::{Dash, agent_href, alerts, forms, phone};
 use crate::Fleet;
@@ -152,11 +152,13 @@ fn row(r: &AgentRow, now: Timestamp, steps: &Html) -> Row {
         &v.lag.to_string(),
         if v.lag > 0 { inline::Tone::RedBold } else { inline::Tone::Gray },
     );
-    Row::new()
-        .id(format!("agent-{}", r.name()))
-        .state(state)
-        .cell(forms::bulk_box(r.name()))
-        .cell(inline::link(&agent_href(r.name()), r.name()))
+    let mut row = Row::new().id(format!("agent-{}", r.name())).state(state);
+    // The bulk form's checkbox, in the table's select column: none for a
+    // read-only operator (`fleetd/auth.md`, "Writes").
+    if limits::writes() {
+        row = row.cell(forms::bulk_box(r.name()));
+    }
+    row.cell(inline::link(&agent_href(r.name()), r.name()))
         .cell(inline::tone(&status_text(&v.status), status))
         .cell(v.vm.as_deref().unwrap_or("-"))
         .cell(def)
@@ -172,10 +174,13 @@ fn row(r: &AgentRow, now: Timestamp, steps: &Html) -> Row {
 }
 
 /// The agents table (`agents`), in the status order; each row's
-/// checkbox names the bulk form under it.
+/// checkbox names the bulk form under it, when the operator may write.
 fn agents_table(f: &FleetView, now: Timestamp, c: &FleetCharts) -> Html {
-    Table::new(Some("agents"))
-        .select_col("bulk")
+    let mut table = Table::new(Some("agents"));
+    if limits::writes() {
+        table = table.select_col("bulk");
+    }
+    table
         .col("Agent", Kind::Ident)
         .col("Status", Kind::Status)
         .wide_col("VM", Kind::Ident)

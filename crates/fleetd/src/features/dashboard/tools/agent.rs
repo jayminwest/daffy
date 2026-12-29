@@ -196,11 +196,13 @@ fn enabled(v: &ToolsView) -> Html {
 /// The grants of `s`: a revoked one with its reason (a column only when
 /// one is revoked); on an agent's page a granted one with Revoke behind a
 /// disclosure, so the rows stay one line until one is asked for. On a
-/// phone its rows are blocks (`stack`), so Revoke stays.
+/// phone its rows are blocks (`stack`), so Revoke stays. A read-only
+/// operator has no Revoke (`fleetd/auth.md`, "Writes").
 fn grants_table(s: &Subject, grants: &[GrantView], now: Timestamp) -> Html {
     let (agent, back) = (s.agent.as_str(), agent_tools(s.agent.as_str()));
     let reasons = grants.iter().any(|g| g.revoked_at.is_some());
-    let actions = s.child.is_none() && grants.iter().any(|g| g.revoked_at.is_none());
+    let actions =
+        s.child.is_none() && ui::limits::writes() && grants.iter().any(|g| g.revoked_at.is_none());
     let rows = grants.iter().map(|g| {
         let (state, by, at) = match &g.revoked_at {
             Some(at) => {

@@ -751,6 +751,17 @@ agent and its result. Enter in its Reason field submits nothing; only a
 button does. The same holds for the Reason field of an agent's Control
 fieldset.
 
+A read-only operator's page draws no action form (`fleetd/auth.md`,
+"Writes"): no Control fieldset, kill switch, budget, bulk or Ack form or
+checkbox (the tables lose their select column), no send box, no backend,
+grant or revoke form, and no Save, Validate, Revert, Enable, Disable,
+Delete, Run, Cancel, Resume or Fork. A definition's and a procedure's
+source is shown in a textarea they cannot edit. Every link, tab, `GET`
+form (a search, a filter) and copy control stays, as does the site bar's
+sign out. The page's live patches carry none of these either: the stream
+renders the page with the same builders, in the request's
+`ui::limits::Limits`, whose `read_only` is the operator's.
+
 ### Commands to agentd
 
 The dashboard uses the commands of `fleetd/supervision.md` ("Commands to
