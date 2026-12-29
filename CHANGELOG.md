@@ -94,6 +94,7 @@ bullet with the area in bold.
 - **xtask**: `check:dash-ui` no longer takes a `ch` length as spacing: an indent of monospace text is the new `--indent` token (2ch) of `daffy.css`. (daffy-b9989d)
 
 ### Fixed
+- **Tests**: `check:kill` no longer fails a seed for want of a procedure run's restart. The first pass of a run with `on_lost = restart` now dies after a call of its epoch is in the journal, so every kill harness run restarts a procedure run whatever the seed picks. (daffy-42966c)
 
 - **Gateway**: a `github-app` tool backend's `tool_backend_down` alert now names the credential it needs: the App key and installation (`daffy github status`), not an exe.dev integration, which that backend does not use. (daffy-d49ffa)
 - **Dashboard**: on a phone a stacked table's button ends the row's first text line, centered on it, instead of taking a line of its own: an agent's Harness and a procedure's Versions are each about 300 px shorter on the stress fixture, `/alerts` about 90 px. A row whose only text column is hidden on a phone (the `/tools` Backends URL) keeps its buttons beside its short cells. (daffy-a6632a)
