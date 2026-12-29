@@ -35,7 +35,7 @@ pub const MAX_TEXT: usize = 4 * 1024;
 pub struct PluginRun {
     /// sha256 of the source text ([`source_hash`]).
     pub source: Hash,
-    /// The sandbox's runtime string, e.g. `rquickjs-0.14.0/sandbox-2`.
+    /// The sandbox's runtime string, e.g. `rquickjs-0.15.0/sandbox-2`.
     pub runtime: String,
     /// The console lines in order, `out: ` or `err: ` first, cut at
     /// [`MAX_TEXT`].

@@ -28,7 +28,7 @@ tempfile = "3"
 thiserror = "2"
 toml = "1"
 rusqlite = { version = "0.41", features = ["bundled"] }
-rquickjs = "0.14"
+rquickjs = "0.15"
 regex-lite = "0.1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 ring = "0.17"

@@ -30,7 +30,7 @@ use super::protocol::{Answer, Call, Done, FromChild, Log, ProcIn, Start, Stream}
 /// A replay with another runtime does not run (`core/codemode.md`,
 /// "Replay"). Bump `sandbox-<n>` with any change to `prelude.js` or to this
 /// file's order of answers; the rquickjs version follows `Cargo.lock`.
-pub const RUNTIME: &str = "rquickjs-0.14.0/sandbox-2";
+pub const RUNTIME: &str = "rquickjs-0.15.0/sandbox-2";
 
 const PRELUDE: &str = include_str!("prelude.js");
 /// What a plug-in runs after the prelude (`core/harness.md`, "Sandbox").
@@ -188,10 +188,9 @@ pub(super) struct Sandbox {
     pub(super) shared: Rc<Shared>,
     budget: Rc<Budget>,
     memory_max: u64,
-    // Drop order: the saved function before its context and runtime.
+    // Drop order: the saved function before its context, which holds the runtime.
     settle: Option<Persistent<Function<'static>>>,
     ctx: Context,
-    rt: Runtime,
 }
 
 impl Sandbox {
@@ -212,8 +211,7 @@ impl Sandbox {
             b.over() || s.broken.try_borrow().is_ok_and(|e| e.is_some())
         })));
         let shared = Rc::clone(shared);
-        let mut sandbox =
-            Self { shared, budget, memory_max: start.memory_max, settle: None, ctx, rt };
+        let mut sandbox = Self { shared, budget, memory_max: start.memory_max, settle: None, ctx };
         sandbox.settle = sandbox.slice(|ctx, shared| {
             let prelude: Function = ctx.eval(PRELUDE)?;
             let settle: Function =
@@ -273,15 +271,13 @@ impl Sandbox {
 
     /// Runs every pending job. An exception ends the script.
     pub(super) fn drain(&mut self) {
-        let rt = self.rt.clone();
         let pending = self.budget.run(|| {
-            loop {
-                match rt.execute_pending_job() {
-                    Ok(true) => {}
-                    Ok(false) => break Ok(()),
-                    Err(e) => break Err(e.0.with(|ctx| describe(&ctx))),
-                }
-            }
+            self.ctx.with(|ctx| {
+                ctx.drain_jobs().map_err(|e| match e.into_value(&ctx) {
+                    Ok(v) => text(&v),
+                    Err(e) => format!("an exception that has no text: {e}"),
+                })
+            })
         });
         if let Err(text) = pending {
             self.settle = None;
@@ -366,7 +362,11 @@ pub(super) fn host<'js>(ctx: &Ctx<'js>, shared: &Rc<Shared>) -> rquickjs::Result
 
 /// The pending exception as text: an Error as `Name: message`.
 pub(super) fn describe(ctx: &Ctx<'_>) -> String {
-    let e = ctx.catch();
+    text(&ctx.catch())
+}
+
+/// The text of a thrown value.
+fn text(e: &rquickjs::Value<'_>) -> String {
     e.get::<Coerced<String>>()
         .map_or_else(|e| format!("an exception that has no text: {e}"), |s| s.0)
 }
