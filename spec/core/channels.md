@@ -219,6 +219,12 @@ Contract test suite. Each adapter runs it against a fake of its medium:
 - Given an item in a thread, when the model sends to its source, then the
   reply is in the thread.
 
+A rerun channel — `dashboard`, whose `verify` always answers `NotHappened`
+(`fleetd/dashboard.md`, "The dashboard channel") — runs the same suite with
+the two rerun checks read as: given a `send` that reruns with the same
+`step_id`, or a kill after the medium accepts a message, then `verify` never
+says `Happened` and each rerun sends cleanly. Every other check is unchanged.
+
 Shared tests:
 
 - Given `operator.address = "cli"`, when the model sends to `operator`, then

@@ -34,6 +34,8 @@ enum Faults {
     SenderFromText,
     /// `verify` always says `NotHappened`.
     BlindVerify,
+    /// `verify` always says `Happened`, also for a message never sent.
+    ClaimsHappened,
     /// Replies go to the conversation, not the thread.
     DropThread,
     /// `meta` that its own `meta_schema` refuses.
@@ -149,6 +151,9 @@ impl Channel for Fake {
         if self.faults == Faults::BlindVerify {
             return VerifyResult::NotHappened;
         }
+        if self.faults == Faults::ClaimsHappened {
+            return VerifyResult::Happened(SentId(key.to_string()));
+        }
         let medium = self.medium.lock().unwrap();
         match medium.posted.iter().find(|p| p.key == key.to_string()) {
             Some(p) => VerifyResult::Happened(SentId(p.id.clone())),
@@ -185,6 +190,8 @@ struct Fx {
     medium: Arc<Mutex<Medium>>,
     adapter: Arc<Fake>,
     def: Definition,
+    /// Whether the adapter's `verify` can tell: false for a rerun channel.
+    can_verify: bool,
 }
 
 impl Fx {
@@ -195,13 +202,29 @@ impl Fx {
         let def = definition(extra);
         let medium = Arc::new(Mutex::new(Medium::default()));
         let adapter = Self::adapter(family, threads, faults, &medium);
-        let mut fx = Self { dir, clock, store: Arc::new(Mutex::new(store)), medium, adapter, def };
+        let mut fx = Self {
+            dir,
+            clock,
+            store: Arc::new(Mutex::new(store)),
+            medium,
+            adapter,
+            def,
+            can_verify: true,
+        };
         fx.start();
         fx
     }
 
     fn slack(faults: Faults) -> Self {
         Self::new("slack", true, faults, "channels.enabled = [\"slack\"]")
+    }
+
+    /// A rerun channel, as `dashboard` is: `verify` cannot tell, so it
+    /// answers `NotHappened` always and the suite holds it to that.
+    fn rerun(faults: Faults) -> Self {
+        let mut fx = Self::new("dashboard", false, faults, "channels.enabled = [\"dashboard\"]");
+        fx.can_verify = false;
+        fx
     }
 
     fn adapter(
@@ -252,6 +275,10 @@ impl Fixture for Fx {
 
     fn threads(&self) -> bool {
         self.adapter.threads
+    }
+
+    fn verifies(&self) -> bool {
+        self.can_verify
     }
 
     fn inbound(&mut self, msg: &Inbound, lose_receipt: bool) -> Result<(), String> {

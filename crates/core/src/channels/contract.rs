@@ -12,6 +12,13 @@
 //! The suite drives the medium through the fixture and the agent through the
 //! core: [`Router`], [`SendTool`] and the log. It returns one line per
 //! failed check, named after the spec test.
+//!
+//! A rerun channel's `verify` cannot tell whether a message was sent: it
+//! always answers `NotHappened`, as `dashboard`'s does. Such a fixture
+//! overrides [`Fixture::verifies`] to `false`: the two rerun checks then
+//! assert that `verify` never claims `Happened` and that each rerun sends
+//! cleanly, instead of that the medium holds one message. Every other check
+//! is unchanged.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -62,6 +69,14 @@ pub trait Fixture {
 
     /// Whether the medium has threads.
     fn threads(&self) -> bool;
+
+    /// Whether `verify` can tell that a message was sent. A rerun channel's
+    /// cannot: it answers `NotHappened` always, so recovery reruns the send.
+    /// The rerun checks then hold `verify` to `NotHappened` and each rerun to
+    /// a clean send, rather than to one message on the medium.
+    fn verifies(&self) -> bool {
+        true
+    }
 
     /// The sender id that the item of `msg` must have. Most media: the
     /// message's sender. A medium with one sender (`cli`) overrides it.
@@ -231,10 +246,32 @@ fn rerun_same_step<F: Fixture>(fx: &mut F) -> Result<(), String> {
     let tool = router(fx)?;
     let input = json!({"to": item.source.as_str(), "text": "once"});
     send(&tool, item.source.as_str(), "once", 101)?;
+    if !fx.verifies() {
+        return rerun_cleanly(fx, &tool, &input, 101);
+    }
     recover(&tool, &input, 101)?;
     recover(&tool, &input, 101)?;
     let n = fx.sent_count();
     ensure(n == 1, || format!("the medium has {n} messages"))
+}
+
+/// The rerun half of [`rerun_same_step`] and [`kill_after_accept`] for a
+/// rerun channel: `verify` never claims `Happened`, and each rerun sends
+/// cleanly. Two reruns, as the checks that can verify do.
+fn rerun_cleanly<F: Fixture>(
+    fx: &F,
+    tool: &SendTool,
+    input: &Value,
+    step_id: u64,
+) -> Result<(), String> {
+    for _ in 0..2 {
+        let v = recover(tool, input, step_id)?;
+        ensure(v == tools::VerifyResult::NotHappened, || {
+            format!("verify gave {v:?} after a send: a rerun channel never says Happened")
+        })?;
+    }
+    let n = fx.sent_count();
+    ensure(n > 0, || "the medium has no message after the rerun".to_owned())
 }
 
 fn kill_after_accept<F: Fixture>(fx: &mut F) -> Result<(), String> {
@@ -244,6 +281,9 @@ fn kill_after_accept<F: Fixture>(fx: &mut F) -> Result<(), String> {
     fx.restart()?;
     let tool = router(fx)?;
     let input = json!({"to": item.source.as_str(), "text": "once"});
+    if !fx.verifies() {
+        return rerun_cleanly(fx, &tool, &input, 102);
+    }
     let v = recover(&tool, &input, 102)?;
     ensure(v == tools::VerifyResult::Happened(first.clone()), || {
         format!("verify gave {v:?}, not Happened({:?})", first.text)
