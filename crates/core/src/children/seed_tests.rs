@@ -81,11 +81,11 @@ fn a_fresh_seed_carries_the_spawns_reasoning_level_and_a_fork_the_parents() {
     let (fx, _, step_id) = spawned();
     let mut s = spawn(step_id, ChildContext::Fresh);
     s.reasoning = Some(Reasoning::Max);
-    let seed = seed(&fx.store, &fx.def, &s, None).unwrap().0;
-    assert_eq!(seed.reasoning, Some(Reasoning::Max));
-    assert_eq!(seed.request(fx.def.max_tokens).unwrap().reasoning, Some(Reasoning::Max));
-    assert_eq!(seed.prefix().reasoning, Some(Reasoning::Max));
-    assert_eq!(Seed::from_blob(&seed.blob()).unwrap().reasoning, Some(Reasoning::Max));
+    let fresh = seed(&fx.store, &fx.def, &s, None).unwrap().0;
+    assert_eq!(fresh.reasoning, Some(Reasoning::Max));
+    assert_eq!(fresh.request(fx.def.max_tokens).unwrap().reasoning, Some(Reasoning::Max));
+    assert_eq!(fresh.prefix().reasoning, Some(Reasoning::Max));
+    assert_eq!(Seed::from_blob(&fresh.blob()).unwrap().reasoning, Some(Reasoning::Max));
     // A fork takes its level from the parent's prefix, which has none here.
     let forked = seed(&fx.store, &fx.def, &spawn(step_id, ChildContext::Fork), None).unwrap().0;
     assert_eq!(forked.reasoning, None);

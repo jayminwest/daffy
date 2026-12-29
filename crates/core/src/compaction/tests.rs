@@ -73,8 +73,7 @@ fn a_reasoning_change_is_a_model_switch_and_the_request_sends_the_level() {
     let new = prefix(&def, "v2", &registry(&def), None);
     assert!(switched(&old, &new), "a level ties the context to another request");
     assert_eq!(fx.request().reasoning, None);
-    run_direct(&mut fx.store, Direct::Emergency { handoff: "h".into() }, new, &mut sink())
-        .unwrap();
+    run_direct(&mut fx.store, Direct::Emergency { handoff: "h".into() }, new, &mut sink()).unwrap();
     assert_eq!(fx.request().reasoning, Some(Reasoning::High));
 }
 
