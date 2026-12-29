@@ -294,3 +294,202 @@ fn a_bad_file_or_a_failing_script_ends_with_its_class() {
 fn the_runtime_names_the_sandbox_it_runs_on() {
     assert!(RUNTIME.starts_with(super::super::RUNTIME), "{RUNTIME}");
 }
+
+/// The project's nightly review (`procedures/nightly-review.js`), as the
+/// fleet saves it.
+const NIGHTLY: &str = include_str!("../../../../procedures/nightly-review.js");
+
+/// The one merged PR the search answers.
+fn merged_pr() -> Value {
+    json!([
+        {
+            "number": 7,
+            "title": "a change (daffy-47999b)",
+            "user": {"login": "op"},
+            "html_url": "https://example.test/7",
+            "body": "fixes it",
+        },
+    ])
+}
+
+/// A reviewer's or the writer's answer.
+fn review() -> Value {
+    json!({"text": "RISK: none", "steps": 1, "cost": "0.01", "log": "run-1/c1-1"})
+}
+
+/// Whether a `get_file_contents` call reads the tracker's directory.
+fn is_probe(args: &Value) -> bool {
+    args["path"] == json!(".seeds")
+}
+
+/// The tracker as the gateway answers it: a `.seeds` listing of the given
+/// size, then `read` for the file itself.
+fn nightly(size: impl Fn() -> Act + 'static, read: impl Fn() -> Act + 'static) -> Runner {
+    Runner::new(move |kind, name, args| match (kind, name) {
+        (CallKind::Step, _) => Act::Run,
+        (CallKind::Execute, "github.search_pull_requests") => Act::Answer("ok", merged_pr()),
+        (CallKind::Execute, "github.get_file_contents") if is_probe(args) => size(),
+        (CallKind::Execute, "github.get_file_contents") => read(),
+        (CallKind::Agent, _) => Act::Answer("ok", review()),
+        _ => Act::Answer("unexpected", json!(name)),
+    })
+}
+
+/// The listing of `.seeds` that holds the tracker's size.
+fn listing(size: u64) -> Act {
+    let entries = json!([
+        {"name": "config.yaml", "path": ".seeds/config.yaml", "size": 60, "type": "file"},
+        {"name": "issues.jsonl", "path": ".seeds/issues.jsonl", "size": size, "type": "file"},
+    ]);
+    Act::Answer("ok", entries)
+}
+
+/// The tracker's paths the script asked for, in call order.
+fn tracker_paths(lines: &[FromChild]) -> Vec<String> {
+    lines
+        .iter()
+        .filter_map(|l| match l {
+            FromChild::Call(c) if c.tool == "github.get_file_contents" => {
+                c.args["path"].as_str().map(str::to_owned)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The step `name`'s value.
+fn step_value(lines: &[FromChild], name: &str) -> Value {
+    let n = lines
+        .iter()
+        .find_map(|l| match l {
+            FromChild::Call(c) if c.kind == Some(CallKind::Step) && c.tool == name => Some(c.n),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no step {name}: {lines:?}"));
+    lines
+        .iter()
+        .find_map(|l| match l {
+            FromChild::StepDone(StepDone { n: m, value, .. }) if *m == n => Some(value.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no value for step {name}: {lines:?}"))
+}
+
+/// The args of the agent call `label`.
+fn agent_args(lines: &[FromChild], label: &str) -> Value {
+    lines
+        .iter()
+        .find_map(|l| match l {
+            FromChild::Call(c) if c.kind == Some(CallKind::Agent) && c.tool == label => {
+                Some(c.args.clone())
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no agent call {label}: {lines:?}"))
+}
+
+/// `daffy-47999b`: `.seeds/issues.jsonl` is past `daffy.fleet.proc.maxResult`
+/// and `gateway.max_result`, so one call cannot carry it. The size in the
+/// `.seeds` listing says so first: the run makes no doomed read, and its
+/// result says the tracker was not read, never that no seed is open.
+#[test]
+fn the_nightly_review_does_not_read_a_tracker_one_call_cannot_carry() {
+    const NOT_READ: &str =
+        "not read: the tracker is 725000 bytes, over the 20KB one call can carry";
+    let runner = nightly(|| listing(725_000), || Act::Answer("ok", json!("never read")));
+    let (done, lines) = go(NIGHTLY, runner);
+    assert_eq!(done.error, None, "{done:?}");
+    assert_eq!(tracker_paths(&lines), [".seeds"], "no read of the file itself");
+    let value = done.value.unwrap();
+    assert_eq!(value["seeds"], json!(NOT_READ));
+    assert_eq!(value["open_seeds"], Value::Null, "not 0: the tracker was not read");
+    assert_eq!(value["reviewed"], json!(1));
+    assert_eq!(step_value(&lines, "open-seeds"), Value::Null);
+    let args = agent_args(&lines, "report");
+    let prompt = args["prompt"].as_str().unwrap_or_default();
+    assert!(prompt.contains("could not read the tracker"), "{prompt}");
+    assert!(prompt.contains("daffy-pm reads .seeds/issues.jsonl"), "{prompt}");
+    assert!(!prompt.contains("The open and in-progress seeds"), "{prompt}");
+    assert!(prompt.contains("daffy-pm checks its status"), "{prompt}");
+}
+
+/// Without a listing to ask, the answer itself says the file was cut: the
+/// seeds read is `not read`, not the prefix of the tracker the gateway's
+/// cut answer holds (the bug of `daffy-47999b`: the run succeeded, and the
+/// step read a truncated tracker).
+#[test]
+fn the_nightly_review_reports_a_cut_tracker_as_not_read() {
+    const CUT: &str = "{\"id\":\"daffy-1\",\"title\":\"one\",\"status\":\"open\"}\n\
+[cut: showed 262144 of 725000 bytes. Full output: not kept by fleetd]";
+    const NOT_READ: &str = "not read: the gateway cut the answer at 262144 of 725000 bytes";
+    let runner = nightly(
+        || Act::Answer("error", json!("path is not a directory")),
+        || Act::Answer("ok", json!(CUT)),
+    );
+    let (done, lines) = go(NIGHTLY, runner);
+    assert_eq!(done.error, None, "{done:?}");
+    assert_eq!(tracker_paths(&lines), [".seeds", ".seeds/issues.jsonl"]);
+    let value = done.value.unwrap();
+    assert_eq!(value["seeds"], json!(NOT_READ));
+    assert_eq!(value["open_seeds"], Value::Null, "not 1: the cut text is not the tracker");
+    assert_eq!(step_value(&lines, "open-seeds"), Value::Null);
+}
+
+/// A replay answers a call whose result was over `maxResult` with the
+/// journal's error: the run goes on without the tracker.
+#[test]
+fn the_nightly_review_reports_a_journaled_bad_value_as_not_read() {
+    const TOO_BIG: &str =
+        "the value is 725000 bytes as JSON, over daffy.fleet.proc.maxResult (65536 bytes)";
+    let too_big = || Act::Answer("bad_value", json!(TOO_BIG));
+    let runner = nightly(too_big, too_big);
+    let (done, lines) = go(NIGHTLY, runner);
+    assert_eq!(done.error, None, "{done:?}");
+    let value = done.value.unwrap();
+    assert_eq!(value["seeds"], json!(format!("not read: bad_value: {TOO_BIG}")));
+    assert_eq!(value["open_seeds"], Value::Null);
+    assert_eq!(step_value(&lines, "open-seeds"), Value::Null);
+}
+
+/// A tracker one call can carry is still read, and a seed's last line wins.
+#[test]
+fn the_nightly_review_gives_the_writer_the_open_seeds() {
+    const TRACKER: &str = concat!(
+        r#"{"id":"daffy-1","title":"one","status":"open","priority":1,"type":"task"}"#,
+        "\n",
+        r#"{"id":"daffy-2","title":"two","status":"closed","priority":2,"type":"task"}"#,
+        "\n",
+        r#"{"id":"daffy-2","title":"two again","status":"in_progress","priority":2,"type":"task"}"#,
+        "\n",
+    );
+    let runner = nightly(|| listing(200), || Act::Answer("ok", json!({"content": TRACKER})));
+    let (done, lines) = go(NIGHTLY, runner);
+    assert_eq!(done.error, None, "{done:?}");
+    assert_eq!(tracker_paths(&lines), [".seeds", ".seeds/issues.jsonl"]);
+    let value = done.value.unwrap();
+    assert_eq!(value["seeds"], json!("read"));
+    assert_eq!(value["open_seeds"], json!(2));
+    assert_eq!(
+        step_value(&lines, "open-seeds"),
+        json!([
+            {
+                "id": "daffy-1",
+                "title": "one",
+                "status": "open",
+                "priority": 1,
+                "type": "task",
+            },
+            {
+                "id": "daffy-2",
+                "title": "two again",
+                "status": "in_progress",
+                "priority": 2,
+                "type": "task",
+            },
+        ])
+    );
+    let args = agent_args(&lines, "report");
+    let prompt = args["prompt"].as_str().unwrap_or_default();
+    assert!(prompt.contains("The open and in-progress seeds"), "{prompt}");
+    assert!(prompt.contains("two again"), "{prompt}");
+}
