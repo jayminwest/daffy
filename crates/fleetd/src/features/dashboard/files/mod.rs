@@ -126,7 +126,7 @@ pub(super) async fn show(
         "" => ctx.workdir.clone().unwrap_or_else(|| "~".into()),
         p => p.to_owned(),
     };
-    let found = run::look(exe, d.fleet.settings(), &s.agent, &path).await;
+    let found = run::look(exe, &d.fleet, &s.agent, &path).await;
     let base = who::base(&s);
     let mut main = head;
     let shown = match &found {
