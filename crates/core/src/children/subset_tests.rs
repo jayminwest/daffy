@@ -3,6 +3,7 @@
 //! parent's.
 
 use super::*;
+use crate::children::subset::over;
 use crate::definition::{self, Definition, Reasoning};
 
 fn parse(text: &str) -> Definition {
@@ -163,7 +164,7 @@ fn a_child_resumes_by_itself_only_if_its_parent_does() {
     let p = parent();
     assert_eq!(p.limits.budget_resume, "operator", "the default");
     let auto = child(
-        "[tools]\nenabled = [\"read\"]\n[limits]\ndaily_cost = \"2.50\"\nbudget_resume = \"auto\"",
+        "[tools]\nenabled = [\"read\"]\n[limits]\ndaily_cost = \"2.50\"\nturn_steps = 20\nbudget_resume = \"auto\"",
     );
     let errors = subset(&p, &auto).unwrap_err();
     assert_eq!(errors.len(), 1, "{errors:?}");
