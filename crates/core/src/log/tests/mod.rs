@@ -10,7 +10,7 @@ use std::time::Duration;
 use rusqlite::{Connection, params};
 use tempfile::TempDir;
 
-use super::payloads::{AgentResumed, AlertCode, AlertRaised, PauseBy};
+use super::payloads::{AgentResumed, AlertCode, AlertRaised, AppCausation, PauseBy};
 use super::*;
 use crate::{FakeClock, Seq, Timestamp};
 
@@ -281,6 +281,54 @@ fn a_known_kind_with_a_bad_payload_reads_as_corrupt() {
     let err = store.read(..).unwrap_err();
     assert_eq!(err.code(), "db_corrupt");
     assert!(err.to_string().contains("event 1"), "{err}");
+}
+
+/// core/log.md, "Schema rollout": this release reads `app_event` v1, with
+/// and without its optional fields, and `check_versions` accepts a log that
+/// holds it. Nothing here writes it yet.
+#[test]
+fn an_app_event_v1_row_decodes_and_upcasts_with_and_without_optional_fields() {
+    let (fx, store) = fixture();
+    raw_insert(
+        &fx.path,
+        "app_event",
+        1,
+        r#"{"app": "shop", "app_version": "1.4.0", "event_type": "release.verified",
+            "thread": "t-42", "causation": {"from": "42", "depth": 1}, "data": {"ok": true}}"#,
+    );
+    raw_insert(
+        &fx.path,
+        "app_event",
+        1,
+        r#"{"app": "shop", "app_version": "1.4.0", "event_type": "release.rolled_back",
+            "data": {"ok": false}}"#,
+    );
+    store.check_versions().unwrap();
+
+    let read = store.read(..).unwrap();
+    let EventKind::AppEvent(full) = &read[0].kind else {
+        unreachable!("app_event decodes as AppEvent")
+    };
+    assert_eq!((full.app.as_str(), full.app_version.as_str()), ("shop", "1.4.0"));
+    assert_eq!(full.event_type, "release.verified");
+    assert_eq!(full.thread.as_deref(), Some("t-42"));
+    assert_eq!(full.causation, Some(AppCausation { from: Some("42".into()), depth: 1 }));
+    assert_eq!(full.data["ok"].as_bool(), Some(true));
+    assert_eq!(read[0].kind.version(), 1);
+
+    let EventKind::AppEvent(minimal) = &read[1].kind else {
+        unreachable!("app_event decodes as AppEvent")
+    };
+    assert_eq!(minimal.thread, None);
+    assert_eq!(minimal.causation, None);
+    assert_eq!(minimal.data["ok"].as_bool(), Some(false));
+
+    // v 1 is the version this release reads; a v 2 would need its own release.
+    assert!(can_read("app_event", 1));
+    assert!(!can_read("app_event", 2));
+    let v1 = r#"{"app": "shop", "app_version": "2.0.0", "event_type": "x", "data": {}}"#;
+    assert!(matches!(upcast("app_event", 1, v1), Ok(EventKind::AppEvent(_))));
+    assert!(matches!(upcast("app_event", 2, v1), Err(UpcastError::Unknown { .. })));
 }
 
 #[test]

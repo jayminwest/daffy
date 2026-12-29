@@ -428,7 +428,8 @@ async fn the_log_page_filters_and_pages_back_and_the_timers_are_the_triggers() {
         "{page}"
     );
     // A group of kinds is one checkbox; every kind is under single kinds.
-    assert_eq!(page.matches("name=\"group\"").count(), 6, "{page}");
+    // Seven named groups have kinds (including App); Other is empty.
+    assert_eq!(page.matches("name=\"group\"").count(), 7, "{page}");
     assert_eq!(page.matches("name=\"kind\"").count(), EventKind::CURRENT.len(), "{page}");
     assert!(page.contains("<details open><summary>single kinds</summary>"), "{page}");
     let (_, page) = w.get("/agents/pm/log?group=trigger").await;

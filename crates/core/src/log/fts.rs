@@ -10,7 +10,7 @@
 use rusqlite::{Connection, params};
 use serde_json::Value;
 
-use super::payloads::{OutputBody, StepOutput};
+use super::payloads::{AppEvent, OutputBody, StepOutput};
 use super::{Event, EventKind, Projection, Result, Store, store};
 
 /// The FTS5 table. `rowid` and `seq` are the event's seq.
@@ -71,6 +71,7 @@ pub fn indexed_text(kind: &EventKind) -> Option<String> {
             },
             StepOutput::Failed { .. } => return None,
         },
+        K::AppEvent(a) => app_text(a),
         K::AgentdStarted(_)
         | K::AgentdStopping(_)
         | K::DefinitionLoaded(_)
@@ -107,6 +108,46 @@ fn model_text(content: &Value) -> String {
         .filter_map(|b| b.get("text").and_then(Value::as_str))
         .collect();
     texts.join("\n")
+}
+
+/// The most string leaves of an app event's `data` that the index takes: an
+/// app event is a line, not a document.
+const DATA_LEAVES: usize = 20;
+
+/// The longest string leaf of `data` that the index takes, in characters.
+const DATA_LEAF_MAX: usize = 200;
+
+/// The `app_event` fields that go in the index: the app, its version, the
+/// event type, the thread, and the string leaves of `data`. Bounded, so a
+/// huge JSON blob cannot bloat the index.
+fn app_text(e: &AppEvent) -> String {
+    let mut parts = vec![e.app.clone(), e.app_version.clone(), e.event_type.clone()];
+    if let Some(thread) = &e.thread {
+        parts.push(thread.clone());
+    }
+    let mut data = Vec::new();
+    leaves(&e.data, &mut data);
+    parts.extend(data);
+    parts.join("\n")
+}
+
+/// The first [`DATA_LEAVES`] string leaves of `v` that hold text, each cut
+/// at [`DATA_LEAF_MAX`] characters. Numbers, booleans and nulls are not text.
+fn leaves(v: &Value, out: &mut Vec<String>) {
+    if out.len() >= DATA_LEAVES {
+        return;
+    }
+    match v {
+        Value::String(s) => {
+            let text = s.trim();
+            if !text.is_empty() {
+                out.push(text.chars().take(DATA_LEAF_MAX).collect());
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|item| leaves(item, out)),
+        Value::Object(fields) => fields.values().for_each(|field| leaves(field, out)),
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
 }
 
 /// `query` as an FTS5 query that never has a syntax error: each word is a
@@ -165,6 +206,17 @@ mod tests {
             body: body.into(),
             meta: json!({}),
             ambient: false,
+        }))
+    }
+
+    fn app_event(thread: Option<&str>) -> NewEvent {
+        NewEvent::new(EventKind::AppEvent(AppEvent {
+            app: "shop".into(),
+            app_version: "1.4.0".into(),
+            event_type: "release.verified".into(),
+            thread: thread.map(Into::into),
+            causation: None,
+            data: json!({"note": "the checkout flow passed", "tags": ["billing", "deploy"]}),
         }))
     }
 
@@ -255,5 +307,65 @@ mod tests {
         };
         assert_eq!(indexed_text(&state(Some("# goals"))).as_deref(), Some("# goals"));
         assert_eq!(indexed_text(&state(None)), None);
+    }
+
+    /// core/log.md, "Search index": an app event is searchable by its own
+    /// fields and by the text of `data`.
+    #[test]
+    fn an_app_event_is_indexed_by_its_fields_and_its_data_text() {
+        let (_fx, mut store) = fixture();
+        let full = store.append(app_event(Some("t-42"))).unwrap();
+        store.append(app_event(None)).unwrap();
+        for query in ["shop", "1.4.0", "release.verified", "checkout", "billing", "deploy"] {
+            let hits: Vec<_> = store.search(query, 10).unwrap().iter().map(|e| e.seq).collect();
+            assert!(hits.contains(&full), "{query}: {hits:?}");
+        }
+        assert_eq!(store.search("checkout", 10).unwrap().len(), 2);
+        // The thread is only there when the app set one.
+        let thread: Vec<_> = store.search("t-42", 10).unwrap().iter().map(|e| e.seq).collect();
+        assert_eq!(thread, [full]);
+    }
+
+    /// A huge `data` blob stays out of the index: a bounded number of
+    /// bounded string leaves, and no number, boolean or null.
+    #[test]
+    fn a_huge_app_event_data_blob_is_bounded_before_the_index() {
+        let many: Vec<String> = (0..50).map(|i| format!("leaf{i}")).collect();
+        let kind = EventKind::AppEvent(AppEvent {
+            app: "shop".into(),
+            app_version: "1.4.0".into(),
+            event_type: "digest".into(),
+            thread: None,
+            causation: None,
+            data: json!({
+                "big": "x".repeat(10_000),
+                "blank": "  ",
+                "many": many,
+                "n": 987_654_321,
+                "ok": true,
+                "none": null,
+            }),
+        });
+        let text = indexed_text(&kind).unwrap();
+        assert!(text.contains(&"x".repeat(DATA_LEAF_MAX)), "a long leaf is cut, not dropped");
+        assert!(!text.contains(&"x".repeat(DATA_LEAF_MAX + 1)), "a long leaf is cut");
+        assert!(text.len() < 1_000, "{} bytes: {text}", text.len());
+        assert!(text.matches("leaf").count() <= DATA_LEAVES, "{text}");
+        assert!(!text.contains("leaf49"), "the tail of a long array stays out");
+        assert!(!text.contains("987654321"), "a number is not text");
+
+        // An app event with no text at all has nothing to index.
+        let named = |app: &str| {
+            EventKind::AppEvent(AppEvent {
+                app: app.into(),
+                app_version: String::new(),
+                event_type: String::new(),
+                thread: None,
+                causation: None,
+                data: json!({}),
+            })
+        };
+        assert_eq!(indexed_text(&named("")), None);
+        assert_eq!(indexed_text(&named("shop")).as_deref().map(str::trim), Some("shop"));
     }
 }

@@ -10,8 +10,8 @@ use super::{LogLine, Tone};
 use crate::control::WireEvent;
 use crate::log::EventKind;
 use crate::log::payloads::{
-    AgentdStarted, CallOutcome, FileChanged, GatewayCallCompleted, InboxItem, ModelInput, Outcome,
-    OutputBody, StepCompleted, StepKind, StepOutput, StepStarted,
+    AgentdStarted, AppEvent, CallOutcome, FileChanged, GatewayCallCompleted, InboxItem, ModelInput,
+    Outcome, OutputBody, StepCompleted, StepKind, StepOutput, StepStarted,
 };
 use crate::timefmt::{self, Zone};
 
@@ -105,6 +105,7 @@ fn summary(kind: &EventKind, zone: &Zone) -> (String, Tone) {
         K::SubsessionSeeded(p) => format!("{} of {}: {}", p.step_id, p.parent, p.task),
         K::SubagentStarted(p) => format!("{}, definition {}", p.name, p.definition),
         K::SubagentEnded(p) => format!("{}: {}", p.name, p.reason),
+        K::AppEvent(p) => app(p),
     };
     (detail, Tone::Plain)
 }
@@ -203,6 +204,11 @@ fn item(p: &InboxItem) -> String {
     let from = p.sender.as_ref().map(|s| format!(" from {s}")).unwrap_or_default();
     let ambient = if p.ambient { " (ambient)" } else { "" };
     format!("{}{from}{ambient}: {}", p.source, p.body)
+}
+
+fn app(p: &AppEvent) -> String {
+    let thread = p.thread.as_ref().map(|t| format!(", thread {t}")).unwrap_or_default();
+    format!("{} {} {}{thread}", p.app, p.app_version, p.event_type)
 }
 
 fn file(p: &FileChanged) -> String {
