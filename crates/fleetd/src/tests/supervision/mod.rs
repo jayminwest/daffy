@@ -12,11 +12,11 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use base64::Engine as _;
-use daffy_core::FakeClock;
 use daffy_core::fleet::SOURCE_VM;
 use daffy_core::log::payloads::{AlertCode, AlertRaised};
 use daffy_core::log::{EventKind, NewEvent, Store};
 use daffy_core::replica::{self, After, Replica, batch};
+use daffy_core::{Clock, FakeClock};
 use serde_json::{Value, json};
 
 use super::options;
@@ -490,4 +490,36 @@ async fn a_probe_that_exits_non_zero_raises_no_exe_api_down() {
     let one = w.op(json!({"op": "fleet_status", "agent": "pm"})).await;
     assert_eq!(one["status"], "silent", "{one}");
     assert!(w.alerts().await.iter().all(|a| a["code"] != "exe_api_down"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_status_view_names_the_upstream_of_the_latest_call_that_reported_one() {
+    let w = World::new().await;
+    w.def("pm").await;
+    let now = w.clock.now().as_millis();
+    let insert = |reported: Option<&str>, at: i64| {
+        w.fleetd()
+            .fleet()
+            .write(|db| {
+                db.db().execute(
+                    "INSERT INTO model_calls (agent, step_id, started_at, model, request_hash,
+                                              bytes, upstream)
+                     VALUES ('pm', 1, ?1, 'm', 'h', 1, ?2)",
+                    rusqlite::params![at, reported],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+    };
+    insert(Some("Anthropic"), now - 2_000);
+    insert(Some("Bedrock"), now - 1_000);
+    insert(None, now);
+    let one = w.op(json!({"op": "fleet_status", "agent": "pm"})).await;
+    assert_eq!(one["upstream"], "Bedrock", "{one}");
+    let all = w.op(json!({"op": "fleet_status"})).await;
+    assert_eq!(all["agents"][0]["upstream"], "Bedrock", "{all}");
+    // No call in the last 24 h: the field is left out, as before.
+    w.clock.advance(Duration::from_hours(25));
+    let old = w.op(json!({"op": "fleet_status", "agent": "pm"})).await;
+    assert!(old.get("upstream").is_none(), "{old}");
 }

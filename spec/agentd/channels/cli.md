@@ -152,7 +152,9 @@ one socket request.
   `fleetd/dashboard.md` ("Log lines"): `<HH:MM:SS> <seq> <kind> <detail>`
   in aligned columns, times in the definition's `timezone`, no header.
   A date line `-- <YYYY-MM-DD> <weekday> --` goes before the first event
-  and before the first event of each new day in that zone.
+  and before the first event of each new day in that zone. A model step's
+  `step_completed` line ends with `, upstream <name>` when the response
+  names the upstream that served it (daffy-3792a0).
 - `follow` and `daffy log --json` lines are `{seq, ts, kind, v, source,
   step_id, payload}`, with the wire encoding of `core/log.md`.
 - `daffy log --groups` keeps the kinds of the groups the dashboard's log

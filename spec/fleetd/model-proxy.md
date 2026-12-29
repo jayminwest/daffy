@@ -290,6 +290,11 @@ CREATE INDEX model_calls_agent_time ON model_calls(agent, started_at);
   breaks, when agentd goes away (also before the upstream answers), and
   by the start-up recovery after a crash, which counts it at 0.
 - The dashboard reads this table for cost, tokens and cache hit rate (M4).
+- `daffy fleet status`, the `fleet.status` and `fleet.children` tools and
+  the dashboard's Children table read a path's most recent `upstream` from
+  here: the upstream that served the last row that reported one
+  (daffy-3792a0). `daffy log` instead prints the upstream a model response
+  reported in its own `step_completed` (`core/provider.md`, "Events").
 
 ### Provider down (daffy-9df7da)
 

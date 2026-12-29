@@ -393,3 +393,26 @@ pub fn usage(db: &Connection, agent: &str, now: Timestamp) -> rusqlite::Result<U
         },
     )
 }
+
+/// The upstream of `agent`'s most recent call that reported one
+/// (`fleetd/model-proxy.md`, "Calls table"): the upstream that served it,
+/// not the definition's pin. Rows after `since` only; `None` with none.
+///
+/// # Errors
+///
+/// SQLite failures.
+pub fn upstream(
+    db: &Connection,
+    agent: &str,
+    since: Option<Timestamp>,
+) -> rusqlite::Result<Option<String>> {
+    let since = since.map_or(i64::MIN, Timestamp::as_millis);
+    db.query_row(
+        "SELECT upstream FROM model_calls
+         WHERE agent = ?1 AND started_at > ?2 AND upstream IS NOT NULL
+         ORDER BY started_at DESC, id DESC LIMIT 1",
+        rusqlite::params![agent, since],
+        |r| r.get(0),
+    )
+    .optional()
+}

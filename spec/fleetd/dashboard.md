@@ -609,6 +609,7 @@ Running children come first, then the rest newest first. Columns:
 | Kind | `subagent` or `subsession`, and `fork` or `fresh` for a subsession |
 | Status | `fleetd/supervision.md`, "Child status", in capitals: running or working blue, done green, ended amber (it stopped before `done`), failed and lost red |
 | Model | the child's model |
+| Upstream | the upstream that served its most recent call that reported one, `-` when none did (`fleetd/model-proxy.md`, "Calls table"; daffy-3792a0) |
 | Started | the `subsession_started` or `subagent_started` time |
 | Ran | from the start to the end, or to now while it runs; the end in its `title` |
 | Steps | the steps in the child's replica |
@@ -651,7 +652,9 @@ TIME      SEQ    KIND                  DETAIL
   stands before the first line of each day. Below 700 px the first columns share
   one row and the detail goes under them, indented 2ch.
 - `DETAIL` is a one-line summary of the payload per kind (a tool step's
-  name and the path, command or address it works on; an alert's code and
+  name and the path, command or address it works on; a model step's
+  tokens and stop reason, then `, upstream <name>` when the response names
+  the upstream that served it; an alert's code and
   text; an inbox item's source, sender and body), whitespace folded, at
   most 160 characters. A kind or payload version the binary cannot read
   shows its payload JSON. The payload itself stays on the event's page.

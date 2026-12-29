@@ -81,6 +81,18 @@ fn call_at(f: &Fx, agent: &str, cost: i64, at: i64) {
         .unwrap();
 }
 
+/// A call of `agent` at `at` that the upstream `served` answered.
+fn served(f: &Fx, agent: &str, served: &str, at: i64) {
+    f.db.db()
+        .execute(
+            "INSERT INTO model_calls (agent, step_id, started_at, model, request_hash, bytes,
+                                      upstream)
+             VALUES (?1, 1, ?3, 'm', 'h', 1, ?2)",
+            rusqlite::params![agent, served, at],
+        )
+        .unwrap();
+}
+
 #[test]
 fn list_reads_each_child_from_the_replicas_at_every_depth() {
     let mut f = fx(&["pm"]);
@@ -145,6 +157,31 @@ fn list_reads_each_child_from_the_replicas_at_every_depth() {
     let costs: Vec<_> = late.iter().map(|c| (c.path.to_string(), c.cost_micros)).collect();
     assert_eq!(costs[0], ("pm/sub-5".into(), 7));
     assert!(costs[1..].iter().all(|(_, c)| *c == 0), "{costs:?}");
+}
+
+#[test]
+fn list_carries_the_latest_upstream_of_each_child_after_since() {
+    let mut f = fx(&["pm"]);
+    f.db.migrate(&[BASE, definitions::SCHEMA, SCHEMA, crate::proxy::SCHEMA]).unwrap();
+    let mut pm = log(&f, "pm");
+    let lead = SubagentStarted { name: "lead".into(), definition: "1".into() };
+    append(&f, &mut pm, EventKind::SubagentStarted(lead));
+    append(&f, &mut pm, started(5, ChildContext::Fork));
+    replicate_child(&f, &pm, "pm");
+
+    call(&f, "pm/sub-5", 10);
+    served(&f, "pm/lead", "Anthropic", 3_000);
+    served(&f, "pm/lead", "Bedrock", 2_000);
+
+    let rows = list(f.dir.path(), f.db.db(), &name("pm"), None).unwrap();
+    assert_eq!(rows[0].path.to_string(), "pm/sub-5");
+    assert_eq!(rows[1].path.to_string(), "pm/lead");
+    assert_eq!(rows[1].upstream.as_deref(), Some("Anthropic"));
+    assert!(rows[0].upstream.is_none());
+    assert!(serde_json::to_value(&rows[0]).unwrap().get("upstream").is_none());
+
+    let late = list(f.dir.path(), f.db.db(), &name("pm"), Some(Timestamp(4_000))).unwrap();
+    assert!(late.iter().all(|c| c.upstream.is_none()));
 }
 
 #[test]

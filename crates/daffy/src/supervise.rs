@@ -252,7 +252,9 @@ fn codes(v: &Value) -> String {
 }
 
 /// The switches and the pusher's lag, then one line per agent:
-/// `<agent>  <status>  lag <n>  v<running>/<latest>  $<cost> 24h  alerts <codes>`.
+/// `<agent>  <status>  lag <n>  v<running>/<latest>  $<cost> 24h
+/// [upstream <name>]  alerts <codes>`. `upstream` is the served upstream
+/// of its most recent call in the last 24 h, when it reported one.
 fn table(v: &Value) -> String {
     let kill = if v["kill_switch"] == true { "on" } else { "off" };
     let lag = v["alert_cursor"]["lag"].as_u64().unwrap_or(0);
@@ -268,22 +270,29 @@ fn table(v: &Value) -> String {
     for a in &agents {
         let _ = writeln!(
             out,
-            "{}  {}  lag {}  v{}/v{}  ${} 24h  alerts {}",
+            "{}  {}  lag {}  v{}/v{}  ${} 24h{}  alerts {}",
             text(&a["agent"]),
             text(&a["status"]),
             a["lag"],
             text(&a["running"]),
             text(&a["latest"]),
             text(&a["usage"]["cost"]),
+            upstream_note(&a["upstream"]),
             codes(&a["alerts"]),
         );
     }
     out.trim_end().to_owned()
 }
 
+/// `  upstream <name>` when `v` names one, else nothing: the old line
+/// keeps its shape for an agent that has not called yet.
+fn upstream_note(v: &Value) -> String {
+    v.as_str().map_or_else(String::new, |u| format!("  upstream {u}"))
+}
+
 /// One line per child, a subagent's subsessions after it: `<path>  <kind>
 /// [<context>]  <status>  <model>  <started>  <n> steps  $<cost>
-/// [<worktree>]`.
+/// [upstream <name>]  [<worktree>]`.
 fn children(v: &Value) -> String {
     let rows = v["children"].as_array().cloned().unwrap_or_default();
     if rows.is_empty() {
@@ -312,6 +321,7 @@ fn child_line(c: &Value) -> String {
         text(&c["model"]),
         c["steps"],
     );
+    line.push_str(&upstream_note(&c["upstream"]));
     if let Some(worktree) = c["worktree"].as_str() {
         let _ = write!(line, "  {worktree}");
     }
@@ -356,6 +366,9 @@ fn view(a: &Value) -> String {
         a["agent_seq"], a["replicated_seq"], a["lag"]
     );
     let _ = writeln!(out, "definition v{}  latest v{}", text(&a["running"]), text(&a["latest"]));
+    if let Some(upstream) = a["upstream"].as_str() {
+        let _ = writeln!(out, "upstream {upstream}");
+    }
     let _ = writeln!(out, "started {}", at(&a["started"]["ts"]));
     let _ = writeln!(out, "{}", usage_line(&a["usage"]));
     let _ = write!(out, "alerts {}", codes(&a["alerts"]));
@@ -495,5 +508,33 @@ mod tests {
              11  2026-01-01 00:00 +00:00  proc:nightly  failed  quiet  -  run 3: boom"
         );
         assert_eq!(alerts(&json!({"alerts": []}), "none"), "none");
+    }
+
+    #[test]
+    fn the_upstream_is_shown_when_a_call_reported_one() {
+        let v = json!({"kill_switch": false, "fleet_budget": null,
+            "alert_cursor": {"seq": 0, "lag": 0}, "agents": [
+            {"agent": "pm", "status": "idle", "lag": 0, "running": 1, "latest": 1,
+             "usage": {"cost": "0.10"}, "upstream": "Anthropic", "alerts": []},
+            {"agent": "qa", "status": "idle", "lag": 0, "running": 1, "latest": 1,
+             "usage": {"cost": "0.00"}, "alerts": []}
+        ]});
+        assert_eq!(
+            table(&v),
+            "kill switch off  fleet budget off  alert lag 0\n\
+             pm  idle  lag 0  v1/v1  $0.10 24h  upstream Anthropic  alerts -\n\
+             qa  idle  lag 0  v1/v1  $0.00 24h  alerts -"
+        );
+        let one = json!({"agent": "pm", "status": "idle", "vm": "running", "last_contact": 0,
+            "agent_seq": 1, "replicated_seq": 1, "lag": 0, "running": 1, "latest": 1,
+            "started": {"ts": 0}, "usage": {"calls": 1, "cost": "0.10", "input_tokens": 1,
+            "output_tokens": 1, "cache_hit_rate": 0.5}, "upstream": "Anthropic", "alerts": []});
+        let view = view(&one);
+        assert!(view.contains("\nupstream Anthropic\n"), "{view}");
+        let child = json!({"path": "pm/sub-1", "kind": "subsession", "context": "fresh",
+            "status": "running", "model": "m", "upstream": "Bedrock",
+            "started_at": 1_767_225_600_000_i64, "steps": 1, "cost_micros": 0});
+        let line = child_line(&child);
+        assert!(line.ends_with("  upstream Bedrock"), "{line}");
     }
 }

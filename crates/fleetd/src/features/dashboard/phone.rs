@@ -155,6 +155,7 @@ mod tests {
             latest: None,
             started: None,
             usage: daffy_core::fleet::supervision::status::Usage::default(),
+            upstream: None,
             alerts: Vec::new(),
         };
         AgentRow { view, last: None, inbox: 0, daily_cost: None, alerts: Vec::new() }

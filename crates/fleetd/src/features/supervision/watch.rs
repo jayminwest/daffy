@@ -178,6 +178,10 @@ pub(crate) struct View {
     pub started: Option<(Timestamp, String)>,
     #[serde(serialize_with = "usage_json")]
     pub usage: Usage,
+    /// The upstream that served its most recent call of the last 24 h that
+    /// reported one; `None` with none, and left out of the JSON.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<String>,
     /// The code of each open alert, once.
     pub alerts: Vec<String>,
 }
@@ -219,9 +223,15 @@ pub(super) fn view(s: &Sup, db: &FleetDb, agent: &AgentName) -> (View, bool) {
         latest: defs::latest(db.db(), agent).ok().map(|v| v.meta.version),
         started: rv.started,
         usage: status::usage(db.db(), name, now).unwrap_or_default(),
+        upstream: status::upstream(db.db(), name, Some(day_ago(now))).ok().flatten(),
         alerts,
     };
     (view, down)
+}
+
+/// The time 24 h before `now`: the window of [`Usage`] and the upstream.
+fn day_ago(now: Timestamp) -> Timestamp {
+    Timestamp(now.as_millis() - daffy_core::proxy::DAY_MS)
 }
 
 #[expect(clippy::ref_option, reason = "serde's serialize_with takes &T")]

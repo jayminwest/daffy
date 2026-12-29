@@ -469,6 +469,7 @@ mod tests {
             latest: None,
             started: None,
             usage: Usage { cost_micros: 1_800_000, ..Usage::default() },
+            upstream: None,
             alerts: Vec::new(),
         };
         let pm = AgentRow { view, last: None, inbox: 0, daily_cost: None, alerts: Vec::new() };

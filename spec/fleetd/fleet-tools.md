@@ -136,12 +136,17 @@ UTC RFC 3339 (as `search_tools`). Money is a decimal USD string (as
  "last_contact":"2026-11-24T08:01:12Z","replicated_seq":40213,"agent_seq":40388,"lag":175,
  "running":12,"latest":12,"started":{"at":"2026-11-20T17:00:03Z","binary":"agentd 0.9.0"},
  "usage":{"calls":41,"cost":"1.92","input_tokens":0,"output_tokens":0,"cache_read":0,"cache_write":0,"cache_hit_rate":0.93},
+ "upstream":"Anthropic",
  "open_alerts":["agent_down","replication_lag"]}
 ```
 
 `held`, `stopped` and `rejected` are the mark's reason or `null`. `unit`
 is `null` while fleetd has not probed the unit. `usage` covers the last
-24 h. `open_alerts` is the code of each open alert of the agent and its
+24 h. `upstream` is the upstream that served the agent's most recent
+`model_calls` row of the last 24 h that reported one (`fleetd/model-proxy.md`,
+"Calls table"), not the definition's `provider.upstream`; the field is
+left out when no call of that window reported one (daffy-3792a0).
+`open_alerts` is the code of each open alert of the agent and its
 children, once each.
 
 `Alert`:
@@ -156,8 +161,10 @@ children, once each.
 note}` or `null` (open).
 
 `Child`: the row of `daffy fleet children --json` (`path, kind, context,
-status, model, started_at, ended_at, steps, cost, worktree`), with times
-as RFC 3339 and `cost` in USD.
+status, model, upstream, started_at, ended_at, steps, cost, worktree`),
+with times as RFC 3339 and `cost` in USD. `upstream` is the upstream that
+served the child's most recent call that reported one; the field is left
+out when none did (daffy-3792a0).
 
 The procedure tools (`fleet.proc_*`) are in `fleetd/procedures.md`,
 "Agent tools".
@@ -283,6 +290,10 @@ Each `tool_error` text names the fix (README, "Errors"):
   `kill_switch`, as any call.
 - Given a `fleet.*` call, then `fleet.db` has one new `gateway_calls`
   row and no new `fleet_events` row.
+- Given a `model_calls` row of `pm` whose response named its upstream,
+  then `fleet.status {"agent":"pm"}` and `fleet.children {"agent":"pm"}`
+  answer that `upstream`; given no such row, the field is absent
+  (daffy-3792a0).
 - **live** `fleet-tools-pm`: `daffy-pm`'s nightly check has a codemode
   step with `fleet.alerts` and `fleet.status` calls that answer `ok`.
 

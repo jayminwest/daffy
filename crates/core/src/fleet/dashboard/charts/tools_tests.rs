@@ -138,6 +138,7 @@ fn child(n: u64, status: &str, ended: bool) -> Child {
         context: (kind == Kind::Subsession).then_some(ChildContext::Fresh),
         status: status.into(),
         model: None,
+        upstream: None,
         started_at: Timestamp::from_millis(i64::try_from(n).unwrap() * 1000),
         ended_at: ended.then(now),
         steps: n * 2,

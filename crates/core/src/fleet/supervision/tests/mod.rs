@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::alerts::{self, Due};
-use super::status::{Inputs, Status, Unit, agent_down, replica_view, status, vms};
+use super::status::{Inputs, Status, Unit, agent_down, replica_view, status, upstream, vms};
 use super::*;
 use crate::fleet::{Alert, BASE, FleetEvent};
 use crate::log::payloads::{AgentPaused, AlertCode, AlertRaised, PauseBy};
@@ -430,4 +430,31 @@ fn a_rejection_lasts_until_a_push_is_accepted() {
     assert_eq!(rejection(f.db.db(), "pm").unwrap().as_deref(), Some("stale_epoch"));
     accepted(&mut f.db, "pm").unwrap();
     assert_eq!(rejection(f.db.db(), "pm").unwrap(), None);
+}
+
+#[test]
+fn the_upstream_is_the_latest_call_that_reported_one_after_since() {
+    let mut f = fx(&["pm"]);
+    f.db.migrate(&[BASE, definitions::SCHEMA, SCHEMA, crate::proxy::SCHEMA]).unwrap();
+    let insert = |agent: &str, at: i64, reported: Option<&str>| {
+        f.db.db()
+            .execute(
+                "INSERT INTO model_calls (agent, step_id, started_at, model, request_hash, bytes,
+                                          upstream)
+                 VALUES (?1, 1, ?2, 'm', 'h', 1, ?3)",
+                rusqlite::params![agent, at, reported],
+            )
+            .unwrap();
+    };
+    insert("pm", 1_000, None);
+    insert("pm", 2_000, Some("Anthropic"));
+    insert("pm", 3_000, Some("Bedrock"));
+    insert("pm/lead", 9_000, Some("Anthropic"));
+    assert_eq!(upstream(f.db.db(), "pm", None).unwrap().as_deref(), Some("Bedrock"));
+    assert_eq!(
+        upstream(f.db.db(), "pm", Some(Timestamp(2_500))).unwrap().as_deref(),
+        Some("Bedrock")
+    );
+    assert_eq!(upstream(f.db.db(), "pm", Some(Timestamp(3_000))).unwrap(), None, "nothing after");
+    assert_eq!(upstream(f.db.db(), "nope", None).unwrap(), None, "no such path");
 }
