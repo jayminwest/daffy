@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 
 /// The closed set of inbox item families (`core/inbox.md`, "Sources"): the
 /// channel families, then the internal families. A new family is code.
+///
+/// `app` is not a family: an `app_event` lives in an app's own replica
+/// (`core/log.md`, "App events") and never enters an agent's inbox, so it
+/// has no dedupe key, no `meta` schema and no reply address.
 pub const ITEM_FAMILIES: &[&str] = &[
     "cli",
     "agent",
@@ -102,5 +106,7 @@ mod tests {
         for bad in ["email:x", "agentd", "slack:", "", "Slack"] {
             assert!(!Source::new(bad).is_item(), "{bad}");
         }
+        // An app's event lives in its own replica, not in an agent's inbox.
+        assert!(!Source::new("app:shop").is_item());
     }
 }

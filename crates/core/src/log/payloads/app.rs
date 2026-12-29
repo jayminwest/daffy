@@ -3,7 +3,9 @@
 //! need a new `daffy-core` release.
 //!
 //! It ships reader-first ("Schema rollout"): release N reads, upcasts and
-//! indexes it; release N+1 writes it.
+//! indexes it; release N+1 writes it. Writing it is `NewEvent::new` with
+//! `EventKind::AppEvent`; the log adds no rule of its own, because the app's
+//! names and `data` are the app's to set.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
