@@ -11,6 +11,7 @@ mod files;
 mod fleet;
 mod fleet_command;
 mod git;
+mod github;
 mod output;
 mod proc;
 mod proc_logs;

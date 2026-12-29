@@ -10,8 +10,8 @@
 //! names none of them.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use daffy_core::Timestamp;
 use daffy_core::fleet::supervision::alerts;
@@ -128,6 +128,13 @@ impl App {
     pub fn tokens(&self) -> &Tokens<Recorded<GitHub>> {
         &self.tokens
     }
+
+    /// The last mint's error, as `daffy github status` shows it; `None`
+    /// after a good mint. Never holds a byte of the key or a token.
+    #[must_use]
+    pub fn last_error(&self) -> Option<String> {
+        self.tokens.source().last_error()
+    }
 }
 
 /// A [`Mint`] whose every mint is a `fleet_events` row.
@@ -136,12 +143,14 @@ pub struct Recorded<M> {
     fleet: Fleet,
     /// True from a failed mint to the next good one: one alert an outage.
     down: Arc<AtomicBool>,
+    /// The last mint's error; `None` after a good one.
+    last: Arc<Mutex<Option<String>>>,
 }
 
 impl<M: Mint> Recorded<M> {
     #[must_use]
     pub fn new(inner: M, fleet: Fleet) -> Self {
-        Self { inner: Arc::new(inner), fleet, down: Arc::default() }
+        Self { inner: Arc::new(inner), fleet, down: Arc::default(), last: Arc::default() }
     }
 
     /// The mint behind the record.
@@ -154,19 +163,26 @@ impl<M: Mint> Recorded<M> {
     /// exactly one), as a failed mint of `what`: its `github_mint_failed`
     /// row, and the alert on the first failure of an outage.
     pub async fn record_failure(&self, what: Use, error: &MintError) {
-        record_err(&self.fleet, &self.down, what, error).await;
+        record_err(&self.fleet, &self.down, &self.last, what, error).await;
+    }
+
+    /// The last mint's error, as `daffy github status` shows it.
+    #[must_use]
+    pub fn last_error(&self) -> Option<String> {
+        self.last.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 }
 
 impl<M: Mint> Mint for Recorded<M> {
     fn mint(&self, what: Use, scope: &Scope) -> BoxFuture<Result<Token, MintError>> {
-        let (inner, fleet, down) = (self.inner.clone(), self.fleet.clone(), self.down.clone());
+        let (inner, fleet) = (self.inner.clone(), self.fleet.clone());
+        let (down, last) = (self.down.clone(), self.last.clone());
         let scope = scope.clone();
         Box::pin(async move {
             let minted = inner.mint(what, &scope).await;
             match &minted {
-                Ok(token) => record_ok(&fleet, &down, what, &scope, token).await,
-                Err(e) => record_err(&fleet, &down, what, e).await,
+                Ok(token) => record_ok(&fleet, &down, &last, what, &scope, token).await,
+                Err(e) => record_err(&fleet, &down, &last, what, e).await,
             }
             minted
         })
@@ -175,7 +191,15 @@ impl<M: Mint> Mint for Recorded<M> {
 
 /// Writes the row of one good mint, which ends an outage. A failed write
 /// loses the row, never the token.
-async fn record_ok(fleet: &Fleet, down: &AtomicBool, what: Use, scope: &Scope, token: &Token) {
+async fn record_ok(
+    fleet: &Fleet,
+    down: &AtomicBool,
+    last: &Mutex<Option<String>>,
+    what: Use,
+    scope: &Scope,
+    token: &Token,
+) {
+    *last.lock().unwrap_or_else(PoisonError::into_inner) = None;
     down.store(false, Ordering::SeqCst);
     let row = GithubTokenMinted {
         what,
@@ -193,7 +217,14 @@ async fn record_ok(fleet: &Fleet, down: &AtomicBool, what: Use, scope: &Scope, t
 
 /// Writes the row of one failed mint and, on the first failure of an
 /// outage, the alert. A failed write loses the row, never the token.
-async fn record_err(fleet: &Fleet, down: &AtomicBool, what: Use, error: &MintError) {
+async fn record_err(
+    fleet: &Fleet,
+    down: &AtomicBool,
+    last: &Mutex<Option<String>>,
+    what: Use,
+    error: &MintError,
+) {
+    *last.lock().unwrap_or_else(PoisonError::into_inner) = Some(error.to_string());
     let row = GithubMintFailed { what, status: error.status, message: error.message.clone() };
     let alert = (!down.swap(true, Ordering::SeqCst)).then(|| down_text(error));
     let f = fleet.clone();

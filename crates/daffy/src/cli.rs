@@ -18,6 +18,7 @@ use crate::edge_secret;
 use crate::files::{self, FilesCommand};
 use crate::fleet::{self, FleetClient};
 use crate::git::{self, GitCommand};
+use crate::github::{self, GithubCommand, KeyCommand};
 use crate::output::{Ctx, Failure, Output, exit};
 use crate::proc::{self, ProcCommand};
 use crate::replica::{self, ReplicaCommand};
@@ -107,6 +108,11 @@ pub enum Command {
         #[command(subcommand)]
         command: GitCommand,
     },
+    /// The fleet's GitHub App: status, and the App's private key (fleetd/github-app.md)
+    Github {
+        #[command(subcommand)]
+        command: GithubCommand,
+    },
     /// Read this VM's files as your user: list a directory, print a file. Only reads
     Files {
         #[command(subcommand)]
@@ -183,6 +189,7 @@ impl Command {
             Self::Fleet { command } => command.name(),
             Self::Tools { command } => command.name(),
             Self::Git { command } => command.name(),
+            Self::Github { command } => command.name(),
             Self::Files { command } => command.name(),
         }
     }
@@ -285,6 +292,13 @@ fn dispatch(
             let output = edge_secret::execute(command, &fleet_dir(cli), &mut ctx);
             return finish(output, &mut ctx);
         }
+        // The operator's machine and ssh, not fleetd's socket.
+        Command::Github {
+            command: GithubCommand::Key { command: KeyCommand::Install(install) },
+        } => {
+            let output = github::install(install, &mut ctx);
+            return finish(output.map(Some), &mut ctx);
+        }
         fleet_command => {
             let dir = fleet_dir(cli);
             ctx.debug(&format!("fleetd directory {}", dir.display()))?;
@@ -303,6 +317,8 @@ fn dispatch(
                 Command::Fleet { command } => supervise::execute(command, &fleet, &mut ctx),
                 Command::Tools { command } => tools::execute(command, &fleet, &mut ctx),
                 Command::Git { command } => git::execute(command, &fleet, &mut ctx),
+                Command::Github { command: GithubCommand::Status } => github::status(&fleet),
+                Command::Github { .. } => unreachable!("key install runs before fleetd"),
                 Command::Agent(_) | Command::Files { .. } => unreachable!("matched above"),
             };
             return finish(output.map(Some), &mut ctx);

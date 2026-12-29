@@ -9,6 +9,7 @@ mod e2e;
 mod files;
 mod fleet;
 mod git;
+mod github;
 mod proc;
 mod replica;
 mod tools;
