@@ -19,8 +19,10 @@ enum Called {
     Ok(Response),
     /// fleetd refused it: the effect did not run.
     Refused(String),
-    /// Rejected, or upstream failures past `limits.model_retries`.
-    Failed(String),
+    /// Rejected, or upstream failures past `limits.model_retries`. The hint,
+    /// when there is one, is for the pause: the definition field that the
+    /// provider's refusal names.
+    Failed(String, Option<&'static str>),
 }
 
 /// What a failed call of its class does (`core/step.md`, "Calls to fleetd").
@@ -160,17 +162,21 @@ impl Runner<'_> {
                     Some((PauseBy::Fleetd, reason)),
                 )
             }
-            Called::Failed(error) => {
+            Called::Failed(error, hint) => {
                 let gate = self.post_step(step_id, attempt, info, error.clone());
                 let events = self.verdicts(&gate, step_id);
-                let pause = (PauseBy::Agentd, format!("model step {step_id} failed: {error}"));
+                let mut reason = format!("model step {step_id} failed: {error}");
+                if let Some(hint) = hint {
+                    reason.push_str(". ");
+                    reason.push_str(hint);
+                }
                 self.finish(
                     step_id,
                     start,
                     Outcome::Error,
                     StepOutput::Failed { error },
                     events,
-                    Some(pause),
+                    Some((PauseBy::Agentd, reason)),
                 )
             }
         }
@@ -249,9 +255,9 @@ impl Runner<'_> {
             }
             ErrorClass::UpstreamFails => {
                 let error = format!("{err} (gave up after {} retries)", *retries);
-                After::End(Called::Failed(error))
+                After::End(Called::Failed(error, None))
             }
-            ErrorClass::Rejected => After::End(Called::Failed(err.to_string())),
+            ErrorClass::Rejected => After::End(Called::Failed(err.to_string(), err.pause_hint())),
             ErrorClass::Refused => After::End(Called::Refused(reason_of(err))),
         })
     }

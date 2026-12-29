@@ -343,6 +343,17 @@ fn thinking_is_kept_as_written() {
 }
 
 #[test]
+fn a_wrong_thinking_type_gives_more_than_one_shape_and_says_the_model_decides() {
+    let e = errors(&with("thinking = \"on\"", ""));
+    let line = &e[0];
+    assert!(line.starts_with("thinking = \"on\": must be a table"), "{line}");
+    assert!(line.contains("{ type = \"adaptive\" }"), "{line}");
+    assert!(line.contains("{ type = \"enabled\", budget_tokens = 16000 }"), "{line}");
+    assert!(line.contains("depends on the model"), "{line}");
+    assert!(line.contains("or leave it out"), "{line}");
+}
+
+#[test]
 fn hooks_parse_with_defaults_from_their_point() {
     let text = plus(
         r#"[[hooks.pre_step]]

@@ -297,7 +297,8 @@ effect at the next request: it is not part of the cached prefix.
 | Failure | Behavior |
 |---|---|
 | Request is over the model's window | Must not occur: compaction runs first, and tool output has a cap (`core/log.md`, "Blobs"). If the provider rejects the request, the agent pauses. The operator runs an emergency compaction (`core/compaction.md`). |
-| Provider rejects a thinking signature | Means that the model or upstream changed without a compaction. The step completes as `Error` (rejected class), and the agent pauses. |
+| Provider rejects a thinking signature | Means that the model or upstream changed without a compaction. The step completes as `Error` (rejected class), and the agent pauses; the `paused` alert names the definition's `thinking` field (`core/step.md`, "Calls to fleetd"). |
+| Provider rejects the `thinking` object | The model does not take that shape, and the object is the provider's and depends on the model. The step completes as `Error` (rejected class), the agent pauses, and the `paused` alert names the definition's `thinking` field. |
 | Provider reports fewer cache-read tokens than expected | Not an error. The log records it per call (R9). The dashboard shows the cache hit rate. |
 | A blob that the tail refers to is missing | `check_integrity` fails at startup (`core/log.md`). |
 
@@ -367,7 +368,7 @@ effect at the next request: it is not part of the cached prefix.
 | `role` | empty | one line on what the agent is for. In the identity text. |
 | `identity` | none, required | identity text in `system` block 1 |
 | `model` | none, required | model id. A change is a compaction (R17). |
-| `thinking` | not set | the provider's `thinking` object, sent as is, for example `{type = "enabled", budget_tokens = 16000}`. Not set → left out of the request. A change is a compaction. |
+| `thinking` | not set | the provider's `thinking` object, sent as is. The shape is the provider's and depends on the model: `{type = "adaptive"}` and `{type = "enabled", budget_tokens = 16000}` are two of them, and models of other families take neither. Not set → left out of the request. A change is a compaction. |
 | `max_tokens` | 32000 | output tokens per model call |
 | `cache_ttl` | `1h` | TTL on each cache breakpoint (R10). `5m` or `1h`. A change is a compaction. |
 | `timezone` | `UTC` | IANA zone for every time that the model sees |
