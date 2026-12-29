@@ -10,6 +10,8 @@ let
   # daffy.nix's <data>.
   data = config.users.users.daffy.home;
   agentd = config.systemd.services.agentd;
+  # agentd's own settings, which a child has too (agentd/vm.md, "Units").
+  agentdUnit = import ../agentd-unit.nix { inherit pkgs cfg; };
   fleetd = utils.escapeSystemdExecArg cfg.fleetdUrl;
 in
 {
@@ -22,14 +24,20 @@ in
       "d ${data}/children 0710 daffy daffy-op -"
     ];
 
-    # A subagent: a full agentd on <data>/children/<name>, with every
-    # setting of agentd.service (test overrides too) but these. agentd
+    # A subagent: a full agentd on <data>/children/<name>, with agentd's own
+    # settings (nix/agentd-unit.nix) and its environment, test overrides
+    # too, but these: its ExecStart, its condition and its instance. agentd
     # starts it after subagent_started, and at its own start for each
     # subagent that did not end, so no target wants it. --parent is the
     # VM's name, the agent's (daffy-provision takes it from uname -n too).
     systemd.services."daffy-child@" = {
       description = "daffy subagent %i";
-      inherit (agentd) after wants path;
+      inherit (agentd) after wants;
+      # Not agentd.path: that option already ends in systemd.defaultPath,
+      # which NixOS appends to a unit's PATH itself, so a child that took it
+      # had coreutils, findutils, grep, sed and systemd in PATH twice
+      # (daffy-c1ec).
+      path = agentdUnit.toolPath;
       environment = removeAttrs agentd.environment [ "PATH" ];
       # Not agentd's unitConfig: NixOS puts its Description, After and
       # Wants there too.
@@ -38,7 +46,7 @@ in
         StartLimitIntervalSec = cfg.startLimit.intervalSec;
         StartLimitBurst = cfg.startLimit.burst;
       };
-      serviceConfig = agentd.serviceConfig // {
+      serviceConfig = agentdUnit.serviceConfig // {
         ExecStart = "${cfg.package}/bin/agentd --data ${data}/children/%i --parent %l"
           + " --tool-user ${cfg.toolUser} --operator ${cfg.operatorUser} --fleetd ${fleetd}";
       };
