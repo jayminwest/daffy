@@ -15,11 +15,11 @@ use daffy_core::Hash;
 use daffy_core::definition;
 use daffy_core::fleet::definitions::stamp;
 use daffy_core::log::EventKind;
-use daffy_core::log::payloads::AlertCode;
+use daffy_core::log::payloads::{AlertCode, AlertRaised};
 use serde_json::json;
 use tokio::sync::Notify;
 
-use super::{BASE, Harness, events, settle};
+use super::{Agent, BASE, Harness, events, settle};
 use crate::definition::FILE;
 
 /// The bot user id the fake's `auth.test` gives (it serves Slack too).
@@ -96,6 +96,16 @@ async fn inbound(State(f): State<Fake>) -> StatusCode {
 
 fn file(h: &Harness) -> String {
     std::fs::read_to_string(h.data().join(FILE)).unwrap_or_default()
+}
+
+/// The `definition_overwritten` alert in the log, if it is there yet: the
+/// sync task writes the file back before it raises the alert, so a file that
+/// matches does not say the alert is in.
+fn overwritten(agent: &Agent) -> Option<AlertRaised> {
+    events(agent).into_iter().find_map(|e| match e.kind {
+        EventKind::AlertRaised(a) if a.code == AlertCode::DefinitionOverwritten => Some(a),
+        _ => None,
+    })
 }
 
 /// Waits up to 10 s for `f`.
@@ -190,11 +200,9 @@ async fn a_hand_edit_is_overwritten_with_an_alert() {
     until("the file", || file(&h) == text).await;
     std::fs::write(h.data().join(FILE), format!("{text}role = \"mine\"\n")).unwrap();
     until("the file again", || file(&h) == text).await;
-    let alert = events(&agent).into_iter().find_map(|e| match e.kind {
-        EventKind::AlertRaised(a) if a.code == AlertCode::DefinitionOverwritten => Some(a),
-        _ => None,
-    });
-    let alert = alert.unwrap_or_else(|| panic!("no definition_overwritten"));
+    // The file is back before the alert is in the log: wait for the alert.
+    until("the definition_overwritten alert", || overwritten(&agent).is_some()).await;
+    let alert = overwritten(&agent).unwrap_or_else(|| panic!("no definition_overwritten"));
     assert!(alert.text.contains(&definition::version(&text)), "{}", alert.text);
     until("the stderr line", || {
         h.lines().iter().any(|l| l.starts_with("alert definition_overwritten"))
@@ -251,12 +259,7 @@ async fn a_hand_edit_before_a_restart_is_overwritten_with_an_alert() {
     let agent = h.start(Vec::new());
     until("the file", || file(&h) == text).await;
     assert_eq!(fake.afters.lock().unwrap()[0], 0);
-    until("the alert", || {
-        events(&agent).into_iter().any(|e| {
-            matches!(e.kind, EventKind::AlertRaised(a) if a.code == AlertCode::DefinitionOverwritten)
-        })
-    })
-    .await;
+    until("the alert", || overwritten(&agent).is_some()).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
