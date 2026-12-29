@@ -21,6 +21,7 @@ mod edge;
 mod editor;
 mod files;
 mod http;
+mod inbound;
 mod inbox;
 mod live;
 mod proc_runner;
@@ -77,7 +78,8 @@ const PROBE: Feature = Feature {
             .public(
                 Router::new()
                     .route("/slack/events", get(|| async { "slack" }))
-                    .route("/sleep/{ms}", get(sleep).with_state(fleet.clone())),
+                    .route("/sleep/{ms}", get(sleep).with_state(fleet.clone()))
+                    .route("/inbound/{agent}", post(inbound::enqueue).with_state(fleet.clone())),
             )
             .op("echo", |v| async move { Ok(json!({ "echo": v })) })
             .task(async move {

@@ -50,6 +50,6 @@ fn after(fleet: &Fleet, done: &Followed) {
         super::queued(fleet);
     }
     if done.inbound {
-        fleet.queued().notify_waiters();
+        crate::features::inbound::wake(fleet);
     }
 }

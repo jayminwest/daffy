@@ -1,9 +1,10 @@
-//! The `slack` feature (`fleetd/slack.md`, P11): each agent's Slack app,
-//! Slack's events for all of them, and the inbound queue agents poll.
+//! The `slack` feature (`fleetd/slack.md`, P11): each agent's Slack app and
+//! Slack's events for all of them. The inbound queue its agents poll is the
+//! `inbound` feature's (`crate::features::inbound`); this feature only
+//! queues rows in it and wakes the polls.
 //!
 //! - Public port: `POST /slack/events/<agent>` (`events`) and
 //!   `GET /slack/oauth` (`install`).
-//! - Agent routes: `GET /v1/inbound`, `POST /v1/inbound/ack` (`inbound`).
 //! - Socket ops: `slack_config_token`, `slack_add`, `slack_wait`,
 //!   `slack_status` (`install`).
 //!
@@ -15,7 +16,6 @@
 
 mod api;
 mod events;
-mod inbound;
 mod install;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,14 +118,9 @@ fn mount(fleet: &Fleet) -> Parts {
         .route("/slack/events/{agent}", post(events::receive))
         .route("/slack/oauth", get(install::oauth))
         .with_state(slack.clone());
-    let agent = Router::new()
-        .route("/inbound", get(inbound::poll))
-        .route("/inbound/ack", post(inbound::ack))
-        .with_state(slack.clone());
     let (config, add, wait, status) = (slack.clone(), slack.clone(), slack.clone(), slack);
     Parts::new()
         .public(public)
-        .agent(agent)
         .op("slack_config_token", move |v| install::config_token(config.clone(), v))
         .op("slack_add", move |v| install::add(add.clone(), v))
         .op("slack_wait", move |v| install::wait(wait.clone(), v))

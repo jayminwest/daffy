@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use daffy_core::Clock;
 use daffy_core::control::ErrorBody;
 use daffy_core::fleet::{DB, FleetDb, FleetError};
-use tokio::sync::{Notify, watch};
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 use crate::Settings;
@@ -23,7 +23,6 @@ pub struct Fleet {
     clock: Arc<dyn Clock>,
     data: PathBuf,
     settings: Arc<Settings>,
-    queued: Arc<Notify>,
     changes: Arc<Changes>,
     /// True once the stop starts ([`Fleet::stopping`]).
     stop: Arc<watch::Sender<bool>>,
@@ -43,7 +42,6 @@ impl Fleet {
             clock,
             data,
             settings,
-            queued: Arc::default(),
             changes: Arc::default(),
             stop: Arc::new(watch::channel(false).0),
             shared: Arc::default(),
@@ -94,14 +92,6 @@ impl Fleet {
     #[must_use]
     pub fn settings(&self) -> &Settings {
         &self.settings
-    }
-
-    /// Wakes the long-polls of the inbound queue (`GET /v1/inbound`): every
-    /// feature that enqueues a row (Slack, the dashboard) calls
-    /// `notify_waiters` after its commit.
-    #[must_use]
-    pub fn queued(&self) -> &Notify {
-        &self.queued
     }
 
     /// The watches of `fleet.db` and of each replica: the dashboard's

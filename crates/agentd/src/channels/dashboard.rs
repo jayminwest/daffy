@@ -2,8 +2,9 @@
 //! channel"): the operator writes on the agent's inbox page.
 //!
 //! - Inbound: the operator's messages come through fleetd's inbound queue,
-//!   as Slack's do. The Slack adapter's inbound task polls the queue for
-//!   both families ([`SlackChannel::inbound`]); [`Channel::start`] starts it.
+//!   as Slack's do. The shared inbound task polls the queue for both
+//!   families (`crate::channels::inbound`), started by the Slack adapter
+//!   ([`SlackChannel::inbound`]); [`Channel::start`] starts it.
 //!   The item is `daffy_core::fleet::dashboard_channel::item`.
 //! - Outbound: a `send` to `dashboard` has no effect outside the agent's
 //!   log. The page reads the reply from the replica: the `send` step and its

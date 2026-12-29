@@ -10,7 +10,8 @@
 //!
 //! A row is deleted only by its agent's ack (invariant 4), so a message
 //! text is in `fleet.db` only until the agent has it in its log. The table
-//! is in the Slack feature's schema ([`crate::slack::tables::SCHEMA`]).
+//! is the queue's own ([`SCHEMA`]), so fleetd serves it with no channel
+//! mounted at all.
 
 use std::collections::BTreeMap;
 
@@ -18,11 +19,34 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::Result;
+use super::{Result, Schema};
 use crate::Timestamp;
 
 /// The most items one poll gets.
 pub const MAX_ITEMS: u32 = 100;
+
+/// The queue's table and index, exactly as the `slack` feature's migration 1
+/// made them: a `fleet.db` that ran that migration gets this one as a no-op
+/// and keeps every unacked row.
+///
+/// `IF NOT EXISTS` because both migrations create the table, and
+/// `fleet_schema` counts each feature's migrations on their own: on a fresh
+/// DB the `slack` feature runs first (`features::FEATURES` order), on an
+/// older one it has already run.
+pub const SCHEMA: Schema = Schema {
+    feature: "inbound",
+    migrations: &[
+        // 1: the queue (`fleetd/slack.md`, "Inbound queue").
+        "CREATE TABLE IF NOT EXISTS inbound (
+           id       INTEGER PRIMARY KEY,
+           agent    TEXT    NOT NULL,
+           family   TEXT    NOT NULL,
+           item     TEXT    NOT NULL,
+           received INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS inbound_agent ON inbound(agent, id);",
+    ],
+};
 
 /// One queued item: `{id, family, event}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -142,7 +166,61 @@ pub fn depth(db: &Connection, agent: &str) -> Result<u64> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use serde_json::json;
+
     use super::*;
+    use crate::fleet::{BASE, DB, FleetDb};
+    use crate::slack::tables;
+    use crate::{Clock, FakeClock};
+
+    fn open(dir: &std::path::Path) -> FleetDb {
+        let clock: Arc<dyn Clock> = Arc::new(FakeClock::default());
+        FleetDb::open(&dir.join(DB), clock).unwrap()
+    }
+
+    #[test]
+    fn the_schema_only_adds() {
+        assert_eq!(SCHEMA.non_additive(), None);
+    }
+
+    #[test]
+    fn a_fresh_fleet_db_gets_the_queue_and_its_own_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = open(dir.path());
+        db.migrate(&[BASE, SCHEMA]).unwrap();
+        let now = db.clock().now();
+        let id = enqueue(db.db(), "pm", "chat", &json!({"text": "hi"}), now).unwrap();
+        let items = pending(db.db(), "pm", MAX_ITEMS).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!((items[0].id, items[0].family.as_str()), (id, "chat"));
+        assert_eq!(ack(db.db(), "pm", &[id]).unwrap(), 1);
+        assert_eq!(depth(db.db(), "pm").unwrap(), 0);
+        let count = "SELECT applied FROM fleet_schema WHERE feature = 'inbound'";
+        let applied: i64 = db.db().query_row(count, [], |r| r.get(0)).unwrap();
+        assert_eq!(applied, 1);
+    }
+
+    /// The upgrade a live fleet makes: `fleet.db` already ran the Slack
+    /// migration that created `inbound`, and a row waits for its agent.
+    #[test]
+    fn a_db_that_ran_slacks_migration_keeps_its_unacked_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = open(dir.path());
+        db.migrate(&[BASE, tables::SCHEMA]).unwrap();
+        let now = db.clock().now();
+        let waited = enqueue(db.db(), "pm", "slack", &json!({"text": "hi"}), now).unwrap();
+        // The new binary's schemas, in `features::FEATURES` order.
+        db.migrate(&[BASE, tables::SCHEMA, SCHEMA]).unwrap();
+        assert_eq!(depth(db.db(), "pm").unwrap(), 1, "no unacked row is lost");
+        let items = pending(db.db(), "pm", MAX_ITEMS).unwrap();
+        assert_eq!((items[0].id, items[0].event["text"].as_str()), (waited, Some("hi")));
+        // The queue works on the table Slack made.
+        let next = enqueue(db.db(), "pm", "chat", &json!({"text": "new"}), now).unwrap();
+        assert_eq!(ack(db.db(), "pm", &[waited, next]).unwrap(), 2);
+        assert_eq!(depth(db.db(), "pm").unwrap(), 0);
+    }
 
     #[test]
     fn a_proxy_answer_names_the_integration_and_keeps_the_body() {

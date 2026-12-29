@@ -24,10 +24,16 @@ use crate::fleet::{Result, Schema, inbound};
 /// How long `slack_seen` keeps an event id. Slack retries for about 1 h.
 pub const SEEN_KEEP: Duration = Duration::from_hours(48);
 
-/// The tables of the `slack` feature, with the inbound queue. `slack_apps`
-/// names its agent without a foreign key: the `agents` table is the
-/// definitions feature's, and features do not depend on each other's
-/// migrations.
+/// The tables of the `slack` feature, with the inbound queue migration 1
+/// still carries. `slack_apps` names its agent without a foreign key: the
+/// `agents` table is the definitions feature's, and features do not depend
+/// on each other's migrations.
+///
+/// Migration 1 still creates `inbound`: a `fleet.db` made before
+/// daffy-4d0fb9 has it there, and `fleet_schema` counts migrations by index,
+/// so the list stays as it is. The queue's own schema is
+/// [`crate::fleet::inbound::SCHEMA`] (`CREATE TABLE IF NOT EXISTS`), which
+/// adds nothing where this one ran and keeps its rows.
 pub const SCHEMA: Schema = Schema {
     feature: "slack",
     migrations: &[

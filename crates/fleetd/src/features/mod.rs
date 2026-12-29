@@ -16,6 +16,7 @@ pub mod definitions;
 pub mod gateway;
 pub(crate) mod git;
 pub mod github;
+pub(crate) mod inbound;
 pub(crate) mod proc_caps;
 pub(crate) mod proc_runner;
 pub(crate) mod proc_triggers;
@@ -29,6 +30,11 @@ pub(crate) mod supervision;
 use crate::Feature;
 
 /// The features `fleetd` runs, in start order. One line each.
+///
+/// `slack` starts before `inbound`: its migration 1 creates the `inbound`
+/// table, and the queue's schema (`CREATE TABLE IF NOT EXISTS`) adds nothing
+/// where it ran. On an existing `fleet.db` the order never matters, since
+/// each feature's migrations are counted on their own.
 pub const FEATURES: &[Feature] = &[
     base::FEATURE,
     definitions::FEATURE,
@@ -41,6 +47,7 @@ pub const FEATURES: &[Feature] = &[
     github::FEATURE,
     git::FEATURE,
     slack::FEATURE,
+    inbound::FEATURE,
     supervision::FEATURE,
     dashboard::FEATURE,
     procedure_vms::FEATURE,
