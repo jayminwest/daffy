@@ -2,8 +2,9 @@
 //! its text a prose value ([`text`]), wherever an alert is shown.
 //!
 //! - Fleet page (`fleet_page`): [`open_table`], the open alerts folded
-//!   by agent and code ([`fold`]), newest first, with an Ack button each
-//!   (`forms::ack_ids`); on a phone (`phone`) the codes' counts
+//!   by path and code ([`fold`]), newest first, with a descendant's budget
+//!   alert folded into its ancestor's row (daffy-aaf7d5) and an Ack button
+//!   each (`forms::ack_ids`); on a phone (`phone`) the codes' counts
 //!   ([`by_code`]).
 //! - Alerts page (`lists`): its rows take [`agent_cell`] and [`cell_text`].
 //!
@@ -14,6 +15,7 @@
 
 use daffy_core::Timestamp;
 use daffy_core::fleet::supervision::acks::Open;
+use daffy_core::fleet::supervision::folding;
 use daffy_core::fleet::supervision::poisoned::PoisonedStep;
 use daffy_core::timefmt::{self, Zone};
 
@@ -45,16 +47,21 @@ pub(super) fn code_cell(code: &str, open: bool) -> Html {
     inline::tone(code, if open { Tone::RedBold } else { Tone::Gray })
 }
 
-/// The open alerts of one agent (or the fleet) with one code: one row of
-/// the Fleet page's table.
+/// The open alerts of one path (an agent or a child) with one code, and a
+/// descendant path's budget alert of that code folded in (daffy-aaf7d5):
+/// one row of the Fleet page's table.
 pub(super) struct Fold<'a> {
-    /// The newest of them: its time, its text and its row's id.
+    /// The newest alert of the path itself: its time, its text and its
+    /// row's id.
     pub newest: &'a Open,
-    /// Every one of them, newest first: what its Ack acknowledges.
+    /// Every one folded in, the path's own first: what its Ack
+    /// acknowledges.
     pub seqs: Vec<Seq>,
 }
 
-/// `open` folded by agent and code, the newest fold first.
+/// `open` folded by path and code, the newest fold first; a descendant
+/// path's budget alert folds into its ancestor's fold of the same code
+/// ([`merge`]; daffy-aaf7d5).
 pub(super) fn fold(open: &[Open]) -> Vec<Fold<'_>> {
     let mut by: Vec<&Open> = open.iter().collect();
     by.sort_by_key(|o| Reverse((o.ts, o.seq)));
@@ -67,7 +74,50 @@ pub(super) fn fold(open: &[Open]) -> Vec<Fold<'_>> {
             None => folds.push(Fold { newest: o, seqs: vec![o.seq] }),
         }
     }
-    folds
+    merge(folds)
+}
+
+/// One fold per path and code in `folds`, with each descendant path's
+/// budget alert folded into the topmost ancestor's fold of the same code:
+/// one cap shows as one row, its Agent the ancestor's (daffy-aaf7d5).
+fn merge(folds: Vec<Fold<'_>>) -> Vec<Fold<'_>> {
+    let roots: Vec<usize> = {
+        let keys: Vec<(&str, &str)> = folds
+            .iter()
+            .map(|f| (f.newest.agent.as_deref().unwrap_or_default(), f.newest.alert.code.as_str()))
+            .collect();
+        (0..keys.len()).map(|i| root(&keys, i)).collect()
+    };
+    let mut out: Vec<Fold<'_>> = Vec::new();
+    let mut at: Vec<Option<usize>> = vec![None; folds.len()];
+    let mut waiting: Vec<Vec<Seq>> = vec![Vec::new(); folds.len()];
+    for (i, mut group) in folds.into_iter().enumerate() {
+        let target = roots[i];
+        if target != i {
+            match at[target] {
+                Some(seen) => out[seen].seqs.extend(group.seqs),
+                None => waiting[target].extend(group.seqs),
+            }
+            continue;
+        }
+        at[i] = Some(out.len());
+        group.seqs.append(&mut waiting[i]);
+        out.push(group);
+    }
+    out
+}
+
+/// The fold of `keys` that the `i`th one belongs to: the topmost ancestor's
+/// fold of the same budget code, or its own.
+fn root(keys: &[(&str, &str)], i: usize) -> usize {
+    let (path, code) = keys[i];
+    if !folding::folds(code) {
+        return i;
+    }
+    let has = |ancestor: &str| keys.contains(&(ancestor, code));
+    folding::topmost(path, has)
+        .and_then(|ancestor| keys.iter().position(|entry| *entry == (ancestor, code)))
+        .unwrap_or(i)
 }
 
 /// The codes of `open` with how many of each are open, the most first
@@ -269,6 +319,53 @@ mod tests {
         let link =
             "see <a href=\"https://grafana.example.com/d/1\">https://grafana.example.com/d/1</a>.";
         assert!(t.contains(link), "a URL is a link: {t}");
+    }
+
+    #[test]
+    fn a_descendants_budget_alert_folds_into_its_ancestors_fold() {
+        let at = |seq, ts, agent, code: &str, text: &str| Open {
+            ts: Timestamp(ts),
+            ..open(seq, agent, code, text, None)
+        };
+        let alerts = [
+            at(1, 1_000, Some("pm"), "budget", "the agent cap"),
+            at(2, 3_000, Some("pm/lead"), "budget", "the subagent cap"),
+            at(3, 5_000, Some("pm/lead/sub-7"), "budget", "the grandchild cap"),
+            at(4, 6_000, Some("pm/lead"), "channel_down", "its own alert"),
+            at(5, 7_000, Some("pm-2"), "budget", "another agent"),
+        ];
+        let folds = fold(&alerts);
+        let shape: Vec<(u64, Vec<u64>)> = folds
+            .iter()
+            .map(|f| (f.newest.seq.get(), f.seqs.iter().map(|s| s.get()).collect()))
+            .collect();
+        assert_eq!(shape, [(5, vec![5]), (4, vec![4]), (1, vec![1, 3, 2])]);
+        let t = open_table(&alerts, Timestamp(8_000), "/").into_string();
+        assert_eq!(t.matches("<tr id=").count(), 3, "one row per cap: {t}");
+        let cap = "<a href=\"/agents/pm\">pm</a></td><td class=\"id\">\
+                   <span class=\"redb\">budget</span><span class=\"gray\"> \u{d7}3</span>";
+        assert!(t.contains(cap), "the agent's row holds both children: {t}");
+        assert!(t.contains(">Ack 3</button>") && !t.contains("sub-7"), "{t}");
+        assert!(t.contains("<a href=\"/agents/pm-2\">pm-2</a>"), "not a child of pm: {t}");
+        assert!(t.contains("the agent cap") && !t.contains("the subagent cap"), "{t}");
+    }
+
+    #[test]
+    fn a_descendants_alert_folds_into_an_ancestors_newer_fold() {
+        let at = |seq, ts, agent, code: &str, text: &str| Open {
+            ts: Timestamp(ts),
+            ..open(seq, agent, code, text, None)
+        };
+        let alerts = [
+            at(1, 1_000, Some("pm/lead"), "budget", "the child cap"),
+            at(2, 2_000, Some("pm"), "budget", "the agent cap"),
+        ];
+        let folds = fold(&alerts);
+        let shape: Vec<(u64, Vec<u64>)> = folds
+            .iter()
+            .map(|f| (f.newest.seq.get(), f.seqs.iter().map(|s| s.get()).collect()))
+            .collect();
+        assert_eq!(shape, [(2, vec![2, 1])], "the ancestor's fold, wherever it sorts");
     }
 
     #[test]

@@ -17,6 +17,9 @@
 //! - An alert with the agent and code of one pushed within
 //!   `supervision.alert_quiet` is recorded but not pushed: a replica
 //!   alert, which is an event of the agent's log.
+//! - A descendant's `budget` or `fleet_budget` alert folds into an
+//!   ancestor's open or recent alert of the same code: recorded, not
+//!   pushed, so one cap is one push (daffy-aaf7d5, [`super::folding`]).
 //! - fleetd's own alert ([`raise_quiet`]) writes no row for a repeat
 //!   within `alert_quiet`: its source sees the same condition at each look,
 //!   or an outside caller can send it, and a row each time would grow
@@ -359,6 +362,14 @@ fn row_after(db: &Connection, after: i64, quiet: Duration, now: Timestamp) -> Re
         // (a `proc_push` row), not as an alert's push.
         due.push = alert.code != PROC_FAILED;
         (due.code, due.text) = (alert.code, alert.text);
+        // A descendant's budget alert folds into an ancestor's open or
+        // recent one: one cap, one push (daffy-aaf7d5).
+        if due.push
+            && let Some(agent) = due.agent.as_deref()
+            && super::folding::folded(db, agent, &due.code, quiet, now)?
+        {
+            due.push = false;
+        }
     }
     // An acked row is never pushed; the cursor still moves past it.
     due.push &= !due.acked;

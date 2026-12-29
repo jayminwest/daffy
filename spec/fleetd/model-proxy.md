@@ -173,7 +173,11 @@ in "Budgets".
 - Both refusals raise an operator alert in fleetd about the caller's
   path: the `alert` row's `agent` is `pm`, `pm/verifier` or
   `pm/verifier/sub-7` (daffy-8771), so a child's refusal is shown and
-  pushed as an agent's is.
+  pushed as an agent's is. A `budget` refusal by an ancestor's cap is
+  the exception: its alert row's `agent` is that ancestor, since the cap
+  is the ancestor's, so one cap that refuses many descendants is one
+  alert (`fleetd/supervision.md`, "Alerts to the operator";
+  daffy-aaf7d5).
 - After a `budget` or `fleet_budget` refusal, `limits.budget_resume`
   decides: that of the definition whose `limits.daily_cost` refused (the
   caller's or an ancestor's), or the caller's for `fleet_budget`.

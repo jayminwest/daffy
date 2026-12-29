@@ -90,8 +90,9 @@ pub(super) fn start_in(tx: &FleetTx<'_>, call: &Call) -> Result<i64> {
 
 /// The row of a call that does not go upstream: `status` 403 with the
 /// refusal, or 503 with `refusal` `None` (the replica wait timed out). A
-/// budget refusal also appends its `alert` about the caller's path and,
-/// with `auto_resume`, the path's budget wait (`fleetd/model-proxy.md`,
+/// budget refusal also appends its `alert` about the path whose cap refused
+/// (the caller's, or an ancestor's: one cap, one alert; daffy-aaf7d5) and,
+/// with `auto_resume`, the caller's budget wait (`fleetd/model-proxy.md`,
 /// "Budget waits").
 ///
 /// # Errors
@@ -111,8 +112,12 @@ pub fn refused(
             params![id, status, code, duration(call, tx.now())],
         )?;
         if let Some(r) = refusal.filter(|r| r.code.is_budget()) {
+            // The alert is the refusing cap's: an ancestor's cap that refuses
+            // its descendants is one alert, not one per path (daffy-aaf7d5).
+            let who = supervision::folding::ancestor_cap(&call.path, r.budget.as_deref())
+                .unwrap_or(call.path.as_str());
             let alert = Alert { code: r.code.as_str().into(), text: r.message.clone(), seq: None };
-            tx.append(&Actor::Fleetd, Some(call.path.as_str()), &alert)?;
+            tx.append(&Actor::Fleetd, Some(who), &alert)?;
             if r.auto_resume {
                 tx.db().execute(
                     "INSERT INTO budget_waits (agent, code, refused_at, budget)

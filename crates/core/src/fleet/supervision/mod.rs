@@ -17,6 +17,8 @@
 //! - [`alerts`]: replica alerts into `alert` rows, and the push cursor with
 //!   `supervision.alert_quiet`: one live push, one backlog summary, and the
 //!   cursor's lag.
+//! - [`folding`]: a descendant's budget alert folds into its ancestor's
+//!   (daffy-aaf7d5).
 //! - [`acks`]: open and acknowledged alerts (`alert_acks`).
 //! - [`listing`]: the alert and `proc_push` rows with their delivery
 //!   and ack, for `daffy fleet alerts` and the dashboard.
@@ -24,6 +26,7 @@
 pub mod acks;
 pub mod alerts;
 pub mod children;
+pub mod folding;
 pub mod listing;
 pub mod operator;
 pub mod poisoned;

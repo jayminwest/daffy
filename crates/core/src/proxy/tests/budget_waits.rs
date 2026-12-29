@@ -1,7 +1,9 @@
 //! Budget waits by path (daffy-8771, `fleetd/model-proxy.md`, "Budget
-//! waits"): a child's budget refusal is alerted and waits under its own
-//! path, its room is that of the budget that refused, and a hold keeps it
-//! waiting, as a pause of the path or of an ancestor does (daffy-15f2b1).
+//! waits"): a child's own budget refusal is alerted and waits under its own
+//! path, and one by an ancestor's cap is that ancestor's alert
+//! (daffy-aaf7d5); its room is that of the budget that refused, and a hold
+//! keeps it waiting, as a pause of the path or of an ancestor does
+//! (daffy-15f2b1).
 
 use super::attribution::{check_as, child};
 use super::*;
@@ -97,6 +99,7 @@ fn a_child_refused_by_its_parents_budget_waits_for_the_parents_room_and_the_rele
     assert_eq!((r.budget.as_deref(), r.auto_resume), (Some("pm"), true), "{r:?}");
     let c = call(&fx, "pm/lead", step, &bytes);
     calls::refused(&mut fx.fleet, &c, 403, Some(&r)).unwrap();
+    assert_eq!(alerted(&fx), [Some("pm".to_owned())], "the cap's alert, not the child's");
     assert_eq!(waits(&fx), [wait("pm/lead", "budget", Some("pm"))]);
     fx.fleet.db().execute("INSERT INTO holds VALUES ('pm', 1, 'r')", []).unwrap();
     fx.clock.advance(Duration::from_hours(23));
@@ -120,6 +123,20 @@ fn a_subsessions_refusal_is_alerted_under_its_path_and_waits_for_nothing() {
     calls::refused(&mut fx.fleet, &c, 403, Some(&r)).unwrap();
     assert_eq!(alerted(&fx), [Some("pm/sub-3".to_owned())]);
     assert!(waits(&fx).is_empty(), "no wait left");
+}
+
+#[test]
+fn a_grandchilds_refusal_by_its_agents_cap_is_the_agents_alert() {
+    let mut fx = fx();
+    definitions::add(&mut fx.fleet, pm(), DEF, "operator", "").unwrap();
+    let bytes = body("m4", 1000);
+    let (mut sub, step, _dir) = child(&fx, "pm/lead/sub-7", PLAIN, &bytes);
+    fx.spend("pm", 5.0);
+    let r = refused(check_as(&fx, &mut sub, "pm/lead/sub-7", step, &bytes));
+    assert_eq!(r.budget.as_deref(), Some("pm"), "{r:?}");
+    let c = call(&fx, "pm/lead/sub-7", step, &bytes);
+    calls::refused(&mut fx.fleet, &c, 403, Some(&r)).unwrap();
+    assert_eq!(alerted(&fx), [Some("pm".to_owned())], "the cap's alert, not the grandchild's");
 }
 
 #[test]
