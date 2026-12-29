@@ -101,7 +101,7 @@ fn merge(folds: Vec<Fold<'_>>) -> Vec<Fold<'_>> {
             continue;
         }
         at[i] = Some(out.len());
-        group.seqs.extend(waiting[i].drain(..));
+        group.seqs.append(&mut waiting[i]);
         out.push(group);
     }
     out
@@ -114,7 +114,7 @@ fn root(keys: &[(&str, &str)], i: usize) -> usize {
     if !folding::folds(code) {
         return i;
     }
-    let has = |ancestor: &str| keys.iter().any(|entry| *entry == (ancestor, code));
+    let has = |ancestor: &str| keys.contains(&(ancestor, code));
     folding::topmost(path, has)
         .and_then(|ancestor| keys.iter().position(|entry| *entry == (ancestor, code)))
         .unwrap_or(i)
