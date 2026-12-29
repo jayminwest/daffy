@@ -53,7 +53,9 @@ fn ended(
 fn ended_on(fx: &mut Fx, path: &str, step: u64, pinned: &str, served: &str, status: u16) -> i64 {
     let call = call_on(fx, path, step, pinned);
     let id = calls::start(&mut fx.fleet, &call).unwrap();
-    let meter = Meter { upstream: Some(served.into()), ..Meter::default() };
+    let mut meter = Meter::default();
+    let msg = format!(r#"{{"type":"message_start","message":{{"provider":"{served}"}}}}"#);
+    meter.push(format!("data: {msg}\n\n").as_bytes());
     calls::finish(&mut fx.fleet, id, &End { duration_ms: 1, status: Some(status), meter }).unwrap();
     id
 }

@@ -118,6 +118,15 @@ pub fn is_down(db: &Connection, upstream: &str) -> rusqlite::Result<bool> {
     Ok(found.is_some())
 }
 
+/// The columns of an agent's newest `model_calls` row that [`waiting`] needs.
+struct LastCall {
+    pinned: Option<String>,
+    upstream: Option<String>,
+    status: Option<i64>,
+    error: Option<String>,
+    started_at: i64,
+}
+
 /// The wait of `agent` on a down upstream (`fleetd/supervision.md`, "Agent
 /// status"): its last `model_calls` row is an upstream-down failure of the
 /// upstream the call pinned, and the wait runs from that upstream's open
@@ -129,15 +138,25 @@ pub fn is_down(db: &Connection, upstream: &str) -> rusqlite::Result<bool> {
 ///
 /// SQLite failures.
 pub fn waiting(db: &Connection, agent: &str) -> rusqlite::Result<Option<Waiting>> {
-    let row: Option<(Option<String>, Option<String>, Option<i64>, Option<String>, i64)> = db
+    let row: Option<LastCall> = db
         .query_row(
             "SELECT pinned, upstream, status, upstream_error, started_at FROM model_calls
              WHERE agent = ?1 ORDER BY started_at DESC, id DESC LIMIT 1",
             [agent],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            |r| {
+                Ok(LastCall {
+                    pinned: r.get(0)?,
+                    upstream: r.get(1)?,
+                    status: r.get(2)?,
+                    error: r.get(3)?,
+                    started_at: r.get(4)?,
+                })
+            },
         )
         .optional()?;
-    let Some((Some(pinned), upstream, status, error, started_at)) = row else { return Ok(None) };
+    let Some(LastCall { pinned: Some(pinned), upstream, status, error, started_at }) = row else {
+        return Ok(None);
+    };
     if upstream.is_some_and(|served| served != pinned) {
         return Ok(None);
     }
