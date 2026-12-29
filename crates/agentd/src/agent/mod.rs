@@ -14,6 +14,7 @@ pub(crate) mod jobs;
 mod next;
 pub(crate) mod quiet;
 mod shared;
+mod signal;
 pub(crate) mod sync;
 
 use std::path::PathBuf;

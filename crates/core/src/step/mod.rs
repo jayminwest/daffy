@@ -12,7 +12,10 @@
 //!
 //! Failed model calls fall into the five classes of "Calls to fleetd"
 //! ([`ErrorClass`](crate::provider::ErrorClass)). Waits between retries go
-//! through a [`Sleep`], so tests use [`FakeSleep`] and a `FakeClock`.
+//! through a [`Sleep`], so tests use [`FakeSleep`] and a `FakeClock`. A wait
+//! also ends on the loop's pause and kill signals ([`Sleep::interrupted`]):
+//! the step then stays in flight, and its next run reruns it with the same
+//! `step_id` and attempt.
 //!
 //! [`Runner::recover`] runs once at startup: it reads the `steps` projection
 //! ([`StepsTable`], [`in_flight`]) and completes each in-flight step by its
@@ -71,7 +74,8 @@ pub struct Runner<'a> {
     pub zone: &'a Zone,
     /// The model provider (`core/provider.md`).
     pub provider: &'a dyn Provider,
-    /// Waits between retries of a failed model call.
+    /// Waits between retries of a failed model call, and the loop's pause
+    /// and stop that end one ([`Sleep::interrupted`]).
     pub sleep: &'a dyn Sleep,
     /// The source of the step's events: `agentd`, or `compaction:<seq>` for
     /// a fork step (whose tools are limited to `tools::FORK_TOOLS`).

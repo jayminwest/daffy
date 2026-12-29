@@ -10,7 +10,7 @@ use daffy_core::log::payloads::{AlertCode, InboxDelivered, Outcome, PauseBy, Ste
 use daffy_core::log::{DiskSpace, Event, EventKind, Source};
 use daffy_core::provider::{CallFuture, Provider, ProviderError, Request, Response, StopReason};
 use daffy_core::step::{Sleep, SleepFuture};
-use daffy_core::{Clock, Seq};
+use daffy_core::{Clock, FakeClock, Seq};
 use serde_json::json;
 use tokio::sync::Notify;
 
@@ -323,6 +323,103 @@ async fn sigterm_during_a_step_longer_than_stop_grace_stops_and_exits_with_the_s
         store.lock().unwrap().read(..).unwrap().iter().map(|e| e.kind.name()).collect();
     assert_eq!(kinds[kinds.len() - 2..], ["step_started", "agentd_stopping"]);
     run.abort();
+}
+
+/// An upstream down: 503, which retries with backoff and never pauses (O26).
+fn busy() -> Result<Response, ProviderError> {
+    Err(ProviderError::from_status(503, None, "busy"))
+}
+
+/// A sleeper whose first wait pauses the loop, as `daffy pause` does during
+/// an outage, and whose later waits end at once.
+struct Pausing {
+    clock: Arc<FakeClock>,
+    /// The loop's control: the first wait uses it, and pauses.
+    control: Mutex<Option<Arc<dyn Control>>>,
+    waits: Mutex<Vec<Duration>>,
+}
+
+impl Pausing {
+    fn new(clock: Arc<FakeClock>) -> Arc<Self> {
+        Arc::new(Self { clock, control: Mutex::default(), waits: Mutex::default() })
+    }
+
+    /// Pauses the loop at its next wait.
+    fn pause_at_next_wait(&self, control: Arc<dyn Control>) {
+        *self.control.lock().unwrap() = Some(control);
+    }
+
+    /// Every wait so far.
+    fn waits(&self) -> Vec<Duration> {
+        self.waits.lock().unwrap().clone()
+    }
+}
+
+impl Sleep for Pausing {
+    fn sleep(&self, d: Duration) -> SleepFuture<'_> {
+        self.waits.lock().unwrap().push(d);
+        self.clock.advance(d);
+        let control = self.control.lock().unwrap().take();
+        if let Some(control) = control {
+            control.pause("upstream down").unwrap();
+        }
+        Box::pin(std::future::ready(()))
+    }
+}
+
+/// Each `step_started`'s step and attempt, in order.
+fn starts(agent: &Agent) -> Vec<(Seq, u32)> {
+    events(agent)
+        .into_iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::StepStarted(s) => e.step_id.map(|id| (id, s.attempt)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Each `step_completed`'s outcome, in order.
+fn outcomes(agent: &Agent) -> Vec<Outcome> {
+    events(agent)
+        .into_iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::StepCompleted(c) => Some(c.outcome),
+            _ => None,
+        })
+        .collect()
+}
+
+/// How many `agent_paused` events there are.
+fn pauses(agent: &Agent) -> usize {
+    events(agent).iter().filter(|e| matches!(e.kind, EventKind::AgentPaused(_))).count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pause_during_an_outage_ends_the_wait_and_the_resume_reruns_the_step() {
+    let h = Harness::new("");
+    let pausing = Pausing::new(h.clock.clone());
+    let script = super::faux(vec![busy(), busy(), done()]);
+    let mut agent = h.try_start_with(&script, |o| o.sleep = pausing.clone()).unwrap();
+    pausing.pause_at_next_wait(agent.shared().clone());
+    receive(&agent, "k1", "hi");
+    assert_eq!(settle(&mut agent).await, ["call_model"]);
+    // The pause landed in the retry wait: no try started after it, so the
+    // step is in flight and the agent is paused.
+    assert_eq!(pausing.waits().len(), 1, "the wait ended on the pause");
+    assert_eq!(starts(&agent).len(), 1, "no second try after the pause");
+    assert_eq!(outcomes(&agent), Vec::<Outcome>::new(), "no step_completed");
+    assert_eq!(next_of(&agent), Action::Sleep, "paused");
+    // The resume reruns the in-flight step: the same `step_id`, the same
+    // attempt (a retry is not a new attempt), and one `step_completed`.
+    agent.shared().resume().unwrap();
+    assert_eq!(settle(&mut agent).await, ["call_model"]);
+    assert_eq!(pausing.waits().len(), 2, "the retry after the resume waited");
+    let got = starts(&agent);
+    assert_eq!(got.len(), 2, "one step, rerun: {got:?}");
+    assert_eq!(got[0], got[1], "same step_id and same attempt");
+    assert_eq!(got[0].1, 1, "attempt 1");
+    assert_eq!(outcomes(&agent), [Outcome::Ok], "one step_completed");
+    assert_eq!(pauses(&agent), 1, "the operator's pause, and none by the step");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -45,7 +45,10 @@ impl Agent {
                     turn_steps: steps + 1,
                     with: Vec::new(),
                 };
-                self.runner_of(source).run_model(call).await?;
+                // A pause or a stop ends the fork step's retry wait: it stays
+                // in flight, and the next `ContinueFork` reruns it with its own
+                // `step_id` (`core/step.md`, "Calls to fleetd").
+                let _ = self.runner_of(source).run_model(call).await?;
                 return Ok(());
             }
             Plan::Complete(done) => {
