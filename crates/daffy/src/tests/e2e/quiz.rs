@@ -51,7 +51,7 @@ impl Identity {
     /// after it is well under `compact_at`.
     fn compact_at(self) -> String {
         let tokens = match self {
-            Self::Cached => 8600,
+            Self::Cached => 8680,
             Self::Short => 4900,
         };
         format!("compaction.compact_at = {tokens}\n")
