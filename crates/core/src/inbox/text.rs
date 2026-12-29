@@ -95,6 +95,13 @@ pub fn max_tokens(n: u32) -> String {
     format!("your last response stopped at max_tokens ({n}).")
 }
 
+/// `step_completed` of a `refusal` model step (`core/provider.md`, "Stop
+/// reasons"): the upstream model's own refusal, and nothing was sent.
+#[must_use]
+pub fn model_refused() -> String {
+    "your last response stopped at refusal, and nothing was sent.".to_owned()
+}
+
 /// `compaction_completed` that moved the head past every step of a turn
 /// in progress: wakes the agent to go on from its handoff.
 #[must_use]

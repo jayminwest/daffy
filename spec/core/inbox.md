@@ -120,6 +120,7 @@ transaction as each of these events. This table is the full list.
 | `hook_verdict` with `continue` (`core/hooks.md`) | `hook <name>: <reason>` | wake |
 | `alert_raised` (`core/log.md`, "Alerts") | the alert text | defer |
 | `step_completed` of a `max_tokens` model step (`core/provider.md`) | `your last response stopped at max_tokens (<n>).` | defer |
+| `step_completed` of a `refusal` model step (`core/provider.md`) | `your last response stopped at refusal, and nothing was sent.` | defer |
 | `compaction_completed` whose new head is at `compaction_started` while the old tail ended in the middle of a turn (`core/compaction.md`) | `compaction <seq> moved the head in the middle of your turn. Go on from the handoff.` | wake |
 
 `meta` is `{event: <seq>}`. The dedupe key is `system:<seq>`. `wake_policy`

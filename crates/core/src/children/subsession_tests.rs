@@ -58,6 +58,11 @@ fn deliver(c: &mut Child, text: &str) {
 
 /// A model step of `source` whose response is `content`, at `cost` USD.
 fn model(store: &mut Store, source: &str, content: Json, cost: f64) -> Seq {
+    model_with(store, source, content, cost, StopReason::EndTurn)
+}
+
+/// A model step of `source` that stopped at `stop`.
+fn model_with(store: &mut Store, source: &str, content: Json, cost: f64, stop: StopReason) -> Seq {
     let started = StepStarted {
         kind: StepKind::Model,
         input: json!({}),
@@ -71,7 +76,7 @@ fn model(store: &mut Store, source: &str, content: Json, cost: f64) -> Seq {
     let output = StepOutput::Model(Response {
         id: format!("msg_{id}"),
         content,
-        stop_reason: StopReason::EndTurn,
+        stop_reason: stop,
         usage,
         upstream: None,
     });
@@ -168,6 +173,52 @@ fn the_summary_is_the_last_model_text_and_every_cost() {
         s.failed("turn_steps"),
         End::Failed { reason: "turn_steps".into(), last_step: Some(last) }
     );
+}
+
+#[test]
+fn a_turn_that_ends_on_a_refusal_with_nothing_sent_is_failed_not_done() {
+    let mut c = child(ChildContext::Fresh);
+    let refused = model_with(&mut c.store, "agentd", json!([]), 0.0, StopReason::Refusal);
+    let s = Summary::of(&c.store).unwrap();
+    assert_eq!(s.refused, Some(refused));
+    assert_eq!(
+        s.done(),
+        End::Failed {
+            reason: format!("the model refused at step {refused} and sent nothing"),
+            last_step: Some(refused),
+        }
+    );
+    // A later step that says something is the result: the turn went on.
+    let last = model(&mut c.store, "agentd", json!([{"type": "text", "text": "done"}]), 0.0);
+    let s = Summary::of(&c.store).unwrap();
+    assert_eq!(s.refused, None);
+    assert_eq!(s.done(), End::Done { result: "done".into(), step: last });
+}
+
+#[test]
+fn a_refusal_that_carries_text_or_a_tool_call_is_not_a_silent_end() {
+    let mut c = child(ChildContext::Fresh);
+    model_with(
+        &mut c.store,
+        "agentd",
+        json!([{"type": "text", "text": "I cannot help with that."}]),
+        0.0,
+        StopReason::Refusal,
+    );
+    let s = Summary::of(&c.store).unwrap();
+    assert_eq!(s.refused, None);
+    assert!(matches!(s.done(), End::Done { result, .. } if !result.is_empty()));
+
+    let tool = model_with(
+        &mut c.store,
+        "agentd",
+        json!([{"type": "tool_use", "id": "t", "name": "read", "input": {}}]),
+        0.0,
+        StopReason::Refusal,
+    );
+    let s = Summary::of(&c.store).unwrap();
+    assert_eq!(s.refused, None);
+    assert_eq!(s.done(), End::Done { result: String::new(), step: tool });
 }
 
 #[test]

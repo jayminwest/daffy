@@ -87,6 +87,7 @@ pub enum AlertCode {
     ReplicationLag,
     ReplicationRejected,
     UnsentReply,
+    ModelRefused,
     ContextPluginFailed,
 }
 

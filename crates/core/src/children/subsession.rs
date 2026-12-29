@@ -9,8 +9,8 @@ use super::{End, Seed, Spawn, role_block};
 use crate::context::FORK_SOURCE;
 use crate::definition::{self, FieldError};
 use crate::log::payloads::{
-    ChangeCause, InboxItem, Outcome as StepOutcome, StepOutput, SubsessionSeeded, WakeDecided,
-    WakeVerdict,
+    ChangeCause, InboxItem, Outcome as StepOutcome, StepOutput, StopReason, SubsessionSeeded,
+    WakeDecided, WakeVerdict,
 };
 use crate::log::{EventKind, NewEvent, Source, Store, Tx};
 use crate::{Hash, Seq, state};
@@ -125,6 +125,10 @@ pub struct Summary {
     pub last_step: Option<Seq>,
     /// The text of its last `Ok` model step, and that step's id.
     pub result: Option<(String, Seq)>,
+    /// The id of its last `Ok` model step when that step stopped at the
+    /// model's own `refusal` with no text and no tool call: its turn ended
+    /// with nothing sent (`core/provider.md`, "Stop reasons").
+    pub refused: Option<Seq>,
 }
 
 impl Summary {
@@ -147,7 +151,12 @@ impl Summary {
                         let micros = r.usage.cost.map_or(0, crate::proxy::micros);
                         out.cost_micros += u64::try_from(micros).unwrap_or(0);
                         if own && c.outcome == StepOutcome::Ok {
-                            out.result = e.step_id.map(|id| (text(&r.content), id));
+                            let shown = text(&r.content);
+                            let silent = r.stop_reason == StopReason::Refusal
+                                && shown.is_empty()
+                                && !tool_calls(&r.content);
+                            out.refused = if silent { e.step_id } else { None };
+                            out.result = e.step_id.map(|id| (shown, id));
                         }
                     }
                     if own {
@@ -162,30 +171,43 @@ impl Summary {
     }
 
     /// Its first `GoIdle`: the result is the text of its last model step
-    /// (step 0 when it has none).
+    /// (step 0 when it has none). A last step that stopped at `refusal`
+    /// with nothing sent fails instead (`core/provider.md`, "Stop reasons").
     #[must_use]
     pub fn done(&self) -> End {
+        if let Some(step) = self.refused {
+            return self.failed(&format!("the model refused at step {step} and sent nothing"));
+        }
         let (result, step) = self.result.clone().unwrap_or((String::new(), Seq(0)));
         End::Done { result, step }
     }
 
-    /// A pause by `Agentd`, with its reason.
+    /// A pause by `Agentd`, or a refusal, with its reason.
     #[must_use]
     pub fn failed(&self, reason: &str) -> End {
         End::Failed { reason: reason.to_owned(), last_step: self.last_step }
     }
 }
 
-/// The text blocks of a model response, one per line.
-fn text(content: &Json) -> String {
-    let blocks = match content {
+/// The content blocks of a model response.
+fn blocks(content: &Json) -> &[Json] {
+    match content {
         Json::Array(a) => a.as_slice(),
         other => std::slice::from_ref(other),
-    };
-    let texts: Vec<&str> = blocks
+    }
+}
+
+/// The text blocks of a model response, one per line.
+fn text(content: &Json) -> String {
+    let texts: Vec<&str> = blocks(content)
         .iter()
         .filter(|b| b.get("type").and_then(Json::as_str) == Some("text"))
         .filter_map(|b| b.get("text").and_then(Json::as_str))
         .collect();
     texts.join("\n")
+}
+
+/// Whether a model response has a `tool_use` block.
+fn tool_calls(content: &Json) -> bool {
+    blocks(content).iter().any(|b| b.get("type").and_then(Json::as_str) == Some("tool_use"))
 }

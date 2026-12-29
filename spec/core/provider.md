@@ -160,7 +160,7 @@ a rebuild of the same step gives the same hash.
 | `end_turn` | `Ok` | The loop goes to the next boundary. |
 | `tool_use` | `Ok` | The loop runs the tool calls. |
 | `max_tokens` | `Ok` | agentd removes a last `tool_use` block that is not complete: its `input_json_delta` text does not parse as JSON, or the stream has no `content_block_stop` for it. A `system` item says `your last response stopped at max_tokens (<n>)` (`core/inbox.md`). |
-| `refusal` | `Ok` | Same as `end_turn`. The log keeps the reason. |
+| `refusal` | `Ok` | The upstream model's own refusal (a content classifier or policy stop), not fleetd's `Refused`. agentd raises the `model_refused` alert (`core/log.md`, "Alerts") and a `system` item says `your last response stopped at refusal, and nothing was sent` (`core/inbox.md`). A subsession whose turn ends here, with no text and no tool call, ends `failed` (`core/children.md`). The log keeps the reason. |
 | other | `Ok` | Same as `end_turn`. The log keeps the value. |
 
 ### Errors

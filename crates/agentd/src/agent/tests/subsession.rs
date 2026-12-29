@@ -6,14 +6,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use daffy_core::children::{self, ChildContext, End, Outcome as ChildOutcome, Spawn};
-use daffy_core::log::payloads::{CompactionReason, Outcome};
+use daffy_core::log::payloads::{AlertCode, CompactionReason, Outcome};
 use daffy_core::log::{EventKind, Store};
-use daffy_core::provider::Provider;
+use daffy_core::provider::{Provider, StopReason};
 use daffy_core::{Seq, context};
 use serde_json::json;
 
 use super::compaction::{Recorder, handoff};
-use super::{Harness, Watching, calls, done, events, faux};
+use super::{Harness, Watching, calls, done, events, faux, reply};
 use crate::agent::Agent;
 use crate::channels::cli::Control;
 use crate::definition::{self, FILE};
@@ -169,6 +169,38 @@ async fn a_subsession_paused_by_agentd_fails_with_the_reason() {
     let End::Failed { reason, last_step } = result(&dir).end else { panic!("{:?}", result(&dir)) };
     assert!(reason.contains("limits.turn_steps is 2"), "{reason}");
     assert!(last_step.is_some());
+}
+
+// core/children.md, "End": a turn that ends on the model's own refusal
+// fails with the reason, not done with an empty result (daffy-4f8116).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subsession_whose_turn_ends_on_a_refusal_fails_and_tells_the_model() {
+    let (h, dir) = parent("");
+    let refused = reply(json!([]), StopReason::Refusal);
+    let mut agent = start(&h, &dir, &faux(vec![refused])).unwrap();
+    agent.run().await.unwrap();
+    let End::Failed { reason, last_step } = result(&dir).end else { panic!("{:?}", result(&dir)) };
+    assert!(reason.contains("the model refused at step"), "{reason}");
+    assert!(last_step.is_some());
+    let codes: Vec<AlertCode> = events(&agent)
+        .into_iter()
+        .filter_map(|e| match e.kind {
+            EventKind::AlertRaised(a) => Some(a.code),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(codes, [AlertCode::ModelRefused]);
+    let told: Vec<String> = events(&agent)
+        .into_iter()
+        .filter_map(|e| match e.kind {
+            EventKind::InboxReceived(i) if i.source.as_str() == "system" => Some(i.body),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        told.iter().any(|b| b == "your last response stopped at refusal, and nothing was sent."),
+        "{told:?}"
+    );
 }
 
 // A15: a subsession compacts as its parent does, and keeps its task.

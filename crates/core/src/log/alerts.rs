@@ -37,6 +37,7 @@ impl AlertCode {
             Self::ReplicationLag => "replication_lag",
             Self::ReplicationRejected => "replication_rejected",
             Self::UnsentReply => "unsent_reply",
+            Self::ModelRefused => "model_refused",
             Self::ContextPluginFailed => "context_plugin_failed",
         }
     }
@@ -237,6 +238,20 @@ impl AlertRaised {
         Self::new(AlertCode::UnsentReply, text)
     }
 
+    /// `model_refused`, raised by core/step: model step `step` ended with
+    /// the upstream model's own refusal (`core/provider.md`, "Stop
+    /// reasons"), so nothing was sent. `upstream` is the upstream that
+    /// served the call, when the provider named it.
+    #[must_use]
+    pub fn model_refused(step: Seq, upstream: Option<&str>) -> Self {
+        let at = upstream.map_or_else(String::new, |u| format!(" (upstream {u})"));
+        let text = format!(
+            "step {step}: the model refused to answer{at}. Nothing was sent; the next turn tells \
+             the model."
+        );
+        Self::new(AlertCode::ModelRefused, text)
+    }
+
     /// The line agentd writes on stderr: `alert <code>: <text>`.
     #[must_use]
     pub fn line(&self) -> String {
@@ -392,6 +407,22 @@ mod tests {
             assert_eq!(alert.text, text);
             assert_eq!(alert.line(), format!("alert {code}: {text}"));
         }
+    }
+
+    #[test]
+    fn model_refused_names_the_step_and_optional_upstream() {
+        let with = AlertRaised::model_refused(Seq(7), Some("anthropic"));
+        let text = "step 7: the model refused to answer (upstream anthropic). Nothing was sent; \
+                    the next turn tells the model.";
+        assert_eq!(with.code.as_str(), "model_refused");
+        assert_eq!(serde_json::to_value(with.code).unwrap(), "model_refused");
+        assert_eq!(with.text, text);
+        assert_eq!(with.line(), format!("alert model_refused: {text}"));
+        let without = AlertRaised::model_refused(Seq(7), None);
+        assert_eq!(
+            without.text,
+            "step 7: the model refused to answer. Nothing was sent; the next turn tells the model."
+        );
     }
 
     #[test]
