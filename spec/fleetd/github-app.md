@@ -168,9 +168,9 @@ fleetd ──https, Bearer──▶ https://api.githubcopilot.com/mcp/   (gatewa
   header rules, streaming and bounds. `git-upload-pack` needs `read` or
   `write`; `git-receive-pack` (`info/refs` and `POST`) needs `write`.
   For a push, fleetd reads the command pkt-lines before the pack
-  (`<old> <new> <ref>`, at most 64 KB) for `git_pushed` and forwards the
-  bytes unchanged. The relay's upstream gets a path (`agentd/git.md`:
-  `https://<host>[:<port>][/<path>]`).
+  (`<old> <new> <ref>`, at most 64 KB, within 30 s) for `git_pushed` and
+  forwards the bytes unchanged. The relay's upstream gets a path
+  (`agentd/git.md`: `https://<host>[:<port>][/<path>]`).
 - A repo is stored lowercase. A grant checks only that the App is
   installed on the owner (`GET /app/installations`), and only while
   the key is loaded; GitHub's 401/403/404 at the first git request
@@ -187,10 +187,13 @@ fleetd ──https, Bearer──▶ https://api.githubcopilot.com/mcp/   (gatewa
 - Refusals before GitHub: 403 (not git's, no grant, read-only, revoked;
   the body is one `text/plain` line git prints as `remote:`), 503 (no
   key, or the mint failed), 413 (a body over the relay's upload bound,
-  or no flush within 64 KB of a push's ref updates), 400 (ref updates
-  that are not pkt-lines, a `push-cert`, or a body that ends first).
-  Each agent has at most 32 requests in flight (the relay's
-  connection bound); one more waits.
+  or no flush within 64 KB of a push's ref updates), 408 (no ref
+  updates within 30 s), 400 (ref updates that are not pkt-lines, a
+  `push-cert`, or a body that ends first). Each agent has at most 32
+  requests in flight (the relay's connection bound); one more waits, and
+  every request takes its slot before the gate and the grant check, so
+  one that waited while its grant was revoked is refused with no token
+  and no forward.
 - The `git_pushed` row is written when GitHub's answer ends, by actor
   `agent:<agent>`; its status is GitHub's HTTP status (502 when GitHub
   gave no answer, 413 when the body passed the bound on the way).
@@ -288,6 +291,12 @@ push, revoke, a failing mint (503, one alert) and the leak grep; the
 - Given `refresh_before` = 2 min, then a request 1 min after a mint
   uses a new token. Ten requests at once make one mint. A mint that
   gets 500 gives git 503 and one alert; a good mint 30 s later ends it.
+- Given a push whose ref updates never arrive, then fleetd answers
+  `408` at the deadline and the agent's slot is free again; a push whose
+  body arrives a few bytes at a time still records its refs. Given a
+  request queued behind the agent's 32 in-flight requests, when its
+  grant is revoked during the wait, then it is refused with 403 once a
+  slot frees, and nothing is minted or forwarded for it.
 - Given a `github-app` backend, then MCP calls reach the fake with the
   bearer, and G1 records as before. After the tests, no journal line,
   `fleet.db` row or alert holds the test key or a token (grep).

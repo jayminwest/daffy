@@ -7,9 +7,10 @@
 //! The relay's header rules and bounds hold: only [`REQUEST_HEADERS`] go
 //! up and [`RESPONSE_HEADERS`] come back, both bodies stream, a body over
 //! [`UPLOAD`] is `413`, and each agent has at most [`CONNECTIONS`]
-//! requests in flight (one more waits). A push's ref updates are read
-//! first (at most 64 KB) for its `git_pushed` row; the bytes go on
-//! unchanged.
+//! requests in flight (one more waits, and takes its slot before the
+//! grant check, so a revoke during the wait refuses it). A push's ref
+//! updates are read first (at most 64 KB, within [`COMMANDS_DEADLINE`])
+//! for its `git_pushed` row; the bytes go on unchanged.
 //!
 //! Each request is one journal line: `git <agent> <method> <owner>/<repo>
 //! <service> <status> <bytes up> <bytes down> <ms>[ error: <error>]`. No
@@ -17,6 +18,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::{Request, State};
@@ -31,7 +33,7 @@ use daffy_core::relay::{
 };
 use daffy_core::source_chain;
 use tokio::sync::Semaphore;
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout};
 
 use super::body::{Download, Journal, Push, Upload};
 use crate::features::{definitions, github};
@@ -80,7 +82,8 @@ impl GitProxy {
 }
 
 /// One request: refused (`403`), no token (`503`), too large (`413`), a
-/// bad push (`400`), forwarded, or `502` when GitHub cannot be reached.
+/// bad push (`400`), a stalled push (`408`), forwarded, or `502` when
+/// GitHub cannot be reached.
 pub(super) async fn git(
     State(p): State<Arc<GitProxy>>,
     Caller(name): Caller,
@@ -103,6 +106,11 @@ pub(super) async fn git(
     };
     let (repo, service) = (forward.repo.to_owned(), forward.service);
     let journal = Journal::new(format!("git {agent} {method} {repo} {}", service.name()), started);
+    // The agent's slot comes first (daffy-0ca177): everything below holds
+    // at most [`CONNECTIONS`] requests of one agent, a stalled body
+    // included. The gate and the grant are checked with the slot held, so
+    // a revoke during the wait refuses this request (daffy-48110e).
+    let slot = p.slots(&agent).acquire_owned().await.ok();
     let admitted = admit(&p.fleet, &agent, &repo, service).await;
     let token = match admitted {
         Ok(token) => token,
@@ -114,7 +122,7 @@ pub(super) async fn git(
     if declared(&parts.headers).is_some_and(|len| len > UPLOAD) {
         return too_large(&journal);
     }
-    let (refs, prefix, body) = match pushed(method, service, body).await {
+    let (refs, prefix, body) = match pushed(method, service, body, COMMANDS_DEADLINE).await {
         Ok(read) => read,
         Err((status, why)) => {
             journal.write(status, 0, &format!(" error: {}", why.trim_end()));
@@ -122,7 +130,6 @@ pub(super) async fn git(
         }
     };
     let push = refs.map(|refs| Push::new(&p.fleet, &name, &repo, refs));
-    let slot = p.slots(&agent).acquire_owned().await.ok();
     let upload = Upload::new(prefix, body, journal.up(), UPLOAD);
     let url = format!("{}{path}{}", git_url(&p.fleet), query(&parts));
     let sent = outbound(&p.http, &parts, url, &token).body(reqwest::Body::wrap(upload)).send();
@@ -144,11 +151,12 @@ async fn pushed(
     method: &str,
     service: Service,
     body: Body,
+    deadline: Duration,
 ) -> Result<(Option<Vec<RefUpdate>>, Bytes, Body), Refusal> {
     if method != "POST" || service != Service::ReceivePack {
         return Ok((None, Bytes::new(), body));
     }
-    let (refs, prefix, body) = commands(body).await?;
+    let (refs, prefix, body) = commands(body, deadline).await?;
     Ok((Some(refs), prefix, body))
 }
 
@@ -196,6 +204,8 @@ async fn grants(fleet: &Fleet, agent: &str, repo: &str) -> Result<Vec<GrantRow>,
 /// The gate and the grant check (invariant 4), then a token with at
 /// least `refresh_before` left (invariant 3): `read` for upload-pack,
 /// `write` for receive-pack. Else the status and body of the refusal.
+/// The caller holds its slot throughout, so a grant revoked while it
+/// waited for one is refused here (daffy-48110e).
 async fn admit(fleet: &Fleet, agent: &str, repo: &str, service: Service) -> Result<Token, Refusal> {
     let rows = grants(fleet, agent, repo).await?;
     let access = match git::git_access(&rows, agent, repo, service) {
@@ -217,35 +227,118 @@ async fn admit(fleet: &Fleet, agent: &str, repo: &str, service: Service) -> Resu
     })
 }
 
+/// How long a push's body may take to reach the flush that ends its ref
+/// updates. git sends them before its pack, so a stalled read is refused
+/// with `408` rather than holding one of the agent's [`CONNECTIONS`]
+/// slots uncounted (daffy-0ca177).
+const COMMANDS_DEADLINE: Duration = Duration::from_secs(30);
+
 /// A push's body: its ref updates, the bytes read for them, and the rest
-/// of the body. Else `400` (not ref updates, or the body ended first) or
-/// `413` (no flush within 64 KB).
-async fn commands(mut body: Body) -> Result<(Vec<RefUpdate>, Bytes, Body), Refusal> {
+/// of the body. Else `400` (not ref updates, or the body ended first),
+/// `408` (no ref updates within `deadline`) or `413` (no flush within
+/// 64 KB). `pub(super)` for the tests' short deadline.
+pub(super) async fn commands(
+    body: Body,
+    deadline: Duration,
+) -> Result<(Vec<RefUpdate>, Bytes, Body), Refusal> {
+    if let Ok(read) = timeout(deadline, prefix(body)).await {
+        return read;
+    }
+    let why = format!("daffy: a push's ref updates did not arrive within {deadline:?}\n");
+    Err((StatusCode::REQUEST_TIMEOUT, why))
+}
+
+/// The prefix read itself, until the flush that ends the ref updates.
+async fn prefix(mut body: Body) -> Result<(Vec<RefUpdate>, Bytes, Body), Refusal> {
     let mut read: Vec<u8> = Vec::new();
+    let mut at = 0;
     loop {
-        match receive_pack_commands(&read) {
-            Ok(Some(refs)) => return Ok((refs, Bytes::from(read), body)),
-            Ok(None) => {}
-            Err(e @ git::PackError::TooLong) => {
-                return Err((StatusCode::PAYLOAD_TOO_LARGE, format!("daffy: {e}\n")));
+        match pktlines(&read, &mut at) {
+            Progress::Cut if read.len() >= git::COMMANDS_MAX => {
+                return Err(refused(&git::PackError::TooLong));
             }
-            Err(e) => return Err((StatusCode::BAD_REQUEST, format!("daffy: {e}\n"))),
-        }
-        let frame = std::future::poll_fn(|cx| std::pin::Pin::new(&mut body).poll_frame(cx)).await;
-        match frame {
-            Some(Ok(frame)) => {
-                if let Ok(data) = frame.into_data() {
-                    read.extend_from_slice(&data);
+            Progress::Cut => {}
+            Progress::End => {
+                if let Some(refs) = parsed(&read)? {
+                    return Ok((refs, Bytes::from(read), body));
                 }
             }
-            Some(Err(e)) => {
-                let why = format!("daffy: the push body broke: {}\n", source_chain(&e));
-                return Err((StatusCode::BAD_REQUEST, why));
-            }
-            None => {
-                let why = "daffy: the push body ended before its ref updates did\n".to_owned();
-                return Err((StatusCode::BAD_REQUEST, why));
-            }
+        }
+        let frame = next(&mut body).await?;
+        read.extend_from_slice(&frame);
+    }
+}
+
+/// How far the pkt-lines of a push's prefix got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Progress {
+    /// The pkt-line at `at` is not all there yet: read more.
+    Cut,
+    /// A flush ends the ref updates, or a header that is not a pkt-line's
+    /// is there: let the parser judge it.
+    End,
+}
+
+/// Moves `at` past every complete pkt-line of `read`, and says whether the
+/// one there now ends the list. Each frame resumes at `at`, so a pkt-line
+/// that is still cut is looked at again by its header, never parsed again
+/// from byte 0 (daffy-0ca177). `pack.rs` owns the framing and the ref
+/// updates themselves; its parser takes the whole prefix, so this scan
+/// only decides when to call it.
+fn pktlines(read: &[u8], at: &mut usize) -> Progress {
+    while let Some(head) = read.get(*at..*at + 4) {
+        let Some(len) = length(head) else { return Progress::End };
+        if len < 4 {
+            return Progress::End;
+        }
+        let Some(end) = (*at).checked_add(len) else { return Progress::End };
+        if end > read.len() {
+            return Progress::Cut;
+        }
+        *at = end;
+    }
+    Progress::Cut
+}
+
+/// A pkt-line's length header: four hex digits.
+fn length(head: &[u8]) -> Option<usize> {
+    let text = std::str::from_utf8(head).ok()?;
+    if !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    usize::from_str_radix(text, 16).ok()
+}
+
+/// The ref updates once `read` holds their flush, or the parser's error.
+fn parsed(read: &[u8]) -> Result<Option<Vec<RefUpdate>>, Refusal> {
+    match receive_pack_commands(read) {
+        Ok(refs) => Ok(refs),
+        Err(e) => Err(refused(&e)),
+    }
+}
+
+/// The refusal for a prefix that is not git's ref updates: `413` for one
+/// over [`git::COMMANDS_MAX`] bytes, `400` otherwise.
+fn refused(e: &git::PackError) -> Refusal {
+    let status = match e {
+        git::PackError::TooLong => StatusCode::PAYLOAD_TOO_LARGE,
+        git::PackError::Invalid(_) => StatusCode::BAD_REQUEST,
+    };
+    (status, format!("daffy: {e}\n"))
+}
+
+/// The next frame of a push's body: `400` when it breaks, or ends before
+/// the ref updates do.
+async fn next(body: &mut Body) -> Result<Bytes, Refusal> {
+    match std::future::poll_fn(|cx| std::pin::Pin::new(&mut *body).poll_frame(cx)).await {
+        Some(Ok(frame)) => Ok(frame.into_data().unwrap_or_default()),
+        Some(Err(e)) => {
+            let why = format!("daffy: the push body broke: {}\n", source_chain(&e));
+            Err((StatusCode::BAD_REQUEST, why))
+        }
+        None => {
+            let why = "daffy: the push body ended before its ref updates did\n".to_owned();
+            Err((StatusCode::BAD_REQUEST, why))
         }
     }
 }
