@@ -39,6 +39,8 @@ pub(crate) struct Knobs {
     pub no_answer: bool,
     /// Every request answers this HTTP status.
     pub fail_all: Option<StatusCode>,
+    /// The body of such an answer; `down` if `None`.
+    pub fail_body: Option<String>,
     /// `Some`: a request with another `Authorization` than `Bearer <it>`
     /// gets 401, its body echoing the header it had.
     pub bearer: Option<String>,
@@ -80,6 +82,7 @@ impl Server {
             fail_calls: None,
             no_answer: false,
             fail_all: None,
+            fail_body: None,
             bearer: None,
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -173,7 +176,8 @@ async fn handle(State(s): State<Server>, headers: HeaderMap, body: Bytes) -> Res
         return refused;
     }
     if let Some(status) = k.fail_all {
-        return (status, "down").into_response();
+        let body = k.fail_body.clone().unwrap_or_else(|| "down".into());
+        return (status, body).into_response();
     }
     if method == "initialize" {
         let sid = (!k.stateless).then(|| {

@@ -39,6 +39,25 @@ impl Bearer {
     pub fn redact(&self, text: &str) -> String {
         crate::github_app::redact(text, &[&self.0])
     }
+
+    /// `value` with the credential replaced by `<redacted>` in every
+    /// string it holds, at any depth: for a result that may echo a
+    /// request. Its shape and its keys stay as they are.
+    #[must_use]
+    pub fn redact_value(&self, value: Value) -> Value {
+        match value {
+            Value::String(text) => Value::String(self.redact(&text)),
+            Value::Array(items) => {
+                let items = items.into_iter().map(|v| self.redact_value(v)).collect();
+                Value::Array(items)
+            }
+            Value::Object(fields) => {
+                let fields = fields.into_iter().map(|(k, v)| (k, self.redact_value(v))).collect();
+                Value::Object(fields)
+            }
+            other => other,
+        }
+    }
 }
 
 impl fmt::Debug for Bearer {
@@ -64,6 +83,28 @@ impl Endpoint {
         match &self.bearer {
             Some(b) => b.redact(&text),
             None => text,
+        }
+    }
+
+    /// `value` with the bearer, if any, replaced by `<redacted>` in every
+    /// string it holds; see [`Bearer::redact_value`].
+    #[must_use]
+    pub fn redact_value(&self, value: Value) -> Value {
+        match &self.bearer {
+            Some(b) => b.redact_value(value),
+            None => value,
+        }
+    }
+
+    /// `reply` with the bearer, if any, replaced by `<redacted>` in its
+    /// result: a backend may echo a request in what it returns.
+    #[must_use]
+    pub fn redact_reply(&self, reply: Reply) -> Reply {
+        match reply {
+            Reply::Ok(value) => Reply::Ok(self.redact_value(value)),
+            Reply::ToolError(text) => Reply::ToolError(self.redact(text)),
+            Reply::NotSent(text) => Reply::NotSent(self.redact(text)),
+            Reply::Unknown => Reply::Unknown,
         }
     }
 }

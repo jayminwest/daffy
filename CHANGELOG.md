@@ -125,6 +125,10 @@ bullet with the area in bold.
   end; now a missing key raises `github_app_no_key` and a missing registry
   credential means a public image, as documented.
 
+### Security
+
+- **Gateway**: a `github-app` backend's token can no longer leak through a call: an HTTP error body is redacted before it is cut to 200 characters, so a token across the cut leaves no prefix, and a result that echoes the token comes back with `<redacted>` in every string it holds, at any depth. (daffy-fef66e)
+
 ## [0.1.0] - 2026-12-04
 
 ### Security
