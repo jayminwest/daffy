@@ -151,8 +151,13 @@ first: its Raised and Text are the newest alert of that path, its Code
 has the count of a repeat (`budget ×13`), its Ack acknowledges them all
 (`Ack 13`). A child's `budget` or `fleet_budget` alert of a code its
 ancestor has open folds into the ancestor's row, which shows the
-ancestor (daffy-aaf7d5). A line over it links `/alerts`, where every
-alert has its own row.
+ancestor (daffy-aaf7d5). While a fleet outage alert (`exe_api_down`,
+`fleet_silent`) is open, each agent's `agent_down`, `replication_lag`
+and `channel_down` fold under it too: its Code adds `+16` and its Text
+`16 folded: agent_down ×4, replication_lag ×8, channel_down ×4.`, and
+its Ack acknowledges those as well, so one outage is one row
+(daffy-3666cd). A line over it links `/alerts`, where every alert has
+its own row; on a phone the line of codes counts each open alert.
 
 ### Primitive pages (M9)
 

@@ -70,7 +70,8 @@ async fn a_stale_alert_goes_out_in_one_summary_not_as_a_live_push() {
 async fn a_backlog_drains_as_one_summary_push() {
     let mut w = World::new().await;
     w.def("pm").await;
-    let rows = [(Some("pm"), "agent_down"), (Some("pm"), "agent_down"), (None, "exe_api_down")];
+    // Codes a fleet outage alert would not fold under itself (daffy-3666cd).
+    let rows = [(Some("pm"), "budget"), (Some("pm"), "budget"), (None, "disk_low")];
     backlog(&mut w, Duration::from_mins(20), &rows).await;
     until("one push", async || w.pushes().len() == 1).await;
     tokio::time::sleep(Duration::from_millis(1200)).await;
@@ -78,8 +79,8 @@ async fn a_backlog_drains_as_one_summary_push() {
     let push = &w.pushes()[0];
     assert!(push.starts_with("daffy fleet: backlog\n"), "{push}");
     assert!(push.contains("3 alerts while fleetd was not pushing"), "{push}");
-    assert!(push.contains("pm agent_down x2"), "{push}");
-    assert!(push.contains("fleet exe_api_down"), "{push}");
+    assert!(push.contains("pm budget x2"), "{push}");
+    assert!(push.contains("fleet disk_low"), "{push}");
     let states: Vec<Value> =
         w.alerts().await.iter().map(|a| a["delivery"]["state"].clone()).collect();
     assert_eq!(states, [json!("late"), json!("late"), json!("late")]);

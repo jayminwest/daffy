@@ -265,7 +265,8 @@ Sources:
   `crash_loop` or `silent`, once fleetd has heard from the agent: a
   replica push, or any request since fleetd's start. An agent that is
   added but not yet provisioned shows `silent` and raises nothing), `budget`, `fleet_budget`, `replica_corrupt`,
-  `disk_low` on the fleet VM, `exe_api_down` (no agent: "Failures").
+  `disk_low` on the fleet VM, `exe_api_down` and `fleet_silent` (no
+  agent: "Failures").
 
 A `budget` or `fleet_budget` alert is about the caller's path, the agent
 or a child (`pm/verifier`): its row's `agent` and its push title
@@ -314,6 +315,20 @@ notify refuses a longer body, and a cut ends with `… (alert <seq> <agent>
 <code> cut: daffy fleet alerts)`, so the seq, agent and code survive it
 and the whole text stays in the row (daffy-b1f115).
 
+One integration outage is one push (daffy-3666cd). While a fleet outage
+alert is open (`exe_api_down`, or `fleet_silent` while every watched agent
+is down at once), an agent's `agent_down`, `replication_lag` and
+`channel_down` are recorded but not pushed: their delivery is `quiet`, and
+`agent_down`'s `ssh … systemctl status agentd` is the wrong step then,
+since no agent's own agentd is at fault. Every other alert still pushes: a
+`budget`, a `disk_low` or a `replica_corrupt` is not the outage. An agent
+that goes down while the fleet alert is open gets no `agent_down` row of
+its own; when the operator acks the fleet alert and the agent is still
+down, the watch raises its `agent_down` then. A new episode after the ack
+raises and pushes as usual. A `replication_lag` or `channel_down` recorded
+while the alert was open stays open in `daffy fleet alerts` and on the
+dashboard, folded under the fleet alert.
+
 The pusher walks the rows in seq order and pushes each once. A row the
 operator acked (`alert_acks`) before the pusher got to it is never
 pushed: its delivery is `acked` and the cursor moves past it. A row older
@@ -336,7 +351,8 @@ last `alert` row, so a restart does not raise it again early.
 through one core read (`fleet::supervision::listing`, daffy-e0d2d1): the
 `alert` rows and the `proc_push` rows, each with its delivery state
 (`alert_deliveries`: pending, failed, rejected, pushed, quiet, acked,
-late). A push row shows as `proc:<name>` with its run's status as the
+late; `quiet` is coalesced by `alert_quiet` or folded under a fleet outage
+alert). A push row shows as `proc:<name>` with its run's status as the
 code and its body as the text; it has no ack, so it is never open and
 `--open` does not list it.
 
@@ -351,6 +367,7 @@ The texts of fleetd's own alerts on the fleet (no agent):
 |---|---|
 | `disk_low` | `<data> has <n>% free. The limit is <diskAlert>.` |
 | `exe_api_down` | `fleetd cannot reach daffy-exe-api: VM and unit states are unknown, so a silent agent stays silent. Check the integration on the fleet VM (exe.dev integrations).` |
+| `fleet_silent` | `every agent stopped reaching fleetd at once (<names>): the fleetd integration is down, or the fleet VM's network. The agents' own agentd may be fine. Check the integration on the fleet VM (exe.dev integrations).` (daffy-3666cd) |
 | `tool_backend_down` | `backend <name> failed its refresh: <error>. Its catalog stays as it was. ` then, by the backend's `auth`: for `integration`, `Check its integration on the fleet VM (exe.dev integrations), then run daffy tools refresh <name>.`; for `github-app`, `Check its GitHub App auth on the fleet VM: the App key and installation (daffy.fleet.githubApp.appId, daffy github status), then run daffy tools refresh <name>.` (`fleetd/gateway.md`, "Refresh") |
 | `provider_down` | `upstream <upstream> has failed since <time> for <n> agents (<names>). Last error: <status> <upstream_error>. The agents wait and go on by themselves.` One per upstream outage, `supervision.provider_down_after` after its first failed call; the first call that answers acks it with the recovery (`fleetd/model-proxy.md`, "Provider down") |
 
@@ -460,7 +477,8 @@ Each option is the fleetd flag of the same name (`--vm-poll`,
 |---|---|
 | fleetd crash | systemd restarts it. Agents see unreachable and retry. Long-polls reconnect. |
 | fleet VM down | Agents keep their logs and run tool steps. Model calls wait. The operator gets no alerts: `notify` lives on the fleet VM. Post-MVP: a watcher of fleetd. |
-| `daffy-exe-api` fails | Status falls back to `silent` for silent agents. fleetd raises `exe_api_down` once per outage: the first failed call after one that answered. |
+| `daffy-exe-api` fails | Status falls back to `silent` for silent agents. fleetd raises `exe_api_down` once per outage: the first failed call after one that answered. While it is open, an agent's `agent_down`, `replication_lag` and `channel_down` are recorded but not pushed (daffy-3666cd). |
+| every agent silent at once | With two or more watched agents, when all of them are down in one look, fleetd raises one `fleet_silent` on the fleet instead of an `agent_down` per agent: no agent's own agentd is at fault. Each agent's `agent_down` surfaces when the operator acks `fleet_silent` and the agent is still down (daffy-3666cd). |
 | `notify` fails | The `alert` row stays. fleetd records the failure (the error and the try count) as the row's delivery and retries the push with backoff; `daffy fleet alerts` shows each row's delivery: `pending`, `failed`, `rejected`, `pushed`, `quiet`, `acked` or `late`. A push that arrived but whose record in `fleet.db` failed stays `pending`: fleetd tries the record again with backoff, not the push. Only a fleetd crash between a push and its record pushes it twice. |
 | the pusher cannot read or record | A read of the next row or a write of a delivery that fails writes one journal line per try (`alert_pusher: …`), and after 3 failures in a row raises `alert_push_stalled` on the fleet, at most one row per `alert_quiet`; the retries back off to 60 s. `daffy fleet status` shows the cursor's lag, so a stuck pusher is visible even before that alert (daffy-21a89e). |
 | `notify` refuses a push | A body over 1800 bytes is cut before the push (notify took 1962 bytes and refused 4324, checked live 2026-11-07); the cut ends with `… (alert <seq> <agent> <code> cut: daffy fleet alerts)`, so the operator can find the row in `daffy fleet alerts`, which has the whole text. A 4xx other than 408 or 429 cannot succeed on a retry: the pusher writes one journal line (`alert_pusher: notify refused a push for good: …`), records the row's delivery as `rejected` with the error, and moves past it, so one row never holds up the rows after it (an alert refused for its length held every push for 45 h, seen live 2026-11-07). A 408, a 429, a 5xx or no answer is transient: the row stays first in line and is tried again with backoff (daffy-b1f115). |
@@ -488,6 +506,17 @@ Each option is the fleetd flag of the same name (`--vm-poll`,
   `agent_down` is raised; once it has made a request, a silence raises one.
 - Given an agent that raises `poisoned`, then one `notify` push arrives
   with its text, and a fleetd restart does not push it again.
+- Given an open `exe_api_down` and an agent's `agent_down`,
+  `replication_lag` or `channel_down`, then that row is recorded with
+  delivery `quiet` and notify gets no push for it, while a `budget` or a
+  `disk_low` still pushes; once the operator acks `exe_api_down`, a new
+  one of them pushes as usual, and an agent still down raises its
+  `agent_down` again (daffy-3666cd).
+- Given two watched agents that stop reaching fleetd in one look, then
+  one `fleet_silent` is raised and no `agent_down`; after the operator acks
+  it, each agent still down raises its own (daffy-3666cd).
+- Given one agent down and no fleet outage alert, then its `agent_down`
+  pushes as usual (daffy-3666cd).
 - Given `notify` down, then the alert's delivery is `failed` with the
   error; once `notify` is back, it is `pushed`. A fleetd alert raised
   live is `pushed` (**live**: `vm-live` notify).
