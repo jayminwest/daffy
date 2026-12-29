@@ -62,9 +62,17 @@ The key was installed on 2026-12-01 (07:36). Run only the check below; if
 it already shows `root:root 600` and the BEGIN line, skip the install command.
 
 From the machine that holds the App's private key (`<key.pem>`, the
-file GitHub gave, `BEGIN RSA PRIVATE KEY`). The key goes over ssh's
-stdin, so no copy of it is left in a shell history or on disk but the
-one root file:
+file GitHub gave, `BEGIN RSA PRIVATE KEY`), a `daffy` with `daffy github
+key install` does it all: it checks the PEM, streams the key over ssh's
+stdin (no temp file on the VM), writes the file `root:root` `0600`,
+restarts fleetd and prints `daffy github status`:
+
+```sh
+daffy github key install <key.pem> --host exedev@my-fleet.exe.xyz
+```
+
+With an older CLI, the same by hand; the key goes over ssh's stdin, so no
+copy of it is left in a shell history or on disk but the one root file:
 
 ```sh
 ssh exedev@my-fleet.exe.xyz 'PATH=/run/wrappers/bin:/run/current-system/sw/bin:$PATH; sudo install -d -o root -g root -m 0755 /etc/daffy && sudo sh -c "umask 077; cat > /etc/daffy/github-app.pem" && sudo chown root:root /etc/daffy/github-app.pem && sudo chmod 0600 /etc/daffy/github-app.pem' < <key.pem>

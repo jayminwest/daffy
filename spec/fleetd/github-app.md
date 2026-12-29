@@ -1,8 +1,8 @@
 # fleetd/github-app
 
-**PROPOSED** (2026-11-30, ROADMAP R6, `open.md` Q1 option (b)). Not
-decided: treat as OPEN. Do not implement past it until the operator
-moves the rows of "Proposed decisions" to `decisions.md`.
+**PROPOSED** (2026-11-30, ROADMAP R6, `open.md` Q1 option (b)).
+`decisions.md` I1 and I2 decide it and close Q1; `README.md` and this
+line have not caught up, and the operator moves both.
 
 ## Purpose
 
@@ -30,15 +30,16 @@ the Slack secrets. Decided: I1 (`decisions.md`).
   copy of fleetd's data, a `fleet_events` row, a journal line, an
   alert, a Slack message, the repo, the Nix store or any agent VM.
 - Install and rotation: one command on the operator's machine,
-  `daffy github key install <file.pem>`. It sends the key over ssh to
+  `daffy github key install <file.pem>`. It checks the file is an RSA
+  private key in PEM, streams it over ssh's stdin to
   `exedev@my-fleet.exe.xyz` (the short name does not resolve off the
-  VM), writes `/etc/daffy/github-app.pem` (`root`, `0600`), restarts
-  fleetd and prints `daffy github status`. The fleet NixOS module creates
-  `/etc/daffy` (`systemd.tmpfiles.rules`: `d /etc/daffy 0755 root root -`).
-  Requirement (2026-12-01): no hand step on the VM beyond delivering the
-  key once. Rotation: a second key in the App's settings, the same
-  command, then delete the old key on GitHub.
-- Until that command exists (the first key, 2026-12-01): `scp` to
+  VM), writes `/etc/daffy/github-app.pem` (`root`, `0600`, no temp file on
+  the VM), restarts fleetd and prints `daffy github status`. The fleet
+  NixOS module creates `/etc/daffy` (`systemd.tmpfiles.rules`: `d
+  /etc/daffy 0755 root root -`). Requirement (2026-12-01): no hand step on
+  the VM beyond delivering the key once. Rotation: a second key in the
+  App's settings, the same command, then delete the old key on GitHub.
+- Before that command (the first key, 2026-12-01): `scp` to
   `exedev@my-fleet.exe.xyz`, `sudo install -d -o root -g root -m 0755
   /etc/daffy`, `sudo install -o root -g root -m 0600 ~/key.pem
   /etc/daffy/github-app.pem && shred -u ~/key.pem`.

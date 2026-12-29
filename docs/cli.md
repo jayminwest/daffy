@@ -246,6 +246,22 @@ installed (asked only while fleetd has the App's key) exits 5 with the
 hint. A grant that exists, or a revoke of no live grant, says so on stderr
 and exits 0.
 
+### GitHub (`daffy github`)
+
+`daffy github status` runs on the fleet VM (`spec/fleetd/github-app.md`,
+"Commands"). It shows the App id, whether the key loaded, the installation
+ids, the cached tokens (use, repos, `expires_at`) and the last mint error.
+
+| Command | Does | `--json` data |
+|---|---|---|
+| `daffy github status` | one `name: value` line per field, then a line per cached token | `{app_id, key_loaded, installations: [{owner, id}], tokens: [{use, owner, repositories, permissions, expires_at}], last_error}` |
+| `daffy github key install <file.pem> [--host <user@host>]` | on the operator's machine: checks the file is an RSA private key in PEM, streams it over ssh's stdin to `/etc/daffy/github-app.pem` (root, `0600`), restarts fleetd and prints `daffy github status`. The key is never an argument, a log line or an error | `{host, installed, status}` (`status_error` when the status call failed; the key is installed) |
+
+A file that is not a readable RSA private key in PEM exits 2, naming the file
+and never a byte of it. A failed `ssh`, or a failed restart, exits 1. A failed
+`daffy github status` after a good install is a warning and exits 0: the key
+is in.
+
 ### Files (`daffy files`)
 
 Read-only, on the VM where it runs, as your user: no socket, no agentd.
