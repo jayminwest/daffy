@@ -46,7 +46,7 @@ use serde::Serialize;
 
 use super::super::procedures::notify::{PROC_FAILED, ProcPush};
 use super::super::{Actor, AgentName, Alert, FleetDb, FleetError, FleetKind, Result};
-use super::acks;
+pub use super::acks::{FLEET_SILENT, FOLDED, OUTAGE};
 use crate::units::format_duration;
 use crate::{Seq, Timestamp};
 
@@ -61,20 +61,6 @@ pub const SUMMARY_MAX: usize = 200;
 
 /// The code of a backlog summary's push: `daffy fleet: backlog`.
 pub const BACKLOG: &str = "backlog";
-
-/// The code of fleetd's fleet alert for an outage of the exe.dev
-/// integration: the one alert a per-agent outage folds under
-/// (daffy-3666cd).
-pub const OUTAGE: &str = "exe_api_down";
-
-/// The code of the fleet alert for every watched agent silent at once
-/// (daffy-3666cd).
-pub const FLEET_SILENT: &str = "fleet_silent";
-
-/// The per-agent codes an open fleet outage alert ([`OUTAGE`],
-/// [`FLEET_SILENT`]) folds under it: recorded but not pushed
-/// (daffy-3666cd).
-pub const FOLDED: [&str; 3] = ["agent_down", "replication_lag", "channel_down"];
 
 /// The most agent-and-code groups one summary names; the rest are counted.
 const NAMED_MAX: usize = 12;
@@ -405,9 +391,7 @@ fn row_after(db: &Connection, after: i64, quiet: Duration, now: Timestamp) -> Re
     // own `agent_down` and the like, whose `ssh … systemctl status agentd`
     // is the wrong step then. The rows stay open in `daffy fleet alerts`
     // and the dashboard, folded under the fleet alert (daffy-3666cd).
-    if due.push && due.agent.is_some() && FOLDED.contains(&due.code.as_str()) {
-        due.push = !acks::outage_open(db)?;
-    }
+    due.push = due.push && !super::acks::folded_by_outage(db, due.agent.as_deref(), &due.code)?;
     Ok(Some(due))
 }
 

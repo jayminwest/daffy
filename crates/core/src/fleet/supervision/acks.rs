@@ -16,9 +16,22 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::SupError;
-use super::alerts;
 use crate::fleet::{Actor, Alert, FleetDb, FleetKind, FleetTx, Result};
 use crate::{Seq, Timestamp};
+
+/// The code of fleetd's fleet alert for an outage of the exe.dev
+/// integration: the one alert a per-agent outage folds under
+/// (daffy-3666cd).
+pub const OUTAGE: &str = "exe_api_down";
+
+/// The code of the fleet alert for every watched agent silent at once
+/// (daffy-3666cd).
+pub const FLEET_SILENT: &str = "fleet_silent";
+
+/// The per-agent codes an open fleet outage alert ([`OUTAGE`],
+/// [`FLEET_SILENT`]) folds under it: recorded but not pushed
+/// (daffy-3666cd).
+pub const FOLDED: [&str; 3] = ["agent_down", "replication_lag", "channel_down"];
 
 /// Kind `alert_acked`: the operator acknowledged the `alert` row
 /// `alert_seq`. The row's `agent` is the alert's.
@@ -188,11 +201,24 @@ pub fn outage_open(db: &Connection) -> Result<bool> {
                AND json_extract(e.payload, '$.code') IN (?1, ?2)
                AND NOT EXISTS (SELECT 1 FROM alert_acks a WHERE a.alert_seq = e.seq)
              LIMIT 1",
-            params![alerts::OUTAGE, alerts::FLEET_SILENT],
+            params![OUTAGE, FLEET_SILENT],
             |r| r.get(0),
         )
         .optional()?;
     Ok(found.is_some())
+}
+
+/// Whether an alert of `agent` with `code` folds under an open fleet outage
+/// alert (`daffy-3666cd`).
+///
+/// # Errors
+///
+/// SQLite failures.
+pub fn folded_by_outage(db: &Connection, agent: Option<&str>, code: &str) -> Result<bool> {
+    if agent.is_none() || !FOLDED.contains(&code) {
+        return Ok(false);
+    }
+    outage_open(db)
 }
 
 fn decode(seq: i64, payload: &str) -> Result<Alert> {

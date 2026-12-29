@@ -148,7 +148,7 @@ fn root(keys: &[(&str, &str)], i: usize) -> usize {
 
 /// Folds each agent's outage codes under an open fleet outage alert: one
 /// row for one outage, its Ack acknowledging them all (daffy-3666cd).
-fn under_outage<'a>(mut folds: Vec<Fold<'a>>) -> Vec<Fold<'a>> {
+fn under_outage(mut folds: Vec<Fold<'_>>) -> Vec<Fold<'_>> {
     let Some(at) = folds.iter().position(is_outage) else { return folds };
     let mut gone = vec![false; folds.len()];
     let (mut seqs, mut beneath) = (Vec::new(), Vec::new());
