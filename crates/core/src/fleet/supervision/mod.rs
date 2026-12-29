@@ -45,7 +45,7 @@ pub use operator::{
     AgentStarted, AgentStopped, OperatorOp, SupError, command, command_to, start, stop, stopped,
 };
 pub use poisoned::{Cleared, clear_poisoned};
-pub use status::{Inputs, Status, Unit, status};
+pub use status::{Inputs, Status, Unit, Waiting, status};
 
 /// The supervision feature's tables: the push cursor, the last push per
 /// agent and code, the agents whose last replica push was refused, and

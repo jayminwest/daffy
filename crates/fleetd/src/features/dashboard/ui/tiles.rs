@@ -19,6 +19,8 @@ pub(in crate::features::dashboard) enum Tone {
     Plain,
     /// Fine as it is: green (the kill switch off).
     Good,
+    /// A delay that needs no operator: amber (an upstream down).
+    Warn,
     /// Needs the operator: red, bold.
     Bad,
 }
@@ -28,6 +30,7 @@ impl Tone {
         match self {
             Self::Plain => "<b>",
             Self::Good => "<b class=\"grn\">",
+            Self::Warn => "<b class=\"amb\">",
             Self::Bad => "<b class=\"redb\">",
         }
     }

@@ -333,7 +333,10 @@ CREATE TABLE provider_down (        -- one row per upstream whose calls fail
 - `provider_down::outages(db)` is the read the dashboard's waiting view
   takes (`fleetd/dashboard.md`, "Agent status"): per upstream, its
   `since`, its alert seq, the agents whose calls failed in it and its last
-  error. `provider_down::is_down(db, upstream)` answers for one upstream.
+  error. `provider_down::is_down(db, upstream)` answers for one upstream,
+  and `provider_down::waiting(db, agent)` is one agent's wait on a down
+  upstream: the pinned upstream, the outage's `since` and its tries
+  (`fleetd/supervision.md`, "Agent status").
 
 ### Kill switch
 

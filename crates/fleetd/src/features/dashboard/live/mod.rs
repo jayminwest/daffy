@@ -113,6 +113,7 @@ async fn script() -> Response {
 
 /// The parts replaced on the Fleet page.
 const FLEET_PARTS: &[&str] = &[
+    "tile-upstream-down",
     "tile-agents",
     "tile-cost",
     "fleet-budget",

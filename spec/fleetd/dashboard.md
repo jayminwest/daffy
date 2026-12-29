@@ -121,19 +121,26 @@ A row for a status from `vm_<state>` to `rejected` has a red background.
 `held`, `paused` and `stopped` have a yellow one.
 
 `waiting` is not colored: it needs no one. Its Status cell says
-`WAITING on <upstream> since <time>` and the agent's Overview shows the
-retry count and the next try.
+`WAITING on <upstream> since <time>` and the agent's Overview has a
+Waiting field with the retry count and the next try (`3 tries, next try
+within 1m`). The wait is the agent's last `model_calls` row failing on
+the upstream it pinned (`fleetd/supervision.md`, "Agent status"); its
+`since` is that upstream's open `provider_down` outage, the tries are
+the agent's calls pinned to it since then, and the next try is within
+the backoff's ceiling (`core/step.md`, "Calls to fleetd").
 
 While a `provider_down` is open, the Fleet page's first tile is
 Upstream down (`<upstream> since <time>`, the count of waiting agents,
-the last error), in amber, and the Model page of each waiting agent
-marks the outage on its chart of model calls. The Alerts page lists the
-`provider_down` row with its agents; their `upstream_down` rows show
-delivery `quiet`.
+the last error, and `+N more` when more than one upstream is down), in
+amber, and the Model page of each waiting agent shows the outage in its
+Running fields (`anthropic since 5m (2 tries); next try within 1m`). The
+Alerts page lists the `provider_down` row with its agents; their
+`upstream_down` rows show delivery `quiet`.
 
 The summary above the table is a row of stat tiles
-(`fleetd/dashboard-design.md`, "Components"), not a table: Agents (the
-count, a segmented bar by status; any status but `working` and `idle`
+(`fleetd/dashboard-design.md`, "Components"), not a table: while an
+upstream is down, Upstream down first (above), then Agents (the count, a
+segmented bar by status; any status but `working`, `waiting` and `idle`
 needs attention), Cost of the last 24 h (a meter against the fleet
 budget, the budget under it, `of $100.00 budget`, so the meter reads
 without its form; `set budget` opens the Fleet budget form), Model calls of the
@@ -387,7 +394,9 @@ Context in bold.
 - **Running.** The prefix's model and thinking (from the head), the
   definition's `model` and `thinking` (a difference is `next
   compaction`), `max_tokens`, `cache_ttl`, `provider.upstream`, and
-  the upstreams the proxy answered with in the last 24 h.
+  the upstreams the proxy answered with in the last 24 h. An agent that
+  waits on a down upstream has an Outage field too: `<upstream> since
+  <time> (<n> tries); next try within <time>` (O26).
 - **Last 24 h.** One row for the agent and one per child that called
   (`model_calls` by path, the agent's subtree): calls, input tokens,
   cache read, cache write, output tokens, cache hit rate, cost. A total
@@ -1134,13 +1143,14 @@ is no number is the default; a number is clamped to 1 to 90.
   `/alerts` (nothing with none), "Need attention" (the red and
   yellow rows, each with its reason: the mark's reason, the time since
   the last contact of a `silent` agent, or the newest open alert),
-  "Working" (the first 5 working agents: last event, cost 24h), and the
-  count of the rest with a link "All N agents" that shows the hidden
-  part. The agent Overview's summary keeps status, VM, seq, lag, cost
-  and the marks' reasons, and its Control fieldset stacks under it, then
-  the five cells ("Overview"). Its heading has the status, and the page
-  ends with the send box `Message <a>` of the Trigger page ("The
-  dashboard channel"); a send goes to the Trigger page.
+  "Working" (the first 5 working agents, a wait on a down upstream among
+  them: last event, cost 24h), and the count of the rest with a link
+  "All N agents" that shows the hidden part. The agent Overview's
+  summary keeps status, the wait's tries and next try, VM, seq, lag,
+  cost and the marks' reasons, and its Control fieldset stacks under
+  it, then the five cells ("Overview"). Its heading has the status, and
+  the page ends with the send box `Message <a>` of the Trigger page
+  ("The dashboard channel"); a send goes to the Trigger page.
 - No request leaves fleetd's origin (`Content-Security-Policy`,
   `fleetd/auth.md`). Charts are in "Charts"; they need no script and no
   `style` attribute, so the policy stays as it is.

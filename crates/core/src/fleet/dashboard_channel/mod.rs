@@ -110,7 +110,7 @@ impl SendRefusal {
 pub fn arrival(status: &Status) -> &'static str {
     match status {
         Status::Idle => "the item wakes it now.",
-        Status::Working => "the item is delivered at the next step boundary.",
+        Status::Working | Status::Waiting(_) => "the item is delivered at the next step boundary.",
         Status::Paused => "the item waits in its inbox until it is resumed.",
         Status::Held => "the item waits in its inbox until it is released.",
         Status::Stopped => "the item waits in fleetd's queue until it is started.",

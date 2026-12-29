@@ -16,6 +16,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::calls::End;
 use crate::fleet::supervision::acks;
+use crate::fleet::supervision::status::Waiting;
 use crate::fleet::{Actor, Alert, FleetDb, FleetTx, Result};
 use crate::timefmt::{duration, rfc3339};
 use crate::{Seq, Timestamp};
@@ -43,6 +44,20 @@ pub struct Outage {
     pub agents: Vec<String>,
     pub last_status: Option<u16>,
     pub last_error: Option<String>,
+}
+
+impl Outage {
+    /// The newest failure as `<status> <error>` (`503 overloaded_error`),
+    /// or what there is of it: `unknown` with neither.
+    #[must_use]
+    pub fn failure(&self) -> String {
+        match (self.last_status, self.last_error.as_deref()) {
+            (Some(status), Some(error)) => format!("{status} {error}"),
+            (Some(status), None) => status.to_string(),
+            (None, Some(error)) => error.to_owned(),
+            (None, None) => "unknown".to_owned(),
+        }
+    }
 }
 
 /// The open outages, oldest first: the `provider_down` rows with the
@@ -101,6 +116,42 @@ pub fn is_down(db: &Connection, upstream: &str) -> rusqlite::Result<bool> {
         .query_row("SELECT 1 FROM provider_down WHERE upstream = ?1", [upstream], |r| r.get(0))
         .optional()?;
     Ok(found.is_some())
+}
+
+/// The wait of `agent` on a down upstream (`fleetd/supervision.md`, "Agent
+/// status"): its last `model_calls` row is an upstream-down failure of the
+/// upstream the call pinned, and the wait runs from that upstream's open
+/// outage, or from the call's start when no row is open. `None` when the
+/// last call has no pin, answered, failed another way, or answered from
+/// another upstream than the pin: a wait does not fix those.
+///
+/// # Errors
+///
+/// SQLite failures.
+pub fn waiting(db: &Connection, agent: &str) -> rusqlite::Result<Option<Waiting>> {
+    let row: Option<(Option<String>, Option<String>, Option<i64>, Option<String>, i64)> = db
+        .query_row(
+            "SELECT pinned, upstream, status, upstream_error, started_at FROM model_calls
+             WHERE agent = ?1 ORDER BY started_at DESC, id DESC LIMIT 1",
+            [agent],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .optional()?;
+    let Some((Some(pinned), upstream, status, error, started_at)) = row else { return Ok(None) };
+    if upstream.is_some_and(|served| served != pinned) {
+        return Ok(None);
+    }
+    let status = status.and_then(|s| u16::try_from(s).ok());
+    if !is_failure(status, error.as_deref()) {
+        return Ok(None);
+    }
+    let since = open(db, &pinned)?.map_or(Timestamp(started_at), |o| o.since);
+    let tries: i64 = db.query_row(
+        "SELECT COUNT(*) FROM model_calls WHERE agent = ?1 AND pinned = ?2 AND started_at >= ?3",
+        params![agent, pinned, since.as_millis()],
+        |r| r.get(0),
+    )?;
+    Ok(Some(Waiting { upstream: pinned, since, tries: u64::try_from(tries).unwrap_or(0) }))
 }
 
 /// Records the end of the call `id` in the transaction that writes its
