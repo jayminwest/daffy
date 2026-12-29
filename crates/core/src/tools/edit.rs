@@ -56,7 +56,7 @@ impl Tool for Edit {
 
     fn run(&self, input: &Value, ctx: &StepCtx<'_>) -> Result<Output, ToolError> {
         let input: Input = parse(input)?;
-        let path = ctx.resolve(&input.path);
+        let path = self.user.resolve(ctx.workdir, &input.path);
         let shown = path.display();
         if input.old.is_empty() {
             return Err(ToolError(format!("old is empty. Give the text in {shown} to replace.")));
@@ -72,7 +72,7 @@ impl Tool for Edit {
     /// stays present after the edit, so `new` present → `CannotTell`.
     fn verify(&self, input: &Value, ctx: &StepCtx<'_>) -> VerifyResult {
         let Ok(input) = parse::<Input>(input) else { return VerifyResult::CannotTell };
-        let path = ctx.resolve(&input.path);
+        let path = self.user.resolve(ctx.workdir, &input.path);
         let Ok(text) = self.user.read_text(&path) else { return VerifyResult::CannotTell };
         let has_old = !input.old.is_empty() && text.contains(&input.old);
         let has_new = text.contains(&input.new);

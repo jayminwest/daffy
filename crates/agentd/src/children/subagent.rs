@@ -1,8 +1,9 @@
 //! A subagent's half that its parent runs (`core/children.md`,
 //! "Subagent"): its data directory `<data>/children/<name>/` (`0710`,
-//! `agentd/vm.md`, "Paths"), its unit `daffy-child@<name>.service`, the
-//! save of its definition in fleetd, and the check of `agentd --parent`.
-//! The subagent itself is a full agentd on that directory.
+//! `agentd/vm.md`, "Paths"), its unit `daffy-child@<name>.service` and the
+//! stop of it with its subsessions, the save of its definition in fleetd,
+//! and the check of `agentd --parent`. The subagent itself is a full
+//! agentd on that directory.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use daffy_core::proxy::AGENT;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Subsessions, entries, make_dir_mode};
+use super::{Subsessions, entries, make_dir_mode, sub_unit};
 use crate::definition::Env;
 use crate::exit::{self, Exit};
 use crate::startup::DB;
@@ -66,13 +67,44 @@ impl Subsessions {
         self.runs(&unit(name))
     }
 
-    /// Stops subagent `name`'s unit; one that is gone is a success.
+    /// Stops subagent `name`'s unit, and before it the units of its running
+    /// subsessions (`core/children.md`, "Subagent", "End"): each of their
+    /// data directories gets `reason`, as [`Subsessions::end`] leaves it, so
+    /// that a poll of the subagent still gives its item `ended`, not `lost`.
+    /// A subsession that cannot be stopped is a line, and the others still
+    /// are: the subagent's own unit is stopped in any case.
     ///
     /// # Errors
     ///
-    /// The units refuse.
-    pub fn stop_subagent(&self, name: &str) -> std::io::Result<()> {
-        self.units.stop(&unit(name), self.user)
+    /// The units refuse the stop of its own unit.
+    pub fn stop_subagent(&self, name: &str, reason: &str) -> std::io::Result<Vec<String>> {
+        let notes = self.stop_subsessions(name, reason);
+        self.units.stop(&unit(name), self.user)?;
+        Ok(notes)
+    }
+
+    /// [`Subsessions::stop_subagent`]'s subsessions: each data directory
+    /// under `<data>/children/<name>/sub/` whose unit runs. A failure is a
+    /// line, and the next one is tried.
+    fn stop_subsessions(&self, name: &str, reason: &str) -> Vec<String> {
+        let dir = self.child_dir(name).join("sub");
+        let steps = match entries(&dir) {
+            Ok(steps) => steps,
+            Err(e) => return vec![format!("its subsessions: {e}")],
+        };
+        let mut notes = Vec::new();
+        for id in steps {
+            let unit = sub_unit(Some(name), id);
+            let ended = match self.runs(&unit) {
+                Ok(true) => self.end_at(&dir.join(id.to_string()), &unit, reason),
+                Ok(false) => Ok(()),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = ended {
+                notes.push(format!("subsession {name}/{id}: {e}"));
+            }
+        }
+        notes
     }
 
     /// Whether subagent `name`'s directory may go once fleetd has its log:

@@ -13,11 +13,12 @@ use daffy_core::fleet::dashboard::{
     self as core, Budget, Call, ModelView, PathUsage, Primitive, Subject,
 };
 use daffy_core::fleet::supervision::status::Usage;
+use daffy_core::fleet::supervision::{Status, Waiting};
 use daffy_core::units::{Usd, format_duration};
 use serde_json::Value as Json;
 
 use super::charts;
-use super::fleet_page::cache_cell;
+use super::fleet_page::{self, cache_cell};
 use super::heads::{self, Tab};
 use super::lists::when_html;
 use super::pages::{AgentPage, Pairs};
@@ -28,7 +29,7 @@ use super::ui::kv::{Item, KeyValues};
 use super::ui::notice::{Line, Look, para};
 use super::ui::table::{Row, RowState, Table};
 use super::ui::{self, Html, Value};
-use super::{primitives, who};
+use super::{primitives, views, who};
 use crate::Fleet;
 
 /// The Model page.
@@ -44,6 +45,14 @@ fn main(fleet: &Fleet, db: &FleetDb, s: &Subject, q: &Pairs) -> Result<Option<St
     let Some(mut main) = who::head(fleet, db, s, Tab::Model)? else { return Ok(None) };
     let opened = primitives::open(fleet, s.clone())?;
     let now = fleet.clock().now();
+    // A wait on a down upstream is the agent's, not a child's: the child's
+    // own page reads the same fleet state its parent's does.
+    let mut waiting: Option<Waiting> = None;
+    if s.child.is_none()
+        && let Status::Waiting(w) = views::agent_status(fleet, db, &s.agent)
+    {
+        waiting = Some(w);
+    }
     let view = match &opened {
         Some(o) => Some(
             core::model_view(&o.store, db.db(), &o.subject, &o.effective.def, now)
@@ -63,7 +72,7 @@ fn main(fleet: &Fleet, db: &FleetDb, s: &Subject, q: &Pairs) -> Result<Option<St
     let mut left = h2("Running");
     match &view {
         Some(v) => {
-            left.push(&running(v));
+            left.push(&running(v, waiting.as_ref(), now));
             let side = h2("Budget").then(&budget(&v.budget));
             left = ui::two_pane(&left, &side);
             left.push(&h2("Last 24 h"));
@@ -123,23 +132,32 @@ fn running_item(label: &str, prefix: Option<&str>, def: &str) -> Item {
 
 /// "Running" (`model-running`): model and thinking of the prefix and of the
 /// definition, `max_tokens`, `cache_ttl`, the upstream and those that
-/// answered in the last 24 h.
-fn running(v: &ModelView) -> Html {
+/// answered in the last 24 h, and the outage while the agent waits on a
+/// down upstream.
+fn running(v: &ModelView, waiting: Option<&Waiting>, now: Timestamp) -> Html {
     let prefix_thinking = v.prefix_model.as_ref().map(|_| thinking(v.prefix_thinking.as_ref()));
     let answered = if v.upstreams.is_empty() {
         "; no calls in the last 24 h".to_owned()
     } else {
         format!("; answered by {}", v.upstreams.join(", "))
     };
-    KeyValues::new(Some("model-running"))
-        .items([
-            running_item("Model", v.prefix_model.as_deref(), &v.model),
-            running_item("Thinking", prefix_thinking.as_deref(), &thinking(v.thinking.as_ref())),
-            Item::new("Upstream", Content::Prose, format!("{}{answered}", v.upstream)),
-            Item::new("max_tokens", Content::Status, v.max_tokens.to_string()),
-            Item::new("cache_ttl", Content::Status, format_duration(v.cache_ttl)),
-        ])
-        .render()
+    let mut items = vec![
+        running_item("Model", v.prefix_model.as_deref(), &v.model),
+        running_item("Thinking", prefix_thinking.as_deref(), &thinking(v.thinking.as_ref())),
+        Item::new("Upstream", Content::Prose, format!("{}{answered}", v.upstream)),
+        Item::new("max_tokens", Content::Status, v.max_tokens.to_string()),
+        Item::new("cache_ttl", Content::Status, format_duration(v.cache_ttl)),
+    ];
+    if let Some(w) = waiting {
+        let outage = format!(
+            "{} ({}); next try {}",
+            fleet_page::wait_cell(w, now),
+            fleet_page::tries(w),
+            fleet_page::next_try()
+        );
+        items.push(Item::new("Outage", Content::Prose, outage));
+    }
+    KeyValues::new(Some("model-running")).items(items).render()
 }
 
 /// One row of the usage table: its path, then the counts.

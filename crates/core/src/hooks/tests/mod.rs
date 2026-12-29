@@ -2,8 +2,12 @@
 //! `cmd = ["/bin/sh", "<script>"]` ([`sh_hook`]): macOS assesses a new
 //! executable on its first exec, which takes seconds while other builds
 //! write executables, longer than a hook's timeout (daffy-9d2b84);
-//! `/bin/sh` itself starts in milliseconds. The timeout test waits 3 s of
-//! wall time, because a process timeout is wall time.
+//! `/bin/sh` itself starts in milliseconds. A hook that a test expects to
+//! answer gets 60 s unless the test sets its own timeout: under load (a
+//! parallel build, `check:coverage`) a spawn can take seconds, and the 5 s
+//! default would kill a hook that was about to answer (daffy-12ca). The
+//! timeout test waits 3 s of wall time, because a process timeout is wall
+//! time; its hook sleeps 60 s, so no load can end the sleep first.
 
 mod gate;
 mod js;
@@ -86,8 +90,15 @@ fn hook(point: &str, name: &str, cmd: &str, more: &str) -> String {
 }
 
 /// The same, running `script` (a [`Fixture::script`]) as `/bin/sh <script>`:
-/// every test that runs a hook process uses it (see the module doc).
+/// every test that runs a hook process uses it (see the module doc). The hook
+/// times out at 60 s unless `more` sets its own: a test that wants a timeout
+/// sets one, and every other test must survive a spawn that load slows down.
 fn sh_hook(point: &str, name: &str, script: &str, more: &str) -> String {
+    let more = if more.contains("timeout =") {
+        more.to_owned()
+    } else {
+        format!("{more}\ntimeout = \"60s\"")
+    };
     format!("[[hooks.{point}]]\nname = \"{name}\"\ncmd = [\"/bin/sh\", \"{script}\"]\n{more}\n")
 }
 

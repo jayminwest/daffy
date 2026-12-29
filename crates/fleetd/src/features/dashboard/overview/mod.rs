@@ -64,8 +64,11 @@ fn page_main(
 }
 
 /// The summary's status: in capitals and bold, in the color of its row on
-/// the Fleet page (blue while working).
-pub(super) fn status_cell(status: &Status) -> Line {
+/// the Fleet page (blue while working). A wait names its upstream and age.
+pub(super) fn status_cell(status: &Status, now: daffy_core::Timestamp) -> Line {
+    if let Status::Waiting(w) = status {
+        return Line::new().bold(&format!("WAITING on {}", fleet_page::wait_cell(w, now)));
+    }
     let text = status.to_string().to_uppercase();
     match fleet_page::tone(status) {
         (Some(RowState::Bad), _) => Line::new().bold_tone(&text, Tone::Red),
@@ -77,7 +80,8 @@ pub(super) fn status_cell(status: &Status) -> Line {
 
 /// The summary's fields a phone shows (artboard `PhoneAgent`); the others
 /// are `wide`, and the sub-menu and the alert boxes show their gist.
-const NARROW: [&str; 7] = ["Status", "VM", "Seq", "Cost, 24 h", "Held", "Stopped", "Rejected"];
+const NARROW: [&str; 8] =
+    ["Status", "Waiting", "VM", "Seq", "Cost, 24 h", "Held", "Stopped", "Rejected"];
 
 /// The summary (`summary`): the agent's fields as a key-value list, those
 /// not in [`NARROW`] hidden on a phone.
@@ -98,7 +102,7 @@ fn summary(v: &AgentView, now: daffy_core::Timestamp) -> Html {
     };
     let text = |label, kind, value: String| (label, kind, Value::from(value));
     let mut items = vec![
-        ("Status", Kind::Status, Value::from(Html::from(status_cell(&r.view.status)))),
+        ("Status", Kind::Status, Value::from(Html::from(status_cell(&r.view.status, now)))),
         text("VM", Kind::Ident, r.view.vm.clone().unwrap_or_else(|| "-".into())),
         text(
             "Seq",
@@ -121,6 +125,11 @@ fn summary(v: &AgentView, now: daffy_core::Timestamp) -> Html {
         text("Inbox", Kind::Status, r.inbox.to_string()),
         text("Alerts", Kind::Prose, alerts_cell(&r.alerts)),
     ];
+    if let Status::Waiting(w) = &r.view.status {
+        let tries = fleet_page::tries(w);
+        let next = fleet_page::next_try();
+        items.insert(1, text("Waiting", Kind::Status, format!("{tries}, next try {next}")));
+    }
     for (label, why) in
         [("Held", &r.view.held), ("Stopped", &r.view.stopped), ("Rejected", &r.view.rejected)]
     {

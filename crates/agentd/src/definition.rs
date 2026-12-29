@@ -77,7 +77,10 @@ impl Source {
 /// Where agentd resolves `~`, checks hook owners and runs tools.
 #[derive(Debug, Clone)]
 pub struct Env {
-    /// `HOME`.
+    /// The home of the tool user: the `~` of a definition's paths
+    /// (`core/tools.md`, "Paths"). On a VM that is `agent`'s home, not
+    /// agentd's `HOME` (`/var/lib/daffy`), which the tool user cannot read
+    /// (`agentd/vm.md`).
     pub home: PathBuf,
     /// uids that may own a hook file. M0-M2: root and the operator, who is
     /// the agent's uid (`README.md`, "Security").
@@ -92,11 +95,11 @@ pub struct Env {
 }
 
 impl Env {
-    /// `HOME` of this process, the M0-M2 hook owners, `tool_user`, and
+    /// The tool user's home, the M0-M2 hook owners, `tool_user`, and
     /// systemd on Linux.
     #[must_use]
     pub fn of_process(tool_user: ToolUser) -> Self {
-        let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
+        let home = tool_user.home();
         let units: Option<Arc<dyn Units>> =
             if cfg!(target_os = "linux") { Some(Arc::new(crate::systemd::Systemd)) } else { None };
         let hook_owners = vec![0, nix::unistd::getuid().as_raw()];
@@ -113,13 +116,11 @@ impl Env {
         self.units.clone().map(|u| Jobs::new(u, data, output, self.tool_user))
     }
 
-    /// `path` with a leading `~` replaced by `HOME`.
+    /// `path` with a leading `~` replaced by the tool user's home
+    /// (`core/tools.md`, "Paths").
     #[must_use]
     pub fn expand(&self, path: &Path) -> PathBuf {
-        match path.strip_prefix("~") {
-            Ok(rest) => self.home.join(rest),
-            Err(_) => path.to_owned(),
-        }
+        daffy_core::files::expand(path, &self.home)
     }
 }
 
@@ -285,6 +286,27 @@ mod tests {
         let Source::Valid(l) = validate(BASE, None, &env()) else { panic!("not valid") };
         assert_eq!(l.def.state.path, PathBuf::from("/home/me/state.md"));
         assert_eq!(l.version, definition::version(BASE));
+    }
+
+    #[test]
+    fn a_tilde_is_the_tool_users_home_not_agentds() {
+        // On a VM agentd's HOME is `/var/lib/daffy`, which the tool user
+        // cannot read: a definition's `~` is the tool user's home, the one
+        // `daffy files` resolves `~` to (`core/tools.md`, "Paths").
+        let (uid, gid) = (nix::unistd::getuid(), nix::unistd::getgid());
+        let tool_user = ToolUser::Uid {
+            uid: uid.as_raw(),
+            gid: gid.as_raw(),
+            exec: Path::new("/nonexistent/daffy-tool-exec"),
+            io: Path::new("/nonexistent/agentd"),
+        };
+        let env = Env::of_process(tool_user);
+        assert_eq!(env.home, tool_user.home());
+        assert_eq!(env.expand(Path::new("~/s.md")), tool_user.home().join("s.md"));
+        // No tool user: the home of agentd itself, the user that runs the
+        // effects then.
+        let own = Env::of_process(ToolUser::Agentd);
+        assert_eq!(own.home, ToolUser::Agentd.home());
     }
 
     #[test]

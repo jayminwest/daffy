@@ -95,6 +95,38 @@ impl ToolUser {
         cmd.spawn()
     }
 
+    /// The home of this user: the `~` of a tool's path (`core/tools.md`,
+    /// "Paths"). For [`ToolUser::Uid`] the home in `/etc/passwd`, which is
+    /// what `daffy files` resolves `~` to when it runs as that user
+    /// (`fleetd/dashboard.md`, "Files"); for [`ToolUser::Agentd`] this
+    /// process's `HOME`, the home of the user that runs the effect. Never
+    /// agentd's `HOME` for a separate user: on a VM that is
+    /// `/var/lib/daffy`, which the tool user cannot read (`agentd/vm.md`). A
+    /// user with no home gets `/`.
+    #[must_use]
+    pub fn home(self) -> PathBuf {
+        match self {
+            Self::Agentd => {
+                let own = std::env::var_os("HOME").filter(|home| !home.is_empty());
+                own.map_or_else(|| passwd_home(nix::unistd::geteuid().as_raw()), PathBuf::from)
+            }
+            Self::Uid { uid, .. } => passwd_home(uid),
+        }
+    }
+
+    /// `path` as this user's tools use it (`core/tools.md`, "Paths"): a
+    /// leading `~` is [`ToolUser::home`], a relative path resolves against
+    /// `workdir`, and an absolute path stays as it is.
+    #[must_use]
+    pub fn resolve(self, workdir: &Path, path: &str) -> PathBuf {
+        let path = Path::new(path);
+        if path.starts_with("~") {
+            crate::files::expand(path, &self.home())
+        } else {
+            workdir.join(path)
+        }
+    }
+
     /// The text of the regular file at `path`, read as this user.
     pub(crate) fn read_text(self, path: &Path) -> Result<String, ToolError> {
         match self.io(FileOp::ReadText { path: path.to_owned() })? {
@@ -275,6 +307,12 @@ impl ToolUser {
             .map_err(|e| self.cannot(&format!("the file IO's answer is not valid: {e}")))?;
         answer.map_err(ToolError)
     }
+}
+
+/// The home of `uid` in `/etc/passwd`, or `/` if it has none: the `~` of a
+/// tool's path (`core/tools.md`, "Paths").
+fn passwd_home(uid: u32) -> PathBuf {
+    crate::files::home_of(uid).unwrap_or_else(|| PathBuf::from("/"))
 }
 
 /// Sets `no_new_privs` in the process of `cmd`, between its `fork` and its

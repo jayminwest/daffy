@@ -32,6 +32,11 @@ struct GitInfo {
 }
 ```
 
+`path` is the same path `daffy files` answers with for the same file: a
+tool's `~` is the tool user's home (`core/tools.md`, "Paths"), and
+`daffy files` runs as that user (`fleetd/dashboard.md`, "Files"), so a
+view and the page's `current`/`stale` mark are about one path.
+
 The log keeps every view forever. That is the provenance that human-spec
 asks for. The content follows the blob rules (`core/log.md`).
 

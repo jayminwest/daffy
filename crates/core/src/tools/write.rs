@@ -58,7 +58,7 @@ impl Tool for Write {
 
     fn run(&self, input: &Value, ctx: &StepCtx<'_>) -> Result<Output, ToolError> {
         let input: Input = parse(input)?;
-        let path = ctx.resolve(&input.path);
+        let path = self.user.resolve(ctx.workdir, &input.path);
         ctx.files.guard(&path, Some(input.content.as_bytes())).map_err(ToolError)?;
         let len = input.content.len();
         self.user.replace(&path, input.content, ctx.step_id, ctx.attempt)?;

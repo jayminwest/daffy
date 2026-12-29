@@ -63,7 +63,7 @@ impl Tool for Read {
 
     fn run(&self, input: &Value, ctx: &StepCtx<'_>) -> Result<Output, ToolError> {
         let input: Input = parse(input)?;
-        let path = ctx.resolve(&input.path);
+        let path = self.user.resolve(ctx.workdir, &input.path);
         let shown = path.display();
         let text = match self.user.read_file(&path)? {
             Content::Text(text) => text,

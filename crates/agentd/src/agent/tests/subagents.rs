@@ -4,15 +4,15 @@
 //! link over the two control sockets, and the pause cascade. systemd
 //! itself is proven by the NixOS VM tests.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use daffy_core::Seq;
-use daffy_core::background::FakeUnits;
+use daffy_core::background::{FakeUnits, SubUnit, UnitState, Units};
 use daffy_core::control::Request;
 use daffy_core::log::EventKind;
 use daffy_core::log::payloads::{InboxItem, PauseBy};
-use daffy_core::tools::{Output, PlainFiles, StepCtx, VerifyResult};
+use daffy_core::tools::{Output, PlainFiles, StepCtx, ToolUser, VerifyResult};
 use serde_json::{Value, json};
 
 use super::children::{git, outputs, repo};
@@ -21,7 +21,7 @@ use crate::agent::Agent;
 use crate::channels::cli::Control as _;
 use crate::channels::link;
 use crate::children::watch::{self, Watch};
-use crate::children::{Subsessions, log_of};
+use crate::children::{ENDED, Subsessions, log_of};
 use crate::definition::FILE;
 
 const UNIT: &str = "daffy-child@lead.service";
@@ -52,6 +52,18 @@ fn subs(h: &Harness) -> Subsessions {
 
 fn dir(h: &Harness) -> PathBuf {
     h.data().join("children").join("lead")
+}
+
+/// A subsession unit `unit` that runs, its data directory at `data`.
+fn running(h: &Harness, unit: &str, data: &Path) {
+    std::fs::create_dir_all(data).unwrap();
+    let sub = SubUnit {
+        name: unit.to_owned(),
+        data: data.to_owned(),
+        user: ToolUser::Agentd,
+        fleetd: None,
+    };
+    units(h).start_subsession(&sub).unwrap();
 }
 
 const CHILD: &str = "identity = \"You lead.\"\nmodel = \"m\"\nprovider.upstream = \"x\"\n\
@@ -251,6 +263,56 @@ async fn a_spawn_on_a_running_name_saves_a_new_version_and_an_ended_name_is_refu
     assert_eq!(units(&h).stops(), [UNIT]);
     let kinds: Vec<_> = subagent_events(&agent).iter().map(|(k, _)| *k).collect();
     assert_eq!(kinds, ["subagent_started", "subagent_started", "subagent_ended"]);
+}
+
+// core/children.md, "Subagent", "End": ending a subagent ends its running
+// subsessions, and no one else's.
+#[tokio::test(flavor = "multi_thread")]
+async fn end_child_ends_the_subagent_and_its_running_subsessions_only() {
+    let h = parent("");
+    let agent = turn(&h, &[("t0", "spawn_subagent", spawn("lead", CHILD))]).await;
+    let lead = dir(&h);
+    // Two of lead's subsessions run; a third directory's unit is gone.
+    for id in ["5", "6", "7"] {
+        std::fs::create_dir_all(lead.join("sub").join(id)).unwrap();
+    }
+    for id in ["5", "6"] {
+        let data = lead.join("sub").join(id);
+        running(&h, &format!("daffy-sub-lead-{id}"), &data);
+    }
+    // A sibling subagent's subsession, and one of the agent's own, run too.
+    let sibling = h.data().join("children/review/sub/9");
+    running(&h, "daffy-sub-review-9", &sibling);
+    let own_sub = h.data().join("sub/3");
+    running(&h, "daffy-sub-3", &own_sub);
+
+    let end = calls(&[("e1", "end_child", json!({"child": "lead", "reason": "done"}))]);
+    drop(agent);
+    let mut agent = h.try_start(&faux(vec![end, done()])).unwrap();
+    receive(&agent, "k2", "that is enough");
+    settle(&mut agent).await;
+
+    assert_eq!(outputs(&agent, "end_child"), [Ok("ended lead".to_owned())]);
+    assert_eq!(
+        units(&h).stops(),
+        ["daffy-sub-lead-5", "daffy-sub-lead-6", UNIT],
+        "its subsessions, then its own unit"
+    );
+    for name in ["daffy-sub-review-9", "daffy-sub-3"] {
+        let state = units(&h).state(name, ToolUser::Agentd).unwrap();
+        assert_eq!(state, UnitState::Running, "{name}");
+    }
+    // Each stopped subsession holds the reason, so a poll of lead that still
+    // ran would give its item `ended`, not `lost`.
+    for id in ["5", "6"] {
+        let file = lead.join("sub").join(id).join(ENDED);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{\"reason\":\"done\"}");
+    }
+    assert!(!lead.join("sub/7").join(ENDED).exists(), "a unit that is gone is not ended");
+    assert!(!sibling.join(ENDED).exists(), "a sibling's subsession");
+    assert!(!own_sub.join(ENDED).exists(), "the agent's own subsession");
+    let kinds: Vec<_> = subagent_events(&agent).iter().map(|(k, _)| *k).collect();
+    assert_eq!(kinds, ["subagent_started", "subagent_ended"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

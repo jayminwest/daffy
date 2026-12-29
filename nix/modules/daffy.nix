@@ -10,26 +10,13 @@ let
   data = "/var/lib/daffy";
   fleetData = "/var/lib/fleetd";
   uids = { daffy = 900; agent = 901; fleetd = 902; };
-  # agentd/vm.md, "How a tool runs as agent": agentd has no capability.
-  # Only daffy-tool-exec can drop to the tool user, and agentd reads the
-  # tool user's files and kills its processes through it. The bounding set
-  # keeps CAP_SETUID and CAP_SETGID (and CAP_SETPCAP, for the NixOS wrapper)
-  # only so that the wrapper's file capabilities take effect.
-  bounding = "CAP_SETUID CAP_SETGID CAP_SETPCAP";
-  # Group daffy runs daffy-tool-exec; the tool user's group lets hooks enter
-  # tools.workdir (/home/agent, 0750), their working directory. Tools enter
-  # it as the tool user (daffy-tool-exec, after its drop), so it may be 0700.
-  groups = "daffy ${cfg.toolUser}";
+  # agentd's own settings, which daffy-child@ has too (children.nix): a
+  # subagent is a full agentd (agentd/vm.md, "Units").
+  agentdUnit = import ../agentd-unit.nix { inherit pkgs cfg; };
+  inherit (agentdUnit) bounding groups toolPath;
   # agentd's TOOL_EXEC and JOB_OUTPUT (crates/agentd/src/lib.rs).
   toolExec = "/run/wrappers/bin/daffy-tool-exec";
   jobOutput = "/var/lib/daffy-bg";
-  # The `bash` tool and background jobs get agentd's PATH. systemd-run and
-  # systemctl start and hold background jobs (core/step.md). getent: a tool
-  # resolves names (agentd/vm.md, invariant 4).
-  toolPath = with pkgs; [
-    bashInteractive coreutils findutils gnugrep gnused gawk diffutils gnutar gzip
-    which procps util-linux git curl systemd getent
-  ];
   # The binary whose version daffy-deploy prints.
   roleBinary = if cfg.role == "fleet" then "fleetd" else "agentd";
   # parse_duration's form (core::units): "90s", "10m", "1h30m".
@@ -436,24 +423,12 @@ in
           StartLimitIntervalSec = cfg.startLimit.intervalSec;
           StartLimitBurst = cfg.startLimit.burst;
         };
-        serviceConfig = {
-          User = "daffy";
-          # agentd.sock (0660) takes the process's group: daffy-op, so the
-          # operator can connect; agentd checks the peer uid on top. As fleetd.
-          Group = "daffy-op";
-          SupplementaryGroups = groups;
+        # Every setting but ExecStart: nix/agentd-unit.nix, which daffy-child@
+        # takes too (agentd/vm.md, "Units").
+        serviceConfig = agentdUnit.serviceConfig // {
           ExecStart = "${cfg.package}/bin/agentd --data ${data} --tool-user ${cfg.toolUser}"
             + " --operator ${cfg.operatorUser}"
             + " --fleetd ${utils.escapeSystemdExecArg cfg.fleetdUrl}";
-          CapabilityBoundingSet = bounding;
-          Restart = "always";
-          RestartSec = cfg.restartSec;
-          RestartPreventExitStatus = "3 5 6 7";
-          # SIGTERM to agentd only: background jobs are their own units (O8).
-          KillMode = "mixed";
-          # loop.stop_grace (default 10s) + 10s.
-          TimeoutStopSec = "20s";
-          UMask = "0077";
         };
       };
 

@@ -17,6 +17,26 @@ fn a_fake_adapter_with_no_threads_passes_the_contract() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
+/// A rerun channel's `verify` always says `NotHappened`, as `dashboard`'s
+/// does: the suite holds it to that and to a clean rerun, not to one message.
+#[test]
+fn a_fake_rerun_adapter_passes_the_contract() {
+    let failures = run(|| Fx::rerun(Faults::BlindVerify));
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn a_rerun_adapter_that_claims_happened_fails_the_rerun_checks() {
+    let failures = run(|| Fx::rerun(Faults::ClaimsHappened));
+    for check in [
+        "a send that reruns with the same step_id gives one message",
+        "a kill after the medium accepts gives Ok verified",
+    ] {
+        assert!(failures.iter().any(|f| f.starts_with(check)), "{check} not in {failures:#?}");
+    }
+    assert_eq!(failures.len(), 2, "{failures:#?}");
+}
+
 /// The checks that `faults` fails, by their spec test names.
 fn failed(faults: Faults) -> Vec<String> {
     run(|| Fx::slack(faults))

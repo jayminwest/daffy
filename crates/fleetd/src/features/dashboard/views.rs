@@ -13,6 +13,7 @@ use daffy_core::fleet::supervision::{self as sup, status};
 use daffy_core::fleet::{AgentName, FleetDb};
 use daffy_core::log::Event;
 use daffy_core::proxy::calls;
+use daffy_core::proxy::provider_down::{self, Outage};
 use daffy_core::replica::read::{self, LogFilter};
 use daffy_core::units::Usd;
 use daffy_core::{Seq, Timestamp, replica};
@@ -46,6 +47,9 @@ pub(super) struct FleetView {
     pub budget: Option<Usd>,
     /// Every open alert, of the agents and the fleet, oldest first.
     pub alerts: Vec<Open>,
+    /// The open upstream outages (`provider_down`), oldest first: the first
+    /// is the page's first tile.
+    pub outages: Vec<Outage>,
     /// In the status order, then by name: agents that need the operator first.
     pub agents: Vec<AgentRow>,
 }
@@ -100,6 +104,7 @@ pub(super) fn fleet_view(fleet: &Fleet, db: &FleetDb) -> Result<FleetView, Error
         kill_switch: sup::kill_switch(db.db()).map_err(|e| error_body(&e))?,
         budget: calls::fleet_budget(db.db()).map_err(|e| error_body(&e.into()))?,
         alerts: acks::open(db.db(), None).map_err(|e| error_body(&e))?,
+        outages: provider_down::outages(db.db()).map_err(|e| error_body(&e.into()))?,
         agents,
     })
 }

@@ -216,7 +216,7 @@ fleetd derives one status per agent, in this order (the first that holds):
 | `rejected` | the agent's last request got 409 other than `behind`; a `diverged` to a resend (`after.seq` below `replicated_seq`) counts only if no push is accepted within 2 s, as agentd may go on from fleetd's row (`agentd/replication.md`, "Push" step 4) |
 | `held` | in `holds` |
 | `paused` | the replica's projection says paused |
-| `waiting` | a step is in flight in the replica, and the agent's last `model_calls` row is an upstream failure of class upstream down (`core/provider.md`, "Errors"): a status of 429, 500, 502-504 or 529 with `x-daffy-upstream`, or an `upstream_error` |
+| `waiting` | a step is in flight in the replica, and the agent's last `model_calls` row is an upstream failure of class upstream down (`core/provider.md`, "Errors"): a status of 429, 500, 502-504 or 529 with `x-daffy-upstream`, or an `upstream_error`, and no answer from another upstream than the pin. A row with no `pinned` names no upstream, so it is no wait. The wait carries the pinned upstream, the outage's `since` (`provider_down`, or the call's start with no row) and the agent's tries since then (`provider_down::waiting`) |
 | `working` | a step is in flight in the replica |
 | `idle` | else |
 

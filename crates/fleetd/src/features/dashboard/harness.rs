@@ -76,7 +76,7 @@ fn read(
 /// The parts of every Harness page, an agent's or a child's: the loop,
 /// the hooks and the plug-ins. A child's has no Clear.
 pub(super) fn body(s: &Subject, h: &HarnessView, def: &Definition, now: Timestamp) -> Html {
-    looped(s, h).then(&hooks(&who::base(s), &h.hooks, now)).then(&plugins(def))
+    looped(s, h, now).then(&hooks(&who::base(s), &h.hooks, now)).then(&plugins(def))
 }
 
 /// `v`; more than one line: its first, which opens to the whole as a
@@ -123,9 +123,12 @@ fn runtime(h: &HarnessView, v: &View, now: Timestamp) -> Html {
 /// "Loop" (`harness-loop`): the status and the pause, the steps of this
 /// turn of `limits.turn_steps`, `loop.max_parallel`, and each poisoned step
 /// with its Clear (an agent's: a child's is read only).
-fn looped(s: &Subject, h: &HarnessView) -> Html {
+fn looped(s: &Subject, h: &HarnessView, now: Timestamp) -> Html {
     let base = who::base(s);
-    let status = h.status.as_ref().map_or_else(|| Line::new().markup(&ui::absent()), status_cell);
+    let status = h
+        .status
+        .as_ref()
+        .map_or_else(|| Line::new().markup(&ui::absent()), |st| status_cell(st, now));
     let pause = h.pause.as_ref().map_or_else(
         || Line::new().text(", not paused"),
         |p| {
