@@ -68,6 +68,7 @@ impl OpenRouter {
         attempt: u32,
     ) -> Result<Response, ProviderError> {
         let deadline = Instant::now() + self.cfg.total_timeout;
+        let (idle, total) = (self.cfg.idle_timeout, self.cfg.total_timeout);
         let url = format!("{}/messages", self.cfg.base_url.trim_end_matches('/'));
         let post = self
             .http
@@ -82,7 +83,7 @@ impl OpenRouter {
             }
         };
         let sent = post.body(body).send();
-        let mut resp = within(deadline, self.cfg.idle_timeout, sent)
+        let mut resp = within(deadline, idle, total, sent)
             .await?
             .map_err(|e| ProviderError::Transport(format!("POST {url}: {}", source_chain(&e))))?;
         let status = resp.status();
@@ -94,7 +95,7 @@ impl OpenRouter {
         let mut chunks = HttpChunks(&mut resp);
         if refused || !status.is_success() {
             let mut body = Vec::new();
-            while let Some(c) = within(deadline, self.cfg.idle_timeout, chunks.next()).await?? {
+            while let Some(c) = within(deadline, idle, total, chunks.next()).await?? {
                 body.extend_from_slice(&c);
             }
             let (status, body) = (status.as_u16(), String::from_utf8_lossy(&body));
@@ -104,7 +105,7 @@ impl OpenRouter {
                 (false, None) => ProviderError::from_fleetd(status, upstream, retry_after, &body),
             });
         }
-        let response = read_stream(&mut chunks, self.cfg.idle_timeout, deadline).await?;
+        let response = read_stream(&mut chunks, idle, total, deadline).await?;
         check_upstream(pinned, response)
     }
 }
@@ -134,23 +135,35 @@ impl Chunks for HttpChunks<'_> {
 }
 
 /// Read and join a whole stream. Each chunk must come within `idle`, and the
-/// stream must end by `deadline`. Otherwise: `Transport`.
+/// stream must end by `deadline`. A chunk that does not come in time is
+/// `Transport`; a call still open is a `TotalTimeout`, whose phase is
+/// `Streaming` once events had come.
 pub(crate) async fn read_stream(
     chunks: &mut impl Chunks,
     idle: Duration,
+    total: Duration,
     deadline: Instant,
 ) -> Result<Response, ProviderError> {
     let mut joiner = Joiner::default();
-    while let Some(chunk) = within(deadline, idle, chunks.next()).await?? {
+    let mut streaming = false;
+    loop {
+        let next = match within(deadline, idle, total, chunks.next()).await {
+            Ok(next) => next?,
+            Err(e) => return Err(e.while_streaming(streaming)),
+        };
+        let Some(chunk) = next else { break };
+        streaming = true;
         joiner.push(&chunk)?;
     }
     joiner.finish()
 }
 
-/// Run `f` with the idle and total timeouts. Either one gives `Transport`.
+/// Run `f` with the idle and total timeouts: no event for `idle` is
+/// `Transport`, a call still open at `deadline` is a `TotalTimeout`.
 async fn within<F: Future>(
     deadline: Instant,
     idle: Duration,
+    total: Duration,
     f: F,
 ) -> Result<F::Output, ProviderError> {
     match timeout_at(deadline, timeout(idle, f)).await {
@@ -159,7 +172,7 @@ async fn within<F: Future>(
             "no stream event for {}s (provider.idle_timeout)",
             idle.as_secs()
         ))),
-        Err(_) => Err(ProviderError::Transport("the call ran past provider.total_timeout".into())),
+        Err(_) => Err(ProviderError::total_timeout(total)),
     }
 }
 

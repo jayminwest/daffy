@@ -10,11 +10,19 @@ use crate::log::NewEvent;
 use crate::log::payloads::{
     AgentPaused, AlertCode, InboxDelivered, ModelInput, Outcome, PauseBy, StepKind,
 };
-use crate::provider::ProviderError;
+use crate::provider::{ProviderError, TimeoutPhase};
 use crate::step::ModelRequest;
 
 fn down() -> Result<Response, ProviderError> {
     Err(ProviderError::Transport("connect refused".into()))
+}
+
+/// A call that runs past `provider.total_timeout` with its stream running.
+fn timed_out() -> Result<Response, ProviderError> {
+    Err(ProviderError::TotalTimeout {
+        timeout: Duration::from_mins(15),
+        phase: TimeoutPhase::Streaming,
+    })
 }
 
 fn upstream(status: u16) -> Result<Response, ProviderError> {
@@ -200,6 +208,26 @@ fn six_responses_from_another_upstream_end_the_step_as_error_and_pause_after_5_r
     );
     assert_eq!(fx.lines().len(), 1);
     assert!(fx.lines()[0].starts_with("alert paused: agent paused by agentd: model step 1 failed"));
+}
+
+#[test]
+fn a_call_that_always_runs_past_total_timeout_pauses_after_model_retries_and_names_it() {
+    let mut fx = Fixture::new();
+    // More calls than retries: a step that looped would run out of script.
+    let ran = model(&mut fx, (0..20).map(|_| timed_out()).collect());
+    assert_eq!(ran.completed.outcome, Outcome::Error);
+    let retries = u32::try_from(fx.sleep.waits().len()).unwrap();
+    assert_eq!(retries, fx.def.limits.model_retries, "a total timeout is bounded");
+    let StepOutput::Failed { error } = &ran.completed.output else { panic!("no failure") };
+    assert!(error.contains("provider.total_timeout"), "{error}");
+    let gave_up = format!("(gave up after {} retries)", fx.def.limits.model_retries);
+    assert!(error.contains(gave_up.as_str()), "{error}");
+    assert_eq!(pauses(&fx).len(), 1);
+    assert_eq!(pauses(&fx)[0].by, PauseBy::Agentd);
+    assert!(pauses(&fx)[0].reason.contains("provider.total_timeout"), "{}", pauses(&fx)[0].reason);
+    assert_eq!(alerts(&fx), [AlertCode::Paused]);
+    assert!(fx.lines()[0].contains("provider.total_timeout"), "{}", fx.lines()[0]);
+    assert_eq!(fx.attempts(Seq(1)), [1], "a retry is not a new attempt");
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! Provider errors and the only map from an HTTP status to a class
 //! (`spec/core/provider.md`, "Errors"). `core/step.md` says what each class does.
 
+use std::fmt;
 use std::time::Duration;
 
 /// The longest error body kept, in bytes. A larger body is cut.
@@ -19,10 +20,21 @@ const THINKING_HINT: &str = "The provider refused the request over `thinking`: t
 /// A failed model call.
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
-    /// No complete HTTP response: connect failure, broken stream, idle or
-    /// total timeout.
+    /// No complete HTTP response: connect failure, broken stream, or no
+    /// stream event for `provider.idle_timeout`. The whole call running past
+    /// `provider.total_timeout` is its own error, [`ProviderError::TotalTimeout`].
     #[error("model call got no complete response: {0}. agentd retries with backoff")]
     Transport(String),
+    /// The call ran past `provider.total_timeout` (`core/provider.md`,
+    /// "Streaming"). The provider is slow, not down: the same request takes
+    /// the same time, so a retry from the start bills every try. The step
+    /// counts it toward `limits.model_retries` and pauses when they run out.
+    #[error(
+        "model call ran past provider.total_timeout ({timeout:?}), {phase}: the same request \
+         takes the same time, so agentd retries it up to limits.model_retries times, not without \
+         limit. Raise provider.total_timeout or check the model's speed"
+    )]
+    TotalTimeout { timeout: Duration, phase: TimeoutPhase },
     /// The upstream is overloaded or failing: 429, 500, 529, 502-504 from the
     /// upstream, or an `error` event in the stream whatever its status
     /// (`decisions.md`, O26).
@@ -45,6 +57,26 @@ pub enum ProviderError {
     /// fleetd refused the call (M3).
     #[error("fleetd refused the model call: {reason}")]
     Refused { reason: String },
+}
+
+/// What a call was doing when `provider.total_timeout` fired
+/// (`core/provider.md`, "Streaming"): the provider is slow either way, but a
+/// stream that was running is certainly not an outage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimeoutPhase {
+    /// No response had come: the request or the connection hung.
+    NoResponse,
+    /// The stream had sent events: the model is slow, not the network.
+    Streaming,
+}
+
+impl fmt::Display for TimeoutPhase {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NoResponse => "with no response",
+            Self::Streaming => "while the stream was running",
+        })
+    }
 }
 
 /// What the step does with an error (`core/step.md`, "Calls to fleetd").
@@ -70,7 +102,7 @@ impl ProviderError {
         match self {
             Self::Transport(_) => ErrorClass::Unreachable,
             Self::UpstreamDown { .. } => ErrorClass::UpstreamDown,
-            Self::Upstream { .. } => ErrorClass::UpstreamFails,
+            Self::TotalTimeout { .. } | Self::Upstream { .. } => ErrorClass::UpstreamFails,
             Self::Rejected { .. } => ErrorClass::Rejected,
             Self::Refused { .. } => ErrorClass::Refused,
         }
@@ -81,9 +113,31 @@ impl ProviderError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Transport(_) => "transport",
+            Self::TotalTimeout { .. } => "total_timeout",
             Self::UpstreamDown { .. } | Self::Upstream { .. } => "upstream",
             Self::Rejected { .. } => "rejected",
             Self::Refused { .. } => "refused",
+        }
+    }
+
+    /// A call that ran past `provider.total_timeout` with no response yet:
+    /// [`TimeoutPhase::NoResponse`]. `read_stream` makes it
+    /// [`TimeoutPhase::Streaming`] once events had come.
+    #[must_use]
+    pub(super) fn total_timeout(timeout: Duration) -> Self {
+        Self::TotalTimeout { timeout, phase: TimeoutPhase::NoResponse }
+    }
+
+    /// The same error, with a total timeout's phase set to
+    /// [`TimeoutPhase::Streaming`] when events had come before it fired. Any
+    /// other error is unchanged.
+    #[must_use]
+    pub(super) fn while_streaming(self, streaming: bool) -> Self {
+        match self {
+            Self::TotalTimeout { timeout, .. } if streaming => {
+                Self::TotalTimeout { timeout, phase: TimeoutPhase::Streaming }
+            }
+            other => other,
         }
     }
 
@@ -255,6 +309,14 @@ mod tests {
         let all = [
             (ProviderError::Transport("x".into()), "transport", ErrorClass::Unreachable),
             (
+                ProviderError::TotalTimeout {
+                    timeout: Duration::from_mins(15),
+                    phase: TimeoutPhase::Streaming,
+                },
+                "total_timeout",
+                ErrorClass::UpstreamFails,
+            ),
+            (
                 ProviderError::UpstreamDown { status: 503, retry_after: None, body: "busy".into() },
                 "upstream",
                 ErrorClass::UpstreamDown,
@@ -275,6 +337,27 @@ mod tests {
             assert_eq!(err.code(), code);
             assert_eq!(err.class(), class);
         }
+    }
+
+    #[test]
+    fn a_total_timeout_names_the_setting_and_the_phase() {
+        let timeout = Duration::from_mins(15);
+        let streaming = ProviderError::TotalTimeout { timeout, phase: TimeoutPhase::Streaming };
+        assert_eq!(streaming.class(), ErrorClass::UpstreamFails);
+        assert_eq!(streaming.code(), "total_timeout");
+        let text = streaming.to_string();
+        assert!(text.contains("provider.total_timeout"), "{text}");
+        assert!(text.contains("(900s)"), "{text}");
+        assert!(text.contains("while the stream was running"), "{text}");
+        assert!(text.contains("limits.model_retries"), "{text}");
+        let quiet = ProviderError::TotalTimeout { timeout, phase: TimeoutPhase::NoResponse };
+        let words = quiet.to_string();
+        assert!(words.contains("with no response"), "{words}");
+        assert_eq!(quiet.class(), ErrorClass::UpstreamFails);
+        assert!(quiet.brief().contains("provider.total_timeout"), "{}", quiet.brief());
+        assert_eq!(ProviderError::Transport("x".into()).while_streaming(true).code(), "transport");
+        let upgraded = quiet.while_streaming(true);
+        assert!(upgraded.to_string().contains("while the stream was running"), "{upgraded}");
     }
 
     #[test]

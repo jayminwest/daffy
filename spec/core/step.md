@@ -91,7 +91,7 @@ class is in `core/provider.md`, "Errors".
 | unreachable | The step stays in flight. agentd retries with backoff: 1 s, doubled each time, ceiling 60 s, no limit. After `limits.fleetd_wait`, agentd raises `fleetd_unreachable` once per outage. |
 | upstream down | The provider is overloaded or failing (`decisions.md`, O26). The step stays in flight. agentd retries with the same backoff and no limit; a `retry-after` sets the next wait, up to the ceiling. After `limits.upstream_wait`, agentd raises `upstream_down` once per outage. No pause: the first `Ok` answer completes the step, and the agent goes on. |
 | refused | No retry. The step completes as `Blocked` with fleetd's reason. agentd pauses the agent with by `Fleetd` until fleetd sends resume. |
-| upstream fails | An answer that waiting does not fix: a response from an upstream other than the pin, or a status that no other class names. Retry with the same backoff, at most `limits.model_retries` times. Then the step completes as `Error`, and agentd pauses the agent with by `Agentd`. |
+| upstream fails | An answer that waiting does not fix: a response from an upstream other than the pin, a status that no other class names, or a call that ran past `provider.total_timeout` (`core/provider.md`, "Streaming"). Retry with the same backoff, at most `limits.model_retries` times. Then the step completes as `Error`, and agentd pauses the agent with by `Agentd`. For a total timeout, the error and the `paused` alert name `provider.total_timeout`, so the operator raises it or looks at the model's speed. |
 | rejected | No retry. The step completes as `Error`, and agentd pauses the agent with by `Agentd`. A rejected request is a bug in agentd, a context that the provider refuses (`core/compaction.md`, "Emergency"), or a definition field that the model does not take: when the refusal names `thinking`, the `paused` alert points at the definition's `thinking` field, which is the provider's and depends on the model (`core/context.md`). |
 
 An outage of a class runs from its first failed call to the next call
@@ -311,6 +311,10 @@ Updates use the crash path. Background jobs thus survive a deploy.
 - Given an upstream outage, then a connect failure, then upstream 503s
   again past `limits.upstream_wait`, then the log has two `upstream_down`
   alerts.
+- Given a model call that always runs past `provider.total_timeout`, then
+  the step is `Error` after `limits.model_retries` retries with one
+  `step_started`, the agent is paused by `Agentd`, and the `paused` alert
+  names `provider.total_timeout`.
 - Given an upstream outage and an operator pause, then no try starts
   after the pause, and the step reruns at the resume.
 - Given 6 responses in a row from an upstream other than the pin, then

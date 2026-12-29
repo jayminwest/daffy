@@ -26,7 +26,7 @@ use serde_json::value::RawValue;
 use crate::Seq;
 
 pub use config::{ApiKey, CacheTtl, KEY_VAR, ProviderConfig, takes_key, upstream_matches};
-pub use error::{ErrorClass, ProviderError};
+pub use error::{ErrorClass, ProviderError, TimeoutPhase};
 pub use fixture::{Faux, Record, Replay, Script};
 pub use openrouter::OpenRouter;
 pub use serialize::{

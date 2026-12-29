@@ -9,7 +9,7 @@ use tokio::time::Instant;
 
 use super::super::openrouter::{Chunks, read_stream};
 use super::super::sse::join;
-use super::super::{ErrorClass, ProviderError, StopReason};
+use super::super::{ErrorClass, ProviderError, StopReason, TimeoutPhase};
 
 const RECORDED: &str = include_str!("../testdata/thinking_tool_use.sse");
 
@@ -229,26 +229,46 @@ impl Chunks for Timed {
 async fn no_event_for_the_idle_timeout_is_transport() {
     let mut src =
         Timed(VecDeque::from([(Some(Duration::ZERO), start().into_bytes()), (None, vec![])]));
-    let err =
-        read_stream(&mut src, Duration::from_secs(120), Instant::now() + Duration::from_mins(15))
-            .await
-            .unwrap_err();
+    let began = Instant::now();
+    let idle = Duration::from_secs(120);
+    let total = Duration::from_mins(15);
+    let err = read_stream(&mut src, idle, total, began + total).await.unwrap_err();
     assert_eq!(err.code(), "transport");
     assert!(err.to_string().contains("idle_timeout"));
 }
 
 #[tokio::test(start_paused = true)]
-async fn pings_past_the_total_timeout_are_transport() {
+async fn pings_past_the_total_timeout_are_their_own_class() {
     let ping = ev(&json!({"type": "ping"})).into_bytes();
     let pings = (0..100).map(|_| (Some(Duration::from_secs(10)), ping.clone()));
     let mut src =
         Timed(std::iter::once((Some(Duration::ZERO), start().into_bytes())).chain(pings).collect());
     let began = Instant::now();
-    let err = read_stream(&mut src, Duration::from_secs(30), began + Duration::from_mins(1))
-        .await
-        .unwrap_err();
-    assert!(err.to_string().contains("total_timeout"), "{err}");
+    let idle = Duration::from_secs(30);
+    let total = Duration::from_mins(1);
+    let err = read_stream(&mut src, idle, total, began + total).await.unwrap_err();
+    assert_eq!(err.code(), "total_timeout");
+    assert_eq!(err.class(), ErrorClass::UpstreamFails, "a slow stream is not an outage");
+    assert!(
+        matches!(&err, ProviderError::TotalTimeout { phase: TimeoutPhase::Streaming, .. }),
+        "{err}"
+    );
     assert_eq!(began.elapsed(), Duration::from_mins(1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stream_that_sends_nothing_before_the_total_timeout_is_no_response() {
+    let mut src = Timed(VecDeque::from([(None, vec![])]));
+    let began = Instant::now();
+    let idle = Duration::from_secs(120);
+    let total = Duration::from_secs(1);
+    let err = read_stream(&mut src, idle, total, began + total).await.unwrap_err();
+    assert!(
+        matches!(&err, ProviderError::TotalTimeout { phase: TimeoutPhase::NoResponse, .. }),
+        "{err}"
+    );
+    assert_eq!(err.class(), ErrorClass::UpstreamFails);
+    assert!(err.to_string().contains("provider.total_timeout"), "{err}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -258,9 +278,9 @@ async fn slow_but_steady_streams_complete() {
     let mut src = Timed(
         s.lines().map(|l| (Some(Duration::from_secs(60)), format!("{l}\n").into_bytes())).collect(),
     );
-    let r =
-        read_stream(&mut src, Duration::from_secs(120), Instant::now() + Duration::from_hours(1))
-            .await
-            .unwrap();
+    let total = Duration::from_hours(1);
+    let r = read_stream(&mut src, Duration::from_secs(120), total, Instant::now() + total)
+        .await
+        .unwrap();
     assert_eq!(r.content, json!([{"type": "text", "text": "hi"}]));
 }

@@ -79,6 +79,20 @@ fn via_fleetd(url: &str) -> OpenRouter {
     OpenRouter::new(ProviderConfig { base_url: url.into(), ..cfg() }, None).unwrap()
 }
 
+/// Serve one connection that reads the request and never answers, so the call
+/// runs past `provider.total_timeout`.
+async fn hang() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/api/v1", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let (mut sock, _) = listener.accept().await.unwrap();
+        let mut chunk = [0u8; 4096];
+        let _ = sock.read(&mut chunk).await;
+        std::future::pending::<()>().await;
+    });
+    url
+}
+
 #[tokio::test]
 async fn through_fleetd_a_call_names_its_step_and_sends_no_key() {
     let (url, mut seen) = serve(vec![sse(RECORDED)]).await;
@@ -180,6 +194,21 @@ async fn a_response_from_another_upstream_is_an_upstream_error() {
     let err = client(&url).call(&request(vec![]), Seq(1), 1).await.unwrap_err();
     assert_eq!(err.class(), ErrorClass::UpstreamFails);
     assert!(err.to_string().contains("Google"));
+}
+
+#[tokio::test]
+async fn a_call_with_no_answer_past_total_timeout_is_its_own_class() {
+    let url = hang().await;
+    let total = Duration::from_millis(150);
+    let settings = ProviderConfig { base_url: url, total_timeout: total, ..cfg() };
+    let p = OpenRouter::new(settings, None).unwrap();
+    let err = p.call(&request(vec![]), Seq(1), 1).await.unwrap_err();
+    assert_eq!(err.code(), "total_timeout");
+    assert_eq!(err.class(), ErrorClass::UpstreamFails);
+    assert!(
+        matches!(&err, ProviderError::TotalTimeout { phase: TimeoutPhase::NoResponse, .. }),
+        "{err}"
+    );
 }
 
 #[tokio::test]

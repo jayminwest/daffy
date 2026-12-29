@@ -137,8 +137,11 @@ beginning.
 - An unknown delta type gives `Rejected`.
 - No event for `provider.idle_timeout` → `Transport`. `ping` counts as an
   event.
-- The whole stream takes longer than `provider.total_timeout` →
-  `Transport`.
+- The whole call takes longer than `provider.total_timeout` → `TotalTimeout`,
+  with phase `Streaming` when the stream had sent events and `NoResponse`
+  when none had come. Its class is upstream fails, not unreachable: the same
+  request takes the same time, so a retry from the start bills every try
+  (`core/step.md`, "Calls to fleetd").
 - An `error` event in the stream → `Upstream` with its type.
 
 ### Events
@@ -173,7 +176,8 @@ says what each class does.
 
 | error | when | class |
 |---|---|---|
-| `Transport` | connect failure, broken stream, idle or total timeout; from M3, HTTP 502, 503 or 504 with no `x-daffy-upstream` header (the exe.dev edge or fleetd itself) | unreachable |
+| `Transport` | connect failure, broken stream, no event for `provider.idle_timeout`; from M3, HTTP 502, 503 or 504 with no `x-daffy-upstream` header (the exe.dev edge or fleetd itself) | unreachable |
+| `TotalTimeout` | the whole call ran past `provider.total_timeout`: no response yet, or a stream that was still sending events | upstream fails |
 | `Upstream` | HTTP 429, 500, 529; HTTP 502, 503 or 504 in M0-M2, or with the `x-daffy-upstream: 1` header from M3; an `error` event in the stream, whatever the status (a 200 that carries `overloaded_error` or `provider_overloaded`, for example) | upstream down |
 | `Upstream` | a response from an upstream that is not `provider.upstream`; any other status that is not 2xx or 4xx | upstream fails |
 | `Rejected` | HTTP 400, 401, 403, 404, 413, any other 4xx except 429, or an unknown delta type; never a response with `x-daffy-refused` | rejected |
@@ -230,6 +234,7 @@ says what each class does.
 | Failure | Behavior |
 |---|---|
 | Stream breaks mid-response | `Transport`. The step reruns from the start. Billed tokens are lost. Accepted. |
+| The whole call runs past `provider.total_timeout` | `TotalTimeout`: the provider is slow, not down. The step retries at most `limits.model_retries` times, then completes as `Error` and pauses the agent. The error and the `paused` alert name `provider.total_timeout` and say whether the stream had started, so the operator raises the timeout or looks at the model's speed. |
 | `upstream` in the response differs from `provider.upstream` | `Upstream` error: the response is not used, and the call retries. Thinking signatures from another upstream can fail later, so agentd never accepts one. A response with no `upstream` is accepted. The response names the upstream by display name (`message.provider`, for example `Amazon Bedrock`); it matches the slug when its kebab-case form is the slug's provider part or its first words (`Google` for `google-vertex`). |
 | `cache_read_tokens` is 0 when the prefix did not change | Not an error. The dashboard shows the hit rate (R9). |
 | Response has a block type agentd does not know | Kept as raw JSON, and sent back unchanged in the tail. |
@@ -279,7 +284,9 @@ says what each class does.
 - Given messages with one image of 3 MB, then `estimate_messages` is the
   estimate of the messages with `data` empty, plus 1600.
 - Given a stream that sends `ping` events past `provider.total_timeout`,
-  then the result is `Transport`.
+  then the result is `TotalTimeout` with phase `Streaming` and class upstream
+  fails; given a stream that sends nothing before it, then the result is
+  `TotalTimeout` with phase `NoResponse`.
 - M0 live run: the response metadata names `provider.upstream`, and a second
   request with the same prefix has `cache_read_tokens > 0`.
 
