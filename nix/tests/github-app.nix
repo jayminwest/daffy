@@ -238,6 +238,8 @@ pkgs.testers.runNixOSTest {
         rc, out = git("-C r fetch -q origin")
         assert rc != 0, out
         fleet.succeed(f"rm {FAKE}/fail")
+        # A failed mint is remembered for 30 s (`github_app::tokens::FAIL_TTL`).
+        time.sleep(31)
         rc, out = git("-C r fetch -q origin")
         assert rc == 0, out
         down = [a for a in events("alert") if a["code"] == "github_app_down"]

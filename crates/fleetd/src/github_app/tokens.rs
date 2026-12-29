@@ -1,7 +1,9 @@
 //! Installation tokens in memory (`fleetd/github-app.md`, "Tokens"): one per
 //! [`Scope`], used while it has more than `github.refresh_before` left. The
 //! mint of one scope is single-flight: requests that find no fresh token
-//! wait for one mint. A restart drops every token.
+//! wait for one mint. A failed mint is remembered for [`FAIL_TTL`], so a
+//! scope GitHub refuses costs one call per TTL, not one per request. A
+//! restart drops every token and every failure.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -13,6 +15,11 @@ use serde::{Deserialize, Serialize};
 
 use super::MintError;
 use crate::feature::BoxFuture;
+
+/// How long a failed mint is remembered for its scope: a repo the App
+/// cannot see costs one GitHub call and one `github_mint_failed` row per
+/// TTL, not one per request.
+pub const FAIL_TTL: Duration = Duration::from_secs(30);
 
 /// What a token is for: the `use` of `github_token_minted`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,36 +119,55 @@ pub trait Mint: Send + Sync + 'static {
 /// One scope's token, behind the lock its mint holds.
 type Slot = Arc<tokio::sync::Mutex<Option<Token>>>;
 
+/// A failed mint and the time it stops counting.
+type Failure = (MintError, Timestamp);
+
 /// The cache in front of a [`Mint`].
 pub struct Tokens<M> {
     mint: M,
     clock: Arc<dyn Clock>,
     refresh_before: Duration,
     slots: Mutex<HashMap<Scope, Slot>>,
+    /// Failed mints, until their `Timestamp`: a short negative cache.
+    failures: Mutex<HashMap<Scope, Failure>>,
 }
 
 impl<M: Mint> Tokens<M> {
     #[must_use]
     pub fn new(mint: M, clock: Arc<dyn Clock>, refresh_before: Duration) -> Self {
-        Self { mint, clock, refresh_before, slots: Mutex::default() }
+        Self { mint, clock, refresh_before, slots: Mutex::default(), failures: Mutex::default() }
     }
 
     /// A token for `scope` with more than `refresh_before` left: the
-    /// cached one, else a new one (invariant 3).
+    /// cached one, else a new one (invariant 3). A mint that failed is
+    /// remembered for [`FAIL_TTL`]: its error, not another call.
     ///
     /// # Errors
     ///
-    /// The mint's, when it had to mint. The cached token stays until then.
+    /// The mint's, when it had to mint, or the failure remembered for
+    /// `scope`. The cached token stays until then.
     pub async fn get(&self, what: Use, scope: &Scope) -> Result<Token, MintError> {
         let slot = self.slot(scope);
         let mut held = slot.lock().await;
         if let Some(token) = held.as_ref().filter(|t| self.fresh(t)) {
             return Ok(token.clone());
         }
-        let token = self.mint.mint(what, scope).await?;
-        *held = Some(token.clone());
-        drop(held);
-        Ok(token)
+        if let Some(error) = self.cached_failure(scope) {
+            return Err(error);
+        }
+        match self.mint.mint(what, scope).await {
+            Ok(token) => {
+                *held = Some(token.clone());
+                drop(held);
+                self.forget_failure(scope);
+                Ok(token)
+            }
+            Err(error) => {
+                self.remember_failure(scope, &error);
+                drop(held);
+                Err(error)
+            }
+        }
     }
 
     /// Each scope with a token and its `expires_at`, in scope order. A
@@ -170,6 +196,34 @@ impl<M: Mint> Tokens<M> {
     fn slot(&self, scope: &Scope) -> Slot {
         let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
         slots.entry(scope.clone()).or_default().clone()
+    }
+
+    /// The failure remembered for `scope`, while its TTL has not elapsed.
+    fn cached_failure(&self, scope: &Scope) -> Option<MintError> {
+        let now = self.clock.now().as_millis();
+        let mut failures = self.failures.lock().unwrap_or_else(PoisonError::into_inner);
+        let (error, until) = failures.get(scope)?;
+        if until.as_millis() > now {
+            return Some(error.clone());
+        }
+        failures.remove(scope);
+        None
+    }
+
+    /// Remembers `error` for `scope` for [`FAIL_TTL`], dropping the
+    /// failures that have elapsed.
+    fn remember_failure(&self, scope: &Scope, error: &MintError) {
+        let now = self.clock.now();
+        let until = now.saturating_add(FAIL_TTL);
+        let mut failures = self.failures.lock().unwrap_or_else(PoisonError::into_inner);
+        failures.retain(|_, (_, until)| until.as_millis() > now.as_millis());
+        failures.insert(scope.clone(), (error.clone(), until));
+    }
+
+    /// Forgets any failure of `scope`: its mint just succeeded.
+    fn forget_failure(&self, scope: &Scope) {
+        let mut failures = self.failures.lock().unwrap_or_else(PoisonError::into_inner);
+        failures.remove(scope);
     }
 
     fn fresh(&self, token: &Token) -> bool {

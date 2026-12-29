@@ -48,9 +48,7 @@ pub fn receive_pack_commands(prefix: &[u8]) -> Result<Option<Vec<RefUpdate>>, Pa
             return Err(PackError::TooLong);
         }
         let Some(head) = prefix.get(at..at + 4) else { return cut(prefix) };
-        let len = std::str::from_utf8(head)
-            .ok()
-            .and_then(|h| usize::from_str_radix(h, 16).ok())
+        let len = pkt_len(head)
             .ok_or_else(|| invalid(format!("bad pkt-line length {:?}", ascii(head))))?;
         if len == 0 {
             return Ok(Some(updates));
@@ -64,6 +62,15 @@ pub fn receive_pack_commands(prefix: &[u8]) -> Result<Option<Vec<RefUpdate>>, Pa
             updates.push(update);
         }
     }
+}
+
+/// The length of the pkt-line whose four-byte header is `head`: exactly
+/// four hex digits. `from_str_radix` alone reads `+000` as 0, a flush.
+fn pkt_len(head: &[u8]) -> Option<usize> {
+    if head.len() != 4 || !head.iter().all(u8::is_ascii_hexdigit) {
+        return None;
+    }
+    std::str::from_utf8(head).ok().and_then(|h| usize::from_str_radix(h, 16).ok())
 }
 
 /// `None`, or [`PackError::TooLong`] when `prefix` holds the cap already.
