@@ -17,6 +17,8 @@ let
   common = {
     pname = "daffy";
     version = cargo.workspace.package.version;
+    # `CHANGELOG.md`: fleetd builds the repository's changelog into itself
+    # (`crates/fleetd/src/features/dashboard/releases.rs`).
     src = lib.fileset.toSource {
       root = src;
       fileset = lib.fileset.unions [
@@ -24,6 +26,7 @@ let
         (src + "/Cargo.lock")
         (src + "/crates")
         (src + "/xtask")
+        (src + "/CHANGELOG.md")
       ];
     };
     cargoExtraArgs = lib.concatStringsSep " " ([ "--locked" ] ++ lib.concatMap (b: [ "--package" b ]) bins);

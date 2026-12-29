@@ -295,7 +295,13 @@ async fn every_page_pings_and_keeps_the_menu_counts() {
     let got = event.until(SECOND, |e| e.is_patch("replace", "alert-count")).await;
     assert_eq!(got.last().unwrap().html(), "<span id=\"alert-count\" class=\"count\">1</span>");
 
-    for path in ["/alerts/stream", "/inbox/stream", "/events/stream", "/definitions/stream"] {
+    for path in [
+        "/alerts/stream",
+        "/inbox/stream",
+        "/events/stream",
+        "/definitions/stream",
+        "/releases/stream",
+    ] {
         let mut s = w.open(path, None).await;
         s.until(SECOND, |e| e.is_patch("replace", "inbox-count")).await;
     }

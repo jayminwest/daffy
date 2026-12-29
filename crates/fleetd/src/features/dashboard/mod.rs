@@ -33,6 +33,8 @@
 //! - `GET /inbox`, `/alerts`, `/events`, `/definitions`: the fleet's
 //!   lists (`lists`). `charts`: the chart rows of `/`, `/alerts`,
 //!   `/inbox` and `/events`, with their range line (`?days=`).
+//! - `GET /releases`: the builds the fleet runs and every release of the
+//!   repository's `CHANGELOG.md`, which is built into fleetd (`releases`).
 //! - `alerts`: how the Fleet, Alerts and agent pages show an alert (one
 //!   line, the full text behind `<details>`).
 //! - `GET /static/daffy.css`: the one stylesheet, built into the binary.
@@ -96,6 +98,7 @@ mod phone;
 mod post;
 mod primitives;
 pub(crate) mod procs;
+mod releases;
 mod tools;
 mod trigger;
 mod ui;
@@ -151,6 +154,7 @@ fn mount(fleet: &Fleet) -> Parts {
         .route("/alerts", get(lists::alerts_page))
         .route("/events", get(lists::events_page))
         .route("/definitions", get(lists::definitions_page))
+        .route("/releases", get(releases::page))
         .route(page::CSS, get(stylesheet))
         .route("/theme", get(theme))
         .merge(pages::routes())

@@ -60,7 +60,7 @@ async fn the_tools_page_shows_the_backends_and_the_catalog_with_who_has_each_too
     let (status, page) = w.page("/tools").await;
     assert_eq!(status, 200, "{page}");
     for part in [
-        "<span><b aria-current=\"page\">Tools</b></span></nav>",
+        "<span><b aria-current=\"page\">Tools</b></span><span><a href=\"/releases\">Releases</a></span></nav>",
         "<tr id=\"backend-github\"><td class=\"id\">github</td>",
         "https://github-mcp.int.exe.xyz/mcp/</td><td class=\"num\" data-head=\"Tools\">3</td>",
         "action=\"/tools/backends/github/refresh\"",

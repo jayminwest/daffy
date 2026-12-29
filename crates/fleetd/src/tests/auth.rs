@@ -269,6 +269,12 @@ async fn a_read_only_operator_reads_the_dashboard_and_no_write_changes_anything(
     has_dashboard_headers(&a);
     let a = send(addr, "GET", "/agents/pm", &[ro]).await;
     assert_eq!(a.status, 200, "{}", a.body);
+    // The Releases page is a `GET` too: a read-only operator reads it whole.
+    let a = send(addr, "GET", "/releases", &[ro]).await;
+    assert_eq!(a.status, 200, "{}", a.body);
+    assert!(a.body.contains("<h1>Releases</h1>"), "{}", a.body);
+    assert!(a.body.contains("<span>usr-ro (read-only) [<form"), "{}", a.body);
+    assert_eq!(a.body.matches("<form").count(), 1, "only the site bar's sign-out form: {}", a.body);
     // `/theme` is a `GET`: the 303 with its cookie, as for a full operator.
     let t = send_no_redirect(addr, "GET", "/theme?set=light", &[ro]).await;
     assert_eq!(t.status, 303, "{}", t.body);
