@@ -160,7 +160,9 @@ pub struct StepCtx<'a> {
 
 impl StepCtx<'_> {
     /// `path` as the tool uses it: a relative path resolves against
-    /// `tools.workdir`; an absolute path stays as it is.
+    /// `tools.workdir`; an absolute path stays as it is. A tool that takes a
+    /// file path resolves it with [`ToolUser::resolve`], which also expands a
+    /// leading `~`.
     #[must_use]
     pub fn resolve(&self, path: &str) -> PathBuf {
         self.workdir.join(path)

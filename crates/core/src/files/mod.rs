@@ -184,6 +184,25 @@ pub fn checked(path: PathBuf) -> Result<PathBuf, FilesError> {
     }
 }
 
+/// `path` with a leading `~` replaced by `home`: the home of the user that
+/// runs the effect (`core/tools.md`, "Paths"). `daffy files` and the agent's
+/// tools expand `~` with this one rule, so a view's path is the path this
+/// answers with for the same `~` path (`agentd/files.md`).
+#[must_use]
+pub fn expand(path: &Path, home: &Path) -> PathBuf {
+    match path.strip_prefix("~") {
+        Ok(rest) => home.join(rest),
+        Err(_) => path.to_owned(),
+    }
+}
+
+/// The home of `uid` in `/etc/passwd`, if it has one: the `~` of a path
+/// (`core/tools.md`, "Paths").
+#[must_use]
+pub fn home_of(uid: u32) -> Option<PathBuf> {
+    nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(uid)).ok().flatten().map(|u| u.dir)
+}
+
 /// The first `limit` entries of the directory at `path`, by name.
 ///
 /// # Errors
@@ -285,18 +304,15 @@ fn text_of(head: &[u8], truncated: bool) -> Option<String> {
 /// resolved.
 fn resolve(path: &Path) -> Result<PathBuf, FilesError> {
     let path = checked(path.to_owned())?;
-    let path = match path.strip_prefix("~") {
-        Ok(rest) => home()?.join(rest),
-        Err(_) => path,
-    };
+    let path = if path.starts_with("~") { expand(&path, &home()?) } else { path };
     path.canonicalize().map_err(io_error(&path))
 }
 
 fn home() -> Result<PathBuf, FilesError> {
     let uid = nix::unistd::geteuid();
-    match nix::unistd::User::from_uid(uid) {
-        Ok(Some(user)) => Ok(user.dir),
-        _ => Err(FilesError::BadPath(format!("uid {uid} has no home for ~"))),
+    match home_of(uid.as_raw()) {
+        Some(home) => Ok(home),
+        None => Err(FilesError::BadPath(format!("uid {uid} has no home for ~"))),
     }
 }
 

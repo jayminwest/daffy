@@ -145,7 +145,10 @@ cannot enter. So `agentd.service` also sets
 `XDG_CONFIG_HOME=/home/agent/.config`: a tool's programs look for their
 config in `agent`'s home (git's `ignore` and `attributes` files, which
 it would warn it cannot access under `/var/lib/daffy/.config`). agentd
-reads no XDG path itself.
+reads no XDG path itself. A `~` in a tool's `path` argument is not that
+`HOME`: it is the tool user's home (`core/tools.md`, "Paths"), the one
+`daffy files` resolves `~` to, so a view's path is the path the
+dashboard asks for (`agentd/files.md`).
 
 The working directory of a tool (`tools.workdir`, or a child's worktree)
 goes the same way, in `DAFFY_TOOL_CWD` (an absolute path), and
@@ -693,9 +696,12 @@ setting is `deploy.keep_builds` (default `30`), in the workflow.
 defaults. An agent on a VM sets `tools.workdir = "/home/agent"`, or a
 git clone in it (`/home/agent/<repo>`) when its children get worktrees
 (A12: `git worktree add` needs a git work tree; `agents/pm.toml` sets
-`/home/agent/daffy`), and `state.path = "/home/agent/state.md"`: the
-default `~/state.md` is in `daffy`'s HOME, which `agent` cannot write. A
-clone that `agent` makes is `0700`; agentd needs no access to it. agentd refuses to start with
+`/home/agent/daffy`), and `state.path = "/home/agent/state.md"`. A
+definition's `~` is the tool user's home (`core/tools.md`, "Paths"), which
+is `/home/agent` on a VM, so the defaults name the same paths; an agent
+names them to read the same on a host where tools run as agentd, whose
+`HOME` is not `/home/agent`. A clone that `agent` makes is `0700`;
+agentd needs no access to it. agentd refuses to start with
 `--tool-user` if `agent` cannot write `tools.workdir` or the directory of
 `state.path` (exit 5 at `init`, `definition_invalid` after).
 

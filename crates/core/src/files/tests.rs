@@ -93,6 +93,35 @@ fn a_path_is_base64_so_a_shell_word_in_it_is_part_of_the_path() {
 fn a_tilde_is_the_home_of_the_user_that_runs_it() {
     let home = home().unwrap().canonicalize().unwrap();
     assert_eq!(ls(Path::new("~"), 1).unwrap().path, path(&home));
+    // One rule, for `daffy files` and for the agent's tools.
+    assert_eq!(expand(Path::new("~/x"), &home), home.join("x"));
+}
+
+#[test]
+fn a_leading_tilde_is_the_home_it_is_given_and_never_a_directory() {
+    let home = Path::new("/home/agent");
+    assert_eq!(expand(Path::new("~/notes.md"), home), PathBuf::from("/home/agent/notes.md"));
+    assert_eq!(expand(Path::new("~"), home), PathBuf::from("/home/agent"));
+    assert_eq!(expand(Path::new("/tmp/x"), home), PathBuf::from("/tmp/x"));
+    assert_eq!(expand(Path::new("a/b"), home), PathBuf::from("a/b"));
+    // Not a `~` directory under the workdir: the workdir join agentd made of
+    // it before, which no view or `daffy files` answer ever names.
+    assert_ne!(expand(Path::new("~/notes.md"), home), home.join("~").join("notes.md"));
+}
+
+#[test]
+fn a_tilde_path_names_the_same_file_for_a_tool_and_for_daffy_files() {
+    let (_dir, root) = tree();
+    // `~` is the home `daffy files` resolves it to, so the file is the one
+    // the view's path names, symlinks resolved (`agentd/files.md`).
+    let c = cat(&expand(Path::new("~/b.txt"), &root), MAX).unwrap();
+    assert_eq!(c.path, path(&root.join("b.txt")));
+    // The view the tracker records is that path: the page's mark finds it.
+    let v = view(&c.path, FileHash::Content(c.sha256.clone()), c.size, c.mtime);
+    assert_eq!(mark(&v, c.size, c.mtime, Some(&c.sha256)), Mark::Current);
+    // A definition's `~` is the same home, so its workdir and state.md are
+    // the page's shortcuts too.
+    assert_eq!(expand(Path::new("~"), &root), root);
 }
 
 #[test]

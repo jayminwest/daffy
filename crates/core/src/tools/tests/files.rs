@@ -7,6 +7,7 @@ use serde_json::json;
 use super::{Fixture, Refusing};
 use crate::Hash;
 use crate::log::payloads::FileHash;
+use crate::tools::ToolUser;
 use crate::tools::{Edit, Files as _, Output, PlainFiles, Read, Tool, VerifyResult, Write};
 
 #[test]
@@ -72,6 +73,14 @@ fn an_absolute_path_is_used_as_it_is() {
     std::fs::write(&abs, "hi").unwrap();
     let out = fx.run(&Read::default(), &json!({"path": abs.to_str().unwrap()})).unwrap();
     assert!(out.text.ends_with("     1\thi"));
+}
+
+#[test]
+fn a_tilde_path_is_under_the_tool_users_home_not_the_workdir() {
+    let fx = Fixture::new();
+    let at = ToolUser::Agentd.home().join(".daffy-no-such-file");
+    let err = fx.run(&Read::default(), &json!({"path": "~/.daffy-no-such-file"})).unwrap_err().0;
+    assert!(err.starts_with(format!("{} ", at.display()).as_str()), "{err}");
 }
 
 #[test]
