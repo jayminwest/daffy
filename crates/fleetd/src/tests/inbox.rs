@@ -27,12 +27,12 @@ const FEATURES: &[Feature] = &[
     features::base::FEATURE,
     features::definitions::FEATURE,
     super::SUPERVISION_TABLES,
-    features::slack::FEATURE,
+    features::inbound::FEATURE,
     features::dashboard::FEATURE,
 ];
 
-/// fleetd with Slack's inbound queue and the dashboard; the longest
-/// message is 16 bytes.
+/// fleetd with the inbound queue and the dashboard; the longest message is
+/// 16 bytes.
 async fn fleetd(dir: &Path) -> Fleetd {
     fleetd_paged(dir, 200).await
 }

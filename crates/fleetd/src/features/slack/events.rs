@@ -88,7 +88,7 @@ pub(super) async fn receive(
     }
     match done {
         Ok((Received::Queued { .. }, _)) => {
-            s.fleet.queued().notify_waiters();
+            crate::features::inbound::wake(&s.fleet);
             StatusCode::OK.into_response()
         }
         Ok(_) => StatusCode::OK.into_response(),

@@ -361,7 +361,7 @@ async fn send(State(d): State<Dash>, Path(agent): Path<String>, f: Form) -> Resp
     let inbox = heads::href(&agent, Tab::Trigger);
     match sent {
         Ok(Some(Ok(_))) => {
-            d.fleet.queued().notify_waiters();
+            crate::features::inbound::wake(&d.fleet);
             let to =
                 HeaderValue::from_str(&inbox).unwrap_or_else(|_| HeaderValue::from_static("/"));
             (StatusCode::SEE_OTHER, [(LOCATION, to)]).into_response()
