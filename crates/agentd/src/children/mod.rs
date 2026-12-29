@@ -26,7 +26,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use daffy_core::background::{SubUnit, UnitState, Units};
 use daffy_core::children::subsession::Summary;
-use daffy_core::children::{ChildPath, End, Outcome};
+use daffy_core::children::{ChildPath, End, Outcome, SUB_UNIT};
 use daffy_core::log::payloads::{InboxItem, SubsessionStarted};
 use daffy_core::log::{EventKind, LogError, Store};
 use daffy_core::tools::ToolUser;
@@ -158,11 +158,21 @@ impl Subsessions {
     ///
     /// The file cannot be written, or the units refuse the stop.
     pub fn end(&self, started: &SubsessionStarted, reason: &str) -> std::io::Result<()> {
-        let dir = self.dir(started.step_id);
-        make_dir(&dir)?;
+        self.end_at(&self.dir(started.step_id), &started.unit, reason)
+    }
+
+    /// [`Subsessions::end`] of the data directory `dir` and its unit
+    /// `unit`: what ending a subagent does for each of its subsessions too
+    /// (`core/children.md`, "Subagent", "End").
+    ///
+    /// # Errors
+    ///
+    /// The file cannot be written, or the units refuse the stop.
+    fn end_at(&self, dir: &Path, unit: &str, reason: &str) -> std::io::Result<()> {
+        make_dir(dir)?;
         let bytes = serde_json::to_vec(&Ended { reason: reason.to_owned() })?;
         crate::subsession::atomic(&dir.join(ENDED), &bytes)?;
-        self.units.stop(&started.unit, self.user)
+        self.units.stop(unit, self.user)
     }
 
     /// Freezes (paused) or thaws the unit `name`.
@@ -240,11 +250,7 @@ impl Subsessions {
         let mut out = Vec::new();
         for (name, root) in roots {
             for id in entries(&root)? {
-                let unit = match &name {
-                    Some(n) => format!("{}{n}-{id}", daffy_core::children::SUB_UNIT),
-                    None => format!("{}{id}", daffy_core::children::SUB_UNIT),
-                };
-                if self.runs(&unit)? {
+                if self.runs(&sub_unit(name.as_deref(), id))? {
                     out.push(name.as_ref().map_or_else(|| id.to_string(), |n| format!("{n}/{id}")));
                 }
             }
@@ -285,6 +291,16 @@ fn entries(dir: &Path) -> std::io::Result<Vec<Seq>> {
         list(dir)?.iter().filter_map(|e| e.file_name().to_str()?.parse().ok().map(Seq)).collect();
     ids.sort_unstable();
     Ok(ids)
+}
+
+/// The unit of the subsession `id` of subagent `name`, or of the agent
+/// itself (`core/children.md`, "Subsession"): `daffy-sub-<name>-<step_id>`,
+/// or `daffy-sub-<step_id>`.
+fn sub_unit(name: Option<&str>, id: Seq) -> String {
+    match name {
+        Some(n) => format!("{SUB_UNIT}{n}-{id}"),
+        None => format!("{SUB_UNIT}{id}"),
+    }
 }
 
 /// `e`, its text prefixed with `path`.

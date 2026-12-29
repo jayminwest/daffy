@@ -206,7 +206,10 @@ and the warm cache serves it (R8).
   `spawn_subagent` on a running name: the start step then saves the
   version, and the child loads it at its next step boundary. fleetd
   keeps every version (`fleetd/definitions.md`).
-- **End.** `end_child` stops the unit and writes `subagent_ended`.
+- **End.** `end_child` stops the units of its running subsessions
+  (`daffy-sub-<name>-<step_id>`) first, leaving its reason in their data
+  directories as for a subsession's own end, then its unit, and writes
+  `subagent_ended`.
 
 ### Subset (A9)
 
@@ -360,6 +363,9 @@ The `agent` row of a child's log has `parent`.
   with the "Permit" text.
 - Given a subagent that spawns a subsession, then the item reaches the
   subagent's inbox, and a pause of the agent freezes that subsession.
+- Given a subagent with a running subsession, when the agent ends the
+  subagent, then that subsession's unit is stopped too, and neither a
+  sibling subagent's subsession nor one of the agent's own is.
 - Given a child definition with a tool or a budget beyond the parent's,
   then agentd refuses it with the fields, and so does fleetd when it is
   sent directly.
