@@ -8,6 +8,15 @@ event goes to the inbox of the agent that it addresses, and to no other.
 fleetd never posts to Slack: each agent posts through its own integration
 (`agentd/channels/slack.md`).
 
+Slack is on its way out: daffy's own web chat replaces it
+(`fleetd/chat.md`, `pl-112b69`), in two releases (O13). Release 1
+(`Release::Expand`) ships `/chat/*`, decouples the inbound queue from this
+feature ("Inbound queue"), and still runs everything here, so a live agent
+with `channels.enabled = ["slack"]` keeps working. Release 2
+(`Release::Contract`) deletes this file's code, routes, CLI, Nix options,
+tests and tables, and unmounts `/slack/*` from port 8001, which keeps
+`POST /proc/<name>`.
+
 ## Data
 
 ### Secrets on the fleet VM
@@ -41,14 +50,6 @@ CREATE TABLE slack_apps (
   state           TEXT NOT NULL        -- `created`, `installed`, `registered`
 );
 
-CREATE TABLE inbound (                 -- the inbound queue; family-generic
-  id        INTEGER PRIMARY KEY,
-  agent     TEXT NOT NULL,
-  family    TEXT NOT NULL,             -- `slack` or `dashboard`
-  item      TEXT NOT NULL,             -- JSON, see "Inbound queue"
-  received  INTEGER NOT NULL
-);
-
 CREATE TABLE slack_seen (              -- Slack retry dedupe
   agent     TEXT NOT NULL,
   event_id  TEXT NOT NULL,
@@ -76,9 +77,11 @@ CREATE TABLE slack_installs (          -- each agent's last install outcome
 );
 ```
 
-- An `inbound` row is deleted when the agent acks it. A message text is
-  thus in `fleet.db` only until the agent has it in its log, and
-  `daffy purge` on the agent needs no step in fleetd.
+- The `inbound` table is not Slack's any more: it is the queue of
+  `fleetd/chat.md`, "Inbound queue", which owns its schema. A `slack` item
+  rides it with `kind = "slack"` (Release 1). A row is deleted when the agent
+  acks it, so a message text is in `fleet.db` only until the agent has it in
+  its log, and `daffy purge` on the agent needs no step in fleetd.
 - `slack_seen` rows older than 2 days are deleted (Slack retries for
   about 1 h).
 - A `slack_links` row is deleted when its link is followed, or at the
@@ -103,6 +106,12 @@ the VM (`fleetd/supervision.md`).
 | `POST /proc/<name>` | a caller with a procedure's token | a procedure's trigger URL (`fleetd/procedures.md`, "Trigger URL") |
 
 Port 8001 answers 404 to every other path.
+
+Release 2 of `pl-112b69` (`Release::Contract`) unmounts the two `/slack/*`
+paths and keeps `POST /proc/<name>`: `public_port_routes(Contract)` is
+`[ProcTrigger]`. `procedures/ci-failure.js` depends on that path, and exe.dev
+makes one port of a VM public (`fleetd/chat.md`, "Port 8001 and the two
+releases").
 
 ### Adding an agent
 
@@ -230,20 +239,14 @@ for top-level updates, and a thread belongs to its members.
 
 ### Inbound queue
 
-Family-generic: a later adapter that receives through fleetd uses it
-too. agentd long-polls it (`agentd/channels/slack.md`, "Inbound"):
+The queue is not this feature's any more: `fleetd/chat.md`, "Inbound queue"
+owns its table, its endpoints and its rules, because web chat and procedure
+notices use it too (Release 1 of `pl-112b69`). This section keeps only what
+is Slack's:
 
-```
-GET  /v1/inbound?wait=<seconds>   → 200 {items, agents} | 204
-POST /v1/inbound/ack {ids}        → 200
-```
-
-- 204: no item within `wait`, or fleetd's stop started
-  (`fleetd/supervision.md`, "Stop").
-- fleetd knows the agent from `X-Exedev-Source-Vm`. Each agent gets only
-  its own rows, oldest first, up to 100.
-- An item is `{id, family, event}`: `event` is Slack's `event` object, as
-  Slack sent it, plus `addressed`.
+- A Slack item rides the queue with `kind = "slack"` and
+  `item = {event, addressed}`: `event` is Slack's `event` object, as Slack
+  sent it, plus `addressed` ("Addressed" above).
 - `agents` maps each registered bot user id to its agent name. The adapter
   uses it for `sender` names and for `allow_from = ["agents"]`. It is only
   in a 200: the adapter gets its own bot user id from `auth.test`
@@ -337,7 +340,10 @@ Against a fake Slack (manifest, OAuth, signed events) and a fake
 ## Config
 
 No definition fields: an agent must not change how fleetd routes Slack.
-The fleet VM's host name comes from the VM.
+The fleet VM's host name comes from the VM. `operator.slack` and
+`channels.slack.*` are the adapter's (`agentd/channels/slack.md`, "Config"),
+and they parse in Release 1 only (`fleetd/chat.md`, "Port 8001 and the two
+releases").
 
 ## Not in scope
 
@@ -345,4 +351,5 @@ The fleet VM's host name comes from the VM.
 - Removing an agent's app: post-MVP (by hand at api.slack.com/apps).
 - Slack Enterprise Grid, more than one workspace, slash commands,
   interactivity.
-- Agent-to-agent messages outside Slack: `fleetd/messaging.md` (after M3).
+- Agent-to-agent messages outside Slack: daffy's own web chat,
+  `fleetd/chat.md`. It supersedes `fleetd/messaging.md`.

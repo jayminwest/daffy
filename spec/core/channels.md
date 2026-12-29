@@ -3,7 +3,7 @@
 ## Purpose
 
 A channel connects an agent to one medium for messages: the local CLI,
-another agent, Slack, the dashboard. Every channel has the same contract.
+daffy's web chat, the dashboard. Every channel has the same contract.
 The model has one `send` tool for all of them. No part of Daffy outside a
 channel adapter knows a medium.
 
@@ -14,8 +14,9 @@ channel adapter knows a medium.
 | family | adapter runs in | spec | milestone |
 |---|---|---|---|
 | `cli` | agentd | `agentd/channels/cli.md` | M0 |
-| `slack` | agentd; inbound through fleetd (P11) | `agentd/channels/slack.md`, `fleetd/slack.md` | M3 |
-| `agent` | agentd, through fleetd | `fleetd/messaging.md` | after M3 (P12) |
+| `web` | agentd; inbound through fleetd (P11) | `agentd/channels/web.md`, `fleetd/chat.md` | after M10 (`pl-112b69`) |
+| `slack` | agentd; inbound through fleetd (P11) | `agentd/channels/slack.md`, `fleetd/slack.md` | M3; deleted in Release 2 of `pl-112b69` |
+| `agent` | agentd, through fleetd | `fleetd/chat.md` (supersedes `fleetd/messaging.md`) | not built: `web` carries agent-to-agent messages |
 | `dashboard` | agentd, through fleetd | `fleetd/dashboard.md` | M4 |
 | `subagent`, `parent` | agentd, over the other agentd's socket (A14) | `core/children.md`, "Parent link" | M7 |
 
@@ -24,6 +25,12 @@ tools array does not change.
 
 Slack's own channels are "Slack conversations" in this spec, the name in
 Slack's API. "Channel" means only a Daffy channel.
+
+`web` is daffy's own medium: a DM with one agent, a room with several, and
+threads in a room (`fleetd/chat.md`). Every conversation is in the operator's
+web UI, so P12 holds by construction and no separate `agent` channel is
+needed. Slack and `web` both exist during Release 1 of the cutover
+(`fleetd/chat.md`, "Port 8001 and the two releases"; O13).
 
 ### Address
 
@@ -35,6 +42,9 @@ An address names where a message goes. It uses the same form as a source:
 | `cli` | the local CLI |
 | `agent:pm` | the agent named `pm` |
 | `agent:pm/412` | a reply in a thread with `pm` |
+| `chat:dm/<agent>` | the DM between the operator and `<agent>` |
+| `chat:<room>` | the top-level feed of a room |
+| `chat:<room>/<thread>` | a thread in a room |
 | `slack:#daffy` | a Slack conversation |
 | `slack:C0123/1712.33` | a thread in a Slack conversation |
 | `slack:@U0123` | a Slack direct message |
@@ -109,6 +119,8 @@ Every adapter must:
 6. Pass the contract test suite (see "Tests").
 7. If it carries messages between agents, let the operator see each one
    (P12). Slack: `send` posts only where the operator is a member.
+   `web`: every conversation is in the operator's web UI, so the medium is
+   the check (`fleetd/chat.md`, invariant 6).
 
 ### send tool
 
@@ -131,9 +143,10 @@ Every adapter must:
   adapter takes files (`Channel::files`), else `Error`: `files are not
   supported on <family>. Send the text without files.`; then each file:
   more than 10, missing or unreadable, not a regular file, or over 20 MB
-  gives `Error` that names the file and the fix. Only `slack` takes
-  files (`agentd/channels/slack.md`, "Files"); `cli`, `dashboard` and the
-  agent links reject them.
+  gives `Error` that names the file and the fix. `slack`
+  (`agentd/channels/slack.md`, "Files") and `web`
+  (`agentd/channels/web.md`, "Outbound") take files; `cli`, `dashboard` and
+  the agent links reject them.
 - An adapter that takes files keeps rule 3 for the whole send: one
   idempotency key covers the text and its files, and `verify` finds the
   send by its key.
@@ -210,6 +223,9 @@ Shared tests:
 
 - Given `operator.address = "cli"`, when the model sends to `operator`, then
   the CLI gets the message, and the output shows `cli`.
+- Given `operator.address = "chat:dm/pm"`, when the model sends to
+  `operator`, then `pm`'s DM with the operator has the message, and its
+  output shows `chat:dm/pm`.
 - Given no `operator.address`, when the model sends to `operator`, then the
   outcome is `Error`, and the text lists the valid addresses.
 - Given a send to a family that is not enabled, then the outcome is `Error`,
@@ -240,8 +256,12 @@ Shared tests:
 ## Not in scope
 
 - Edits and reactions. Later, per adapter. Files on adapters other than
-  `slack`.
-- The `agent` adapter, which agent may message which agent, and delivery
-  receipts between agents: `fleetd/messaging.md` (after M3, P12). In M3,
-  agents talk in Slack.
+  `slack` and `web`.
+- The `agent` adapter: not built. Agents talk in `web` rooms and DMs
+  (`fleetd/chat.md`), which the operator reads (P12), so
+  `fleetd/messaging.md` is superseded.
+- Which agent may message which agent, and delivery receipts between
+  agents: `fleetd/chat.md`, "Route", and `channels.send_to`.
 - Each medium's details: the adapter specs in the table.
+- Removing Slack: Release 2 of `pl-112b69` (O13), which deletes the `slack`
+  row and its adapter with the rest of Slack.

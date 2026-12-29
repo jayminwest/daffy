@@ -49,9 +49,9 @@ agent or a new Slack conversation is not a code change.
 
 There are two kinds of family:
 
-- **Channel families** (`cli`, `agent`, `slack`, `dashboard`, and from M7
-  `parent` and `subagent`): messages from outside. Each one is a channel
-  adapter. The adapter sets the dedupe key and the `meta` schema
+- **Channel families** (`cli`, `web`, `dashboard`, `slack` in Release 1, and
+  from M7 `parent` and `subagent`): messages from outside. Each one is a
+  channel adapter. The adapter sets the dedupe key and the `meta` schema
   (`core/channels.md`).
 - **Internal families**: from agentd itself, in this table.
 
@@ -131,8 +131,9 @@ agent, so the model gets the hook's reason at once.
 
 An adapter marks an item `ambient` when no one sent it to the agent: the
 agent is in the conversation, but the item does not address it (for
-Slack, a top-level message with no mention: `fleetd/slack.md`,
-"Addressed"). An ambient item gets `Defer`. It costs no model call, and
+web chat, a top-level room message with no mention: `fleetd/chat.md`,
+"Route"; for Slack, the same: `fleetd/slack.md`, "Addressed"). An ambient
+item gets `Defer`. It costs no model call, and
 the agent reads it in the envelope of its next wake.
 
 `channels.ambient_wake` is a debounce. When it is a duration, the agent
