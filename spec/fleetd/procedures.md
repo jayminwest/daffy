@@ -562,8 +562,8 @@ status:
   proc <name>: <status>`, body `run <id>: <error, or the first 500
   characters of the result>. <dashboardUrl>/runs/<id>`. At most one per
   procedure and status per `supervision.alert_quiet`.
-- `agent:<name>`: an `inbound` row, family `procedure`
-  (`fleetd/slack.md`, "Inbound queue"), item `{run, procedure, status,
+- `agent:<name>`: an `inbound` row, `kind = "procedure"`
+  (`fleetd/chat.md`, "Inbound queue"), item `{run, procedure, status,
   error_code?, error?, result?}`, the result cut at
   `children.result_max` tokens of the agent (A22). The `procedure`
   family in `core/inbox.md` comes with daffy-8f2a87.

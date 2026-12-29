@@ -212,7 +212,7 @@ In this order. A failed step exits with its code.
 15. **Channels.** `channels::start_all()`: every other channel. Then,
     for an agent with `--fleetd` (not a subagent or a subsession), the
     inbound task of fleetd's queue whatever `channels.enabled` says
-    (`agentd/channels/slack.md`, "Inbound").
+    (`fleetd/chat.md`, "Inbound queue"; `agentd/channels/web.md`, "Inbound").
 16. **Hook.** Run the `on_start` notify hooks.
 17. **Loop.** A step boundary, then `loop::next()`. An unfinished
     compaction continues there (`agentd/loop.md`, step 3).

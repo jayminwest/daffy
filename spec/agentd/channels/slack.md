@@ -11,6 +11,13 @@ fleetd (`fleetd/slack.md`). Outbound messages go from agentd through the
 agent's own exe.dev integration. The VM holds no Slack credential (R1,
 P11).
 
+Slack is being replaced by daffy's own web chat (`agentd/channels/web.md`,
+`fleetd/chat.md`; `pl-112b69`). Release 1 (`Release::Expand`) keeps this
+adapter working beside `web`, so one agent can run both while the operator
+migrates it. Release 2 (`Release::Contract`) deletes it, with `operator.slack`
+and `channels.slack.*`: a definition that still names `slack` then fails at
+load (`agentd/channels/web.md`, "Release 1 legacy Slack tolerance").
+
 ## Data
 
 ### Addresses
@@ -62,8 +69,8 @@ whatever `channels.enabled` says (the queue carries `procedure` notices
 too; daffy-fe3145), and kept across every boundary. A subagent or a
 subsession runs none: fleetd names the caller by its VM, so it would take
 its parent's items. The task long-polls fleetd's inbound
-queue at `--fleetd` (the `fleetd` peer integration; `agentd/startup.md`) (`fleetd/slack.md`, "Inbound
-queue"):
+queue at `--fleetd` (the `fleetd` peer integration; `agentd/startup.md`)
+(`fleetd/chat.md`, "Inbound queue"):
 
 ```
 GET  /v1/inbound?wait=<seconds>   → 200 {items: [...], agents: {U…: name}} | 204
@@ -89,9 +96,9 @@ POST /v1/inbound/ack {ids: [...]} → 200
 3. After `receive` commits, ack the item (R15). A crash before the ack:
    fleetd sends the item again, and the dedupe key drops it.
 
-An item whose family is none of `slack`, `dashboard` and `procedure` is acked without
-a `receive`: this binary cannot build it, and an item left in the queue
-comes back at once on every poll.
+An item whose `kind` is none of `slack`, `chat`, `dashboard` and `procedure`
+is acked without a `receive`: this binary cannot build it, and an item left
+in the queue comes back at once on every poll.
 
 The adapter learns its own bot user id from Slack's `auth.test` (its
 `user_id`) through the `slack-<agent>` integration, beside the polls,

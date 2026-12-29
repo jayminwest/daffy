@@ -703,15 +703,33 @@ Every core module builds on these. Reuse them; do not add parallel types.
   `Deliver(Addressed)`; a top-level message for no one is `Ambient`),
   `manifest`/`authorize_url`/`redirect_url`,
   `item(event, agents, names) -> InboxItem` and `meta_schema`. `tables`:
-  the feature's `SCHEMA` (`slack_config`, `slack_apps`, `inbound`,
+  the feature's `SCHEMA` (`slack_config`, `slack_apps`,
   `slack_seen`, `slack_threads`, `slack_links`, `slack_installs`) and its
   reads and writes; `receive` is
   step 5 of "Event requests" in one transaction. No bot token is ever
-  written. `fleet::inbound`: the family-generic queue (`enqueue`,
-  `pending`, `ack` scoped to the agent, `depth`), its wire types
+  written. The queue left this module (`fleet::inbound`, below).
+- `fleet::inbound` (`fleetd/chat.md`, "Inbound queue"): the queue on its own,
+  not Slack's (daffy-4d0fb9). `enqueue`, `pending`, `ack` scoped to the
+  agent, `depth`, its `SCHEMA` (`inbound`: `kind` is the item's family,
+  `chat`, `dashboard`, `procedure`, `slack` in Release 1), its wire types
   (`Item`, `Batch`, `Ack`), and `answered`, the error text of a poll or ack
   that came back with a status (the exe.dev integration proxy's for 502,
   503 and 504, fleetd's own otherwise).
+- `fleet::chat` (`fleetd/chat.md`, `agentd/channels/web.md`): the `web`
+  family's rules for both sides. `post(place, caller, body, key, at)`:
+  `may_post` (`ChatCaller` -> `Sender`), `check_attachments`, then one
+  transaction that inserts `chat_messages` and `inbound::enqueue`s one `chat`
+  item per `route` delivery; `idem_key` is unique, so a retry answers the
+  first id. `verify(key)`, `create_room`/`set_room_members` (`RoomRefused`),
+  `mark_read`/`unread` (`chat_reads`), `store_blob`/`fetch_blob`
+  (`chat_blobs` over `<data>/chat/<hh>/<hash>`, `blob_display` picking inline
+  image or download), `redact` (`StoredBody::Redacted` in place, then
+  `sweep` of the blobs no live message names) and `messages(conv, thread,
+  before, limit)`. Pure: `route`/`room_delivery` (self-delivery suppression,
+  `Mention`/`Broadcast`/`Thread`/`Ambient`, `Ambient` -> `Defer`, S3),
+  `check_attachments` (10 files, 20 MB), `tolerates_legacy_slack` and
+  `public_port_routes` (O13). The `ui` for `/chat/*` is the dashboard's
+  (`features/dashboard/chat/`, above).
 - `fleet::dashboard_channel` (`fleetd/dashboard.md`, "The dashboard
   channel"): the `dashboard` family's rules for both sides. `send(db,
   replica, &Post {agent, user, msg_id, text}, max_text, now) ->
@@ -1344,12 +1362,26 @@ module adds its own line.
   `load(def)` at each boundary, which never stops the inbound task:
   startup step 15 starts it for every agent with `--fleetd` (not a
   child) whatever `channels.enabled` says, because the queue carries
-  `procedure` notices too (daffy-fe3145). The task serves the families of
-  the queue: `slack` items through `slack::item`, `dashboard` items through
+  `procedure` notices too (daffy-fe3145). The task serves the kinds of
+  the queue: `chat` items through `chat::item`, `slack` items through
+  `slack::item`, `dashboard` items through
   `fleet::dashboard_channel::item`, `procedure` items through
-  `fleet::procedures::notify::item`; an item of another family is acked
+  `fleet::procedures::notify::item`; an item of another kind is acked
   unread. `channel_down` names the first queue family enabled, none if
-  neither is. `auth.test` waits while `slack` is not enabled.
+  neither is. `auth.test` waits while `slack` is not enabled. From
+  daffy-4d0fb9 the task is `channels::inbound`, shared by the adapters that
+  receive through fleetd (`fleetd/chat.md`, "Inbound queue").
+- `channels::web` (`agentd/channels/web.md`): `WebChatChannel`. Addresses
+  are `chat:dm/<agent>`, `chat:<room>` and `chat:<room>/<thread>`, and
+  `operator` is `chat:dm/<this agent>`. `send` uploads each file to
+  `POST /v1/chat/blob` and posts `POST /v1/chat/send` with the step's
+  `IdemKey`, answering `SentId` `chat:<id>`; `verify` is
+  `POST /v1/chat/verify`. Both go through the `fleetd` peer integration, so
+  the VM holds no credential. `start` uses the shared inbound task, which
+  downloads each attachment to `<data>/chat-in/<msg>/` before
+  `inbox::receive`, so `read` in the same wake finds it, and acks after the
+  commit. `files()` is true. Release 1 tolerates legacy `slack` fields
+  (`tolerates_legacy_slack`).
 - `channels::dashboard` (`fleetd/dashboard.md`): `DashboardChannel` over
   the `SlackChannel`, whose inbound task it starts (`SlackChannel::inbound`;
   no `--fleetd` exits 2 at step 8 as for `slack`). `send` is a no-op that
@@ -1616,7 +1648,9 @@ module adds its own line.
   `--dashboard-max-text` (`64KB`), `--dashboard-clamp-lines` (`12`, 3 or
   more), `--dashboard-page-rows` (`50`), `--dashboard-json-collapse`
   (`1KB`) (`Settings::page_events`, `ping`, `file_max`, `dir_max`,
-  `max_text`, `clamp_lines`, `page_rows`, `json_collapse`), and the gateway's
+  `max_text`, `clamp_lines`, `page_rows`, `json_collapse`), and chat's
+  `--chat-max-text` (`64KB`, `daffy.fleet.chatMaxText`, `Settings::chat_max_text`;
+  `fleetd/chat.md`, "post"), and the gateway's
   `--gateway-call-timeout` (`120s`, over 0), `--gateway-max-result`
   (`256KB`), `--gateway-refresh-every` (`24h`, over 0) and
   `--gateway-backend-hosts <host,...>` (`*.int.exe.xyz`)
@@ -1786,7 +1820,16 @@ module adds its own line.
   `/context/files`, `/agents/{agent}?kind|q|before` → `/log`), their
   streams 204; posts keep their paths. An agent not in `agents` is
   `not_found`. `lists.rs`: `GET /inbox`,
-  `/alerts`, `/events?before`, `/definitions`. The agent log, a child's
+  `/alerts`, `/events?before`, `/definitions`. `chat/` is the web UI of
+  `fleetd/chat.md` (`fleetd/dashboard.md`, "Chat (`/chat/*`)"): `GET /chat`
+  (the DM and room lists with unread counts), `/chat/dm/{agent}`,
+  `/chat/rooms/{room}`, `/chat/rooms/{room}/{thread}` and
+  `/chat/blobs/{hash}` (inline image or download, by `chat::blob_display`),
+  each with its `…/stream`; the composer posts to its page, `read.rs` moves
+  `chat_reads`, and the redact form answers with the `daffy purge` reminder.
+  A body is `chat::render` (`TextRender::SafeMarkdown`): server-side, every
+  value escaped, no raw HTML, no `Html::trusted`. The menu's `Chat (n)` is
+  `chat::unread` for the operator. The agent log, a child's
   log, a procedure call's log and `/events` are `ui::log::LogBlock`s
   (`logline` lines, each a grid row whose detail wraps in its own column,
   the column titles on top, the lines in the element the stream follows). `views.rs` gathers each
@@ -2000,14 +2043,27 @@ module adds its own line.
 - `features/slack/` (`fleetd/slack.md`): public `POST /slack/events/{agent}`
   (`events.rs`: challenge during create, app row, signature, then
   `tables::receive`; a DB error is 500 so Slack retries) and `GET
-  /slack/oauth` (`install.rs`); agent routes `GET /v1/inbound?wait`
-  (`Fleet::queued()`, a `Notify` every enqueuing feature wakes) and `POST /v1/inbound/ack`; ops `slack_config_token`,
+  /slack/oauth` (`install.rs`); ops `slack_config_token`,
   `slack_add` (steps 1-3, answers the link), `slack_wait` (until the
   install ends; `timeout`), `slack_status`. `api.rs` is the three Slack
   methods fleetd calls. Install links and outcomes are rows
   (`slack_links`, `slack_installs`), so they survive a restart; a watch
   wakes `slack_wait` after each outcome is stored. The bot token lives only between `oauth.v2.access` and `ExeApi::exec`. 10 bad
   signatures in 10 min raise `slack_bad_signature` (once per crossing).
+  The two `/v1/inbound` routes left this feature for `features/inbound/`,
+  and its `SCHEMA` lost `inbound` (daffy-4d0fb9). Release 2 deletes the
+  whole feature (`fleetd/chat.md`, "Port 8001 and the two releases").
+- `features/inbound/` (`fleetd/chat.md`, "Inbound queue"): the queue's own
+  feature, not Slack's (daffy-4d0fb9): agent routes `GET /v1/inbound?wait`
+  (`Fleet::queued()`, a `Notify` every enqueuing feature wakes) and `POST
+  /v1/inbound/ack`, over `fleet::inbound`'s table and wire types.
+- `features/chat/` (`fleetd/chat.md`): agent routes `POST /v1/chat/send`
+  (`http::Caller(AgentName)` -> `Sender::Agent`), `POST /v1/chat/blob`,
+  `GET /v1/chat/blob/{hash}` and `POST /v1/chat/verify`; operator routes
+  `POST /chat/send` (the host-agnostic API) and the blob upload; ops
+  `chat_send` (the control socket, behind `daffy fleet send`) and
+  `chat_redact`. `recover` is `chat::sweep` of the blobs no live message
+  names. The pages are `features/dashboard/chat/` (above).
 - `features/supervision/` (`fleetd/supervision.md`): agent routes `GET
   /v1/control?after&wait` (an agent's unacked commands; a switch wakes it;
   204 at `wait` or the stop) and `POST /v1/control/ack {id, seq}` (404: not its

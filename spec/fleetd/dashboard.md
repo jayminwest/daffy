@@ -13,10 +13,12 @@ calls the same core function as the `daffy` command on the fleet VM.
 fleetd renders each page as HTML on the server (P2). Every page has the
 same site bar (`fleetd/dashboard-design.md`, "Page frame"; L13): the
 fleet name, the menu, then the host, time, `live`, theme link, user and
-sign out. The menu is Fleet, Inbox (n), Alerts (n), Events, Definitions,
-Procedures, Tools (Procedures: M10, "Procedures (M10)"). `n` is the count
+sign out. The menu is Fleet, Chat (n), Inbox (n), Alerts (n), Events,
+Definitions, Procedures, Tools (Chat: "Chat (`/chat/*`)"; Procedures: M10,
+"Procedures (M10)"). `n` is the count
 of pending inbox items and open alerts, shown as a badge and left out
-when it is zero. The time is fleetd's, in UTC, to the minute.
+when it is zero; for Chat it is the operator's unread messages. The time
+is fleetd's, in UTC, to the minute.
 
 An agent's pages (`/agents/<a>/...`) start with the title line: the
 breadcrumb (Fleet, then any page between), the agent's name, its status
@@ -867,8 +869,8 @@ Inbound:
 
 1. The send box has a hidden `msg_id`: 16 random bytes, hex, made when
    fleetd renders the page.
-2. `POST /agents/<a>/send` inserts an `inbound` row (`fleetd/slack.md`,
-   "Inbound queue") with `family = "dashboard"` and `event = {msg_id,
+2. `POST /agents/<a>/send` inserts an `inbound` row (`fleetd/chat.md`,
+   "Inbound queue") with `kind = "dashboard"` and `event = {msg_id,
    text, user, email, sent_at}`.
 3. agentd's inbound task gets the row and builds the item:
 
@@ -897,9 +899,10 @@ The adapter's `send` returns at once with `SentId` = the idempotency key.
 The effect policy is `rerun`. The page reads the reply from the replica:
 the `send` tool step and its `step_completed`.
 
-agentd's inbound task (`agentd/channels/slack.md`, "Inbound") runs for
-every agent with `--fleetd`, whatever the definition enables. It gives each item to the
-adapter of its `family`. An item of a family that the definition does not
+agentd's inbound task (`fleetd/chat.md`, "Inbound queue";
+`agentd/channels/web.md`, "Inbound") runs for
+every agent with `--fleetd`, whatever the definition enables. It builds each
+item from its row's `kind`. An item of a family that the definition does not
 enable goes to `inbox::receive` as is, and the inbox drops it with
 `wake_decided{Drop}`.
 
@@ -911,6 +914,42 @@ breaks kept, clamped), Seq, then the pager ("Paging"): older pages by
 pager's links keep the other's page and `?days=`. A reply
 being sent says `sending`; one that failed is a red row with the error.
 On a phone: the Message, its first line who wrote it and when.
+
+### Chat (`/chat/*`)
+
+The web UI for daffy's own chat, which replaces Slack (`fleetd/chat.md`;
+`pl-112b69`). The data, the routing rules, the attachments, the redaction
+and the invariants are that file's. This section is the dashboard's part: the
+routes, the menu item and the frame.
+
+| path | page |
+|---|---|
+| `/chat` | the DM list and the rooms list, each with its unread count; create a room, set its members |
+| `/chat/dm/<a>` | the DM between the operator and agent `<a>`: its messages, its composer |
+| `/chat/rooms/<room>` | a room's top-level feed, its members, its composer |
+| `/chat/rooms/<room>/<thread>` | one thread of a room: its root, its replies, its composer |
+| `/chat/blobs/<hash>` | one attachment, inline or as a download ("Attachments" there) |
+
+- The menu's `Chat (n)` is the operator's unread messages
+  (`chat_reads`), and a page of `/chat` marks that item, as every page marks
+  its own.
+- A page is a page like any other: the site bar and frame of
+  `fleetd/dashboard-design.md`, the `ui` builders, a stream at `<path>/stream`
+  ("Live updates", with `chat_messages.id` as the cursor), a no-JS baseline
+  ("Invariants", 8), and no script but `dash.js`, which adds Cmd/Ctrl+Enter, a
+  submit that does not reload, and a pasted image as an attachment.
+- A message body is `TextRender::SafeMarkdown`: server-rendered, with zero
+  raw HTML, an escaped value everywhere, and unclamped in a feed.
+- A message shows its sender (the operator, an agent's name, or an external
+  app), its time as every page's clock shows it, its attachments, and, for a
+  redacted one, `redacted by <operator> at <time>`.
+- `GET` renders; a post, a read cursor and a redaction are `POST`s with the
+  `Origin` check of `fleetd/auth.md` ("Writes"). A read-only operator reads
+  every page and posts nothing: no composer, no room form, no redaction
+  (`fleetd/chat.md`, "Callers and routes").
+- The transcript of the dashboard channel ("The dashboard channel") stays:
+  it is an agent's inbox page, not a conversation. `/chat` does not replace
+  it in Release 1.
 
 ### Files
 
@@ -1239,6 +1278,7 @@ definition field: the page is the operator's, not the agent's.
 | `daffy.fleet.dashboardPageRows` | `50` | `dashboard.page_rows`: rows a page of a table of messages or versions (daffy-14e7f5, daffy-88506b) |
 | `daffy.fleet.dashboardJsonCollapse` | `1KB` | `dashboard.json_collapse`: a JSON value larger than this is closed (daffy-aa14ca) |
 | `daffy.fleet.dashboardMaxText` | `64KB` | the longest message from the send box |
+| `daffy.fleet.chatMaxText` | `64KB` | `chat.max_text`: the longest message a chat post accepts (`fleetd/chat.md`, "post") |
 
 Auth options: `fleetd/auth.md`.
 
@@ -1506,5 +1546,6 @@ No definition fields. The options of the fleet VM are in "Data", "NixOS options"
 - Resolved alerts: an alert is open or acknowledged.
 - Adding or removing an agent, Slack install, deploy: `daffy` on the
   fleet VM.
+- Web chat's data, routing, attachments and redaction: `fleetd/chat.md`.
 - Making the exe.dev integration of a backend: the exe.dev CLI holds the
   secret (`fleetd/gateway.md`, "Dashboard").
