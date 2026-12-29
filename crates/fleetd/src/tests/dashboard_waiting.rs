@@ -86,16 +86,13 @@ async fn world() -> World {
     w
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_wait_on_a_down_upstream_is_waiting_and_names_it() {
-    let w = world().await;
-    let (status, page) = w.get("/").await;
-    assert_eq!(status, 200, "{page}");
-    let pm = row(&page, "pm");
+/// Checks the Fleet page while `pm` waits on `anthropic` and `ops` works.
+fn assert_fleet_waiting(page: &str) {
+    let pm = row(page, "pm");
     assert!(pm.contains("<td class=\"st\"><span class=\"gray\">"), "{pm}");
     assert!(pm.contains("WAITING on anthropic since 5m</span>"), "{pm}");
     assert!(!pm.contains("class=\"bad\"") && !pm.contains("class=\"warn\""), "not stuck: {pm}");
-    let ops = row(&page, "ops");
+    let ops = row(page, "ops");
     assert!(ops.contains("<span class=\"blu\">WORKING</span>"), "{ops}");
     assert!(
         page.find("<tr id=\"agent-pm\"") < page.find("<tr id=\"agent-ops\""),
@@ -109,7 +106,10 @@ async fn a_wait_on_a_down_upstream_is_waiting_and_names_it() {
     // A phone lists it as working, not as one that needs the operator.
     assert!(page.contains("<h2>Need attention (0)</h2>"), "{page}");
     assert!(page.contains("<h2>Working (2)</h2>"), "{page}");
+}
 
+/// Checks `pm`'s Overview and Model pages while it waits on `anthropic`.
+async fn assert_agent_waiting(w: &World) {
     let (status, page) = w.get("/agents/pm").await;
     assert_eq!(status, 200, "{page}");
     for part in [
@@ -123,6 +123,15 @@ async fn a_wait_on_a_down_upstream_is_waiting_and_names_it() {
     let outage = "<dt>Outage</dt><dd class=\"prose\">anthropic since 5m (1 try); \
                   next try within 1m</dd>";
     assert!(page.contains(outage), "{outage}\n{page}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wait_on_a_down_upstream_is_waiting_and_names_it() {
+    let w = world().await;
+    let (status, page) = w.get("/").await;
+    assert_eq!(status, 200, "{page}");
+    assert_fleet_waiting(&page);
+    assert_agent_waiting(&w).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
