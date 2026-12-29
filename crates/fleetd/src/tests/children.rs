@@ -305,6 +305,7 @@ fn child_log(dir: &Path, text: &str, bytes: &[u8], clock: &Arc<FakeClock>) -> (S
     store.append(NewEvent::new(EventKind::DefinitionLoaded(loaded))).unwrap();
     let input = ModelInput {
         model: ModelId("m".into()),
+        reasoning: None,
         request_hash: Hash::of(bytes),
         bytes: bytes.len() as u64,
     };
