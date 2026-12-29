@@ -140,7 +140,9 @@ unacknowledged event's ts` in time.
   fleetd does not have the first event it lacks, so its time lag is a
   lower bound: `now` minus the first accepted push whose `agent_seq` was
   past `replicated_seq`, kept while `replicated_seq` stays below that
-  push's `agent_seq`.
+  push's `agent_seq`. With 0 events queued (fleetd has every event the
+  agent reported) no model call waits, so its text says
+  `no contact with fleetd for <time>, 0 events queued` (daffy-269ecd).
 - The model proxy waits on the replica (`fleetd/model-proxy.md`, check 4).
   A lag thus stops model calls, not the log.
 
@@ -261,7 +263,7 @@ next clean removes first.
 
 | code | raised by | text |
 |---|---|---|
-| `replication_lag` | agentd, fleetd | `replication to fleetd is <n> events and <time> behind. Model calls wait for it. Check fleetd and the fleetd integration.` |
+| `replication_lag` | agentd, fleetd | `replication to fleetd is <n> events and <time> behind. Model calls wait for it. Check fleetd and the fleetd integration.` With 0 events queued: `no contact with fleetd for <time>, 0 events queued. Check the agent's VM and the fleetd integration.` |
 | `replica_corrupt` | fleetd | `the replica of <agent> is corrupt (<error>). fleetd refuses its pushes, so its model calls wait. Run daffy replica rebuild <agent> on the fleet VM: the agent then sends its whole log again.` |
 | `replication_rejected` | agentd | `fleetd rejected this log: <error>. agentd stopped sending. If this VM is a clone, stop it. If not, run daffy restore <agent> on the fleet VM.` |
 
@@ -277,6 +279,10 @@ next clean removes first.
   replica has each event once.
 - Given replication lag over `replication.lag_alert`, then fleetd raises
   `replication_lag` for the agent (M3 test 7), and agentd raises it too.
+- Given a silent agent whose events are all on fleetd (0 queued), then
+  fleetd's `replication_lag` says `no contact with fleetd for <time>, 0
+  events queued`, and not that model calls wait (daffy-269ecd). Given
+  events queued, its text says how many and that model calls wait.
 - Given a copy of agent `a`'s DB on VM `b`, when agentd on `b` starts,
   then fleetd answers `wrong_agent`, and `b` raises
   `replication_rejected` and sends nothing more (M3 test 8). If `b` is an
