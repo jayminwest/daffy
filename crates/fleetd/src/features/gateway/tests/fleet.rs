@@ -337,7 +337,7 @@ fn assert_open_alert(open: &Value, seq: Seq) {
 }
 
 /// Acks `seq` as a dashboard operator and checks `fleet.alerts` omits email.
-async fn assert_acked_alert(w: &World, seq: Seq) {
+async fn assert_acked_alert(w: &mut World, seq: Seq) {
     ack(w, seq, &Actor::Dashboard("op@example.com".into()));
     assert_eq!(w.ok(4, "alerts", json!({})).await["alerts"], json!([]));
     let acked = w.ok(5, "alerts", json!({"open": false, "since": "7d"})).await;
@@ -370,7 +370,7 @@ async fn fleet_alerts_reads_open_and_acked_alerts_with_no_email() {
     let status = w.ok(3, "status", json!({"agent": "pm"})).await;
     let codes = status["open_alerts"].as_array().unwrap();
     assert!(codes.iter().any(|c| c.as_str() == Some("agent_down")), "{status}");
-    assert_acked_alert(&w, seq).await;
+    assert_acked_alert(&mut w, seq).await;
     w.fleetd.stop().await;
 }
 
