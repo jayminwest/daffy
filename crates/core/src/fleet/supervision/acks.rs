@@ -6,6 +6,8 @@
 //! - [`ack`]: `alert_acked` and the `alert_acks` row of each alert.
 //! - [`ack_code`]: as [`ack`], of every open alert with one code.
 //! - [`open`]: the alerts with no ack, of one agent or of all.
+//! - [`outage_open`]: whether a fleet outage alert is open: the one alert a
+//!   per-agent outage folds under (daffy-3666cd).
 //! - [`acks`]: each ack from a seq on, for a list of alert rows.
 
 use std::collections::BTreeMap;
@@ -14,6 +16,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::SupError;
+use super::alerts;
 use crate::fleet::{Actor, Alert, FleetDb, FleetKind, FleetTx, Result};
 use crate::{Seq, Timestamp};
 
@@ -167,6 +170,29 @@ pub fn open(db: &Connection, agent: Option<&str>) -> Result<Vec<Open>> {
         out.push(Open { seq: seq_of(seq), ts: Timestamp(ts), actor, agent, alert });
     }
     Ok(out)
+}
+
+/// Whether a fleet outage alert is open: `exe_api_down`, or `fleet_silent`
+/// while every watched agent is down. While one is, an agent's
+/// `agent_down`, `replication_lag` and `channel_down` are recorded but not
+/// pushed: one outage is one push (daffy-3666cd).
+///
+/// # Errors
+///
+/// SQLite failures.
+pub fn outage_open(db: &Connection) -> Result<bool> {
+    let found: Option<i64> = db
+        .query_row(
+            "SELECT 1 FROM fleet_events e
+             WHERE e.kind = 'alert' AND e.agent IS NULL
+               AND json_extract(e.payload, '$.code') IN (?1, ?2)
+               AND NOT EXISTS (SELECT 1 FROM alert_acks a WHERE a.alert_seq = e.seq)
+             LIMIT 1",
+            params![alerts::OUTAGE, alerts::FLEET_SILENT],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(found.is_some())
 }
 
 fn decode(seq: i64, payload: &str) -> Result<Alert> {

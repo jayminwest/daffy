@@ -82,15 +82,16 @@ fn a_stale_row_is_late_and_goes_out_as_one_summary() {
 #[test]
 fn a_backlog_is_one_summary_push_and_every_row_is_late() {
     let mut f = fx(&["pm"]);
-    let one = alerts::raise(&mut f.db, Some("pm"), "agent_down", "1").unwrap();
-    let two = alerts::raise(&mut f.db, Some("pm"), "agent_down", "2").unwrap();
-    let three = alerts::raise(&mut f.db, None, "exe_api_down", "3").unwrap();
+    // Codes a fleet outage alert would not fold under itself (daffy-3666cd).
+    let one = alerts::raise(&mut f.db, Some("pm"), "budget", "1").unwrap();
+    let two = alerts::raise(&mut f.db, Some("pm"), "budget", "2").unwrap();
+    let three = alerts::raise(&mut f.db, None, "disk_low", "3").unwrap();
     let b = batch(&f).unwrap();
     assert!(b.summary, "two rows or more are a summary, stale or not");
     let body = b.push.as_ref().unwrap().body();
     assert!(body.starts_with("3 alerts while fleetd was not pushing"), "{body}");
-    assert!(body.contains("pm agent_down x2"), "{body}");
-    assert!(body.contains("fleet exe_api_down"), "{body}");
+    assert!(body.contains("pm budget x2"), "{body}");
+    assert!(body.contains("fleet disk_low"), "{body}");
     assert!(body.contains("Read them with daffy fleet alerts"), "{body}");
     alerts::done_batch(&mut f.db, &b).unwrap();
     let sent = alerts::deliveries(f.db.db(), Seq(0)).unwrap();

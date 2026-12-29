@@ -32,6 +32,10 @@
 //!   burst ([`SUMMARY_MAX`] rows a summary, daffy-fd3dbb).
 //! - [`cursor`] is the push cursor and its lag: the rows past it that the
 //!   pusher has not handled, for `daffy fleet status` (daffy-21a89e).
+//! - While a fleet outage alert is open ([`OUTAGE`], [`FLEET_SILENT`]), an
+//!   agent's [`FOLDED`] code is recorded but not pushed: one outage is one
+//!   push, and `agent_down`'s `ssh … systemctl status agentd` is the wrong
+//!   step then (daffy-3666cd).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -42,6 +46,7 @@ use serde::Serialize;
 
 use super::super::procedures::notify::{PROC_FAILED, ProcPush};
 use super::super::{Actor, AgentName, Alert, FleetDb, FleetError, FleetKind, Result};
+use super::acks;
 use crate::units::format_duration;
 use crate::{Seq, Timestamp};
 
@@ -56,6 +61,20 @@ pub const SUMMARY_MAX: usize = 200;
 
 /// The code of a backlog summary's push: `daffy fleet: backlog`.
 pub const BACKLOG: &str = "backlog";
+
+/// The code of fleetd's fleet alert for an outage of the exe.dev
+/// integration: the one alert a per-agent outage folds under
+/// (daffy-3666cd).
+pub const OUTAGE: &str = "exe_api_down";
+
+/// The code of the fleet alert for every watched agent silent at once
+/// (daffy-3666cd).
+pub const FLEET_SILENT: &str = "fleet_silent";
+
+/// The per-agent codes an open fleet outage alert ([`OUTAGE`],
+/// [`FLEET_SILENT`]) folds under it: recorded but not pushed
+/// (daffy-3666cd).
+pub const FOLDED: [&str; 3] = ["agent_down", "replication_lag", "channel_down"];
 
 /// The most agent-and-code groups one summary names; the rest are counted.
 const NAMED_MAX: usize = 12;
@@ -74,7 +93,8 @@ pub struct Due {
     /// A run's push title, in place of [`Due::title`]'s.
     pub heading: Option<String>,
     /// `false`: the same agent and code was pushed within `alert_quiet`,
-    /// the row is acked, or it is a procedure's failure.
+    /// the row is acked, it is a procedure's failure, or an open fleet
+    /// outage alert folds it under itself (daffy-3666cd).
     pub push: bool,
     /// The operator acked the row (`alert_acks`) before the pusher got to
     /// it: never pushed (daffy-fd3dbb).
@@ -381,6 +401,13 @@ fn row_after(db: &Connection, after: i64, quiet: Duration, now: Timestamp) -> Re
         )
         .optional()?;
     due.push &= pushed.is_none_or(|at| ts - at >= ms(quiet));
+    // One outage, one push: an open fleet outage alert covers its agents'
+    // own `agent_down` and the like, whose `ssh … systemctl status agentd`
+    // is the wrong step then. The rows stay open in `daffy fleet alerts`
+    // and the dashboard, folded under the fleet alert (daffy-3666cd).
+    if due.push && due.agent.is_some() && FOLDED.contains(&due.code.as_str()) {
+        due.push = !acks::outage_open(db)?;
+    }
     Ok(Some(due))
 }
 
@@ -595,7 +622,8 @@ pub enum State {
     Rejected,
     /// notify took it.
     Pushed,
-    /// Coalesced by `supervision.alert_quiet`: not pushed, on purpose.
+    /// Not pushed, on purpose: coalesced by `supervision.alert_quiet`, or
+    /// folded under an open fleet outage alert (daffy-3666cd).
     Quiet,
     /// The operator acked it before the pusher got to it: never pushed
     /// (daffy-fd3dbb).

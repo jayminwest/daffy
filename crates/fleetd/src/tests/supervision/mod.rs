@@ -25,6 +25,7 @@ use crate::{Fleetd, features};
 
 mod actions;
 mod backlog;
+mod fold;
 mod notify;
 mod stops;
 

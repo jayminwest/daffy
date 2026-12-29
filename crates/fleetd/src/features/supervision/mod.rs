@@ -73,6 +73,9 @@ struct Seen {
     probes: HashMap<String, Probe>,
     /// Agents with an open `agent_down` episode.
     down: BTreeSet<String>,
+    /// Agents whose `agent_down` waits folded under a fleet outage alert
+    /// (daffy-3666cd).
+    folded: BTreeSet<String>,
 }
 
 struct Probe {
