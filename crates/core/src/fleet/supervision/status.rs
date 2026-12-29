@@ -28,8 +28,22 @@ pub enum Status {
     Rejected,
     Held,
     Paused,
+    /// A step is in flight and its last model call failed on a down
+    /// upstream: the agent waits for that upstream to answer (O26).
+    Waiting(Waiting),
     Working,
     Idle,
+}
+
+/// An agent's wait on a down upstream (`fleetd/supervision.md`, "Agent
+/// status"): the upstream its last call pinned, the open outage's start,
+/// and the calls it made in the outage. A wait needs no operator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waiting {
+    pub upstream: String,
+    pub since: Timestamp,
+    /// The agent's calls pinned to `upstream` since `since`.
+    pub tries: u64,
 }
 
 impl Status {
@@ -39,7 +53,7 @@ impl Status {
         matches!(self, Self::Failed | Self::CrashLoop | Self::Silent)
     }
 
-    /// The row of the status table, from 0 (`vm_<state>`) to 9 (`idle`):
+    /// The row of the status table, from 0 (`vm_<state>`) to 10 (`idle`):
     /// the dashboard sorts agents by it, so those that need the operator
     /// come first.
     #[must_use]
@@ -53,8 +67,9 @@ impl Status {
             Self::Rejected => 5,
             Self::Held => 6,
             Self::Paused => 7,
-            Self::Working => 8,
-            Self::Idle => 9,
+            Self::Waiting(_) => 8,
+            Self::Working => 9,
+            Self::Idle => 10,
         }
     }
 }
@@ -70,6 +85,7 @@ impl fmt::Display for Status {
             Self::Rejected => "rejected",
             Self::Held => "held",
             Self::Paused => "paused",
+            Self::Waiting(_) => "waiting",
             Self::Working => "working",
             Self::Idle => "idle",
         };
@@ -143,6 +159,9 @@ pub struct Inputs {
     pub held: bool,
     /// The replica's projection.
     pub paused: bool,
+    /// The wait on a down upstream, when the agent's last call is an
+    /// upstream-down failure (`fleetd/supervision.md`, "Agent status").
+    pub waiting: Option<Waiting>,
     pub working: bool,
 }
 
@@ -180,7 +199,13 @@ pub fn status(i: &Inputs) -> Status {
     if i.paused {
         return Status::Paused;
     }
-    if i.working { Status::Working } else { Status::Idle }
+    if i.working {
+        return match &i.waiting {
+            Some(waiting) => Status::Waiting(waiting.clone()),
+            None => Status::Working,
+        };
+    }
+    Status::Idle
 }
 
 /// The VMs of `ls --json`, name to status. exe.dev answers

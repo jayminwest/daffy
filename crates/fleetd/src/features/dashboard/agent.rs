@@ -169,11 +169,11 @@ pub(super) fn log(href: &str, events: &[Event], follow: bool) -> ui::Html {
 }
 
 /// The status line under the alert boxes: status, seq and lag.
-fn status_line(v: &AgentView) -> String {
+fn status_line(v: &AgentView, now: daffy_core::Timestamp) -> String {
     let view = &v.row.view;
     let line = notice::Line::new()
         .text("Status: ")
-        .then(&overview::status_cell(&view.status))
+        .then(&overview::status_cell(&view.status, now))
         .text(&format!(
             ", seq {} (replicated {}), lag {}",
             view.agent_seq, view.replicated_seq, view.lag
@@ -195,7 +195,7 @@ fn render(
     let back = format!("{href}{}", query(f, None));
     let mut main = heads::agent_head(agent, &v.head, &v.row.view.status, Tab::Log);
     main.push_str(&alerts::boxes(agent, &v.row.alerts, &v.poisoned, now, &back));
-    main.push_str(&status_line(v));
+    main.push_str(&status_line(v, now));
     main.push_str(&filters(&href, f));
     main.push_str(log(&agent_href(agent), events, true).as_str());
     // A full page may have older events.

@@ -98,8 +98,11 @@ fn open_alerts(f: &FleetView) -> Html {
 pub(super) fn fleet(f: &FleetView, now: Timestamp) -> String {
     let (attention, rest): (Vec<&AgentRow>, Vec<&AgentRow>) =
         f.agents.iter().partition(|r| fleet_page::needs_operator(&r.view.status));
-    let working: Vec<&AgentRow> =
-        rest.iter().copied().filter(|r| r.view.status == Status::Working).collect();
+    let working: Vec<&AgentRow> = rest
+        .iter()
+        .copied()
+        .filter(|r| matches!(r.view.status, Status::Working | Status::Waiting(_)))
+        .collect();
     let idle = rest.len() - working.len();
     let title = |s: String| heading(None, Show::All, &Line::new().text(&s));
     let mut out = open_alerts(f);
@@ -133,6 +136,7 @@ pub(super) fn fleet(f: &FleetView, now: Timestamp) -> String {
 mod tests {
     use daffy_core::Seq;
     use daffy_core::fleet::Alert;
+    use daffy_core::fleet::supervision::Waiting;
     use daffy_core::fleet::supervision::acks::Open;
 
     use super::*;
@@ -162,7 +166,13 @@ mod tests {
     }
 
     fn fleet_of(agents: Vec<AgentRow>) -> FleetView {
-        FleetView { kill_switch: false, budget: None, alerts: Vec::new(), agents }
+        FleetView {
+            kill_switch: false,
+            budget: None,
+            alerts: Vec::new(),
+            outages: Vec::new(),
+            agents,
+        }
     }
 
     #[test]
@@ -214,5 +224,15 @@ mod tests {
         let empty = fleet(&fleet_of(Vec::new()), Timestamp(0));
         assert!(!empty.contains("<table") && !empty.contains("Open alerts"), "{empty}");
         assert!(empty.contains("<p class=\"gray\"><a href=\"#all\">All 0 agents\u{2026}</a></p>"));
+    }
+
+    #[test]
+    fn a_wait_on_a_down_upstream_is_working_on_a_phone_not_idle() {
+        let wait = Waiting { upstream: "anthropic".into(), since: Timestamp(0), tries: 2 };
+        let page = fleet(&fleet_of(vec![agent("pm", Status::Waiting(wait))]), Timestamp(0));
+        assert!(page.contains("<h2>Need attention (0)</h2>"), "{page}");
+        assert!(page.contains("<h2>Working (1)</h2>"), "{page}");
+        assert!(page.contains("<a href=\"/agents/pm\">pm</a>"), "{page}");
+        assert!(!page.contains("idle"), "a wait is not idle\n{page}");
     }
 }

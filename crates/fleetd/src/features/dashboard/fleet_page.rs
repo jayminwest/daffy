@@ -15,7 +15,9 @@ use daffy_core::control::ErrorBody;
 use daffy_core::fleet::FleetDb;
 use daffy_core::fleet::dashboard::charts::Range;
 use daffy_core::fleet::supervision::acks::Open;
-use daffy_core::fleet::supervision::{Status, status::Usage};
+use daffy_core::fleet::supervision::{Status, Waiting, status::Usage};
+use daffy_core::proxy::provider_down::Outage;
+use daffy_core::step::CEILING;
 use daffy_core::timefmt;
 use daffy_core::units::Usd;
 
@@ -88,32 +90,52 @@ fn drift(running: Option<u64>, latest: Option<u64>) -> bool {
 
 /// The state of a row and the tone of its status cell
 /// (`fleetd/dashboard.md`, "Fleet page"): red from `vm_<state>` to
-/// `rejected`; amber for `held`, `paused` and `stopped`.
+/// `rejected`; amber for `held`, `paused` and `stopped`. A wait on a down
+/// upstream needs no one: its row and cell are not colored.
 pub(super) fn tone(status: &Status) -> (Option<RowState>, inline::Tone) {
     match status {
         Status::Stopped | Status::Held | Status::Paused => {
             (Some(RowState::Warn), inline::Tone::Amber)
         }
         Status::Working => (None, inline::Tone::Blue),
-        Status::Idle => (None, inline::Tone::Gray),
+        Status::Idle | Status::Waiting(_) => (None, inline::Tone::Gray),
         Status::Vm(_) | Status::Failed | Status::CrashLoop | Status::Silent | Status::Rejected => {
             (Some(RowState::Bad), inline::Tone::RedBold)
         }
     }
 }
 
+/// The wait's upstream and age: `anthropic since 12m`.
+pub(super) fn wait_cell(w: &Waiting, now: Timestamp) -> String {
+    format!("{} since {}", w.upstream, timefmt::span(now.saturating_since(w.since)))
+}
+
+/// The calls the agent made in the wait: `1 try`, `3 tries`.
+pub(super) fn tries(w: &Waiting) -> String {
+    if w.tries == 1 { "1 try".to_owned() } else { format!("{} tries", w.tries) }
+}
+
+/// The longest wait before the next try (`core/step.md`, "Calls to
+/// fleetd"): the backoff's ceiling, since a `retry-after` may set it.
+pub(super) fn next_try() -> String {
+    format!("within {}", timefmt::span(CEILING))
+}
+
 /// The status cell's text, as artboard `Main` writes it: `idle`, the
-/// quiet state, in lower case; every other status in capitals.
-fn status_text(status: &Status) -> String {
+/// quiet state, in lower case; every other status in capitals, and a wait
+/// with its upstream and age (`WAITING on anthropic since 12m`).
+fn status_text(status: &Status, now: Timestamp) -> String {
     match status {
         Status::Idle => status.to_string(),
+        Status::Waiting(w) => format!("WAITING on {}", wait_cell(w, now)),
         _ => status.to_string().to_uppercase(),
     }
 }
 
-/// Whether the status needs the operator: any but `working` and `idle`.
+/// Whether the status needs the operator: any but `working`, `waiting`
+/// and `idle`.
 pub(super) fn needs_operator(status: &Status) -> bool {
-    !matches!(status, Status::Working | Status::Idle)
+    !matches!(status, Status::Working | Status::Waiting(_) | Status::Idle)
 }
 
 /// The age of the last event in its largest unit: `<1m`, `14m`, `2h`.
@@ -159,7 +181,7 @@ fn row(r: &AgentRow, now: Timestamp, steps: &Html) -> Row {
         row = row.cell(forms::bulk_box(r.name()));
     }
     row.cell(inline::link(&agent_href(r.name()), r.name()))
-        .cell(inline::tone(&status_text(&v.status), status))
+        .cell(inline::tone(&status_text(&v.status, now), status))
         .cell(v.vm.as_deref().unwrap_or("-"))
         .cell(def)
         .cell(v.agent_seq.to_string())
@@ -303,9 +325,24 @@ fn usd(u: Usd) -> f64 {
     num(u.0) / 1e6
 }
 
+/// The Upstream down tile, the page's first while an outage is open: its
+/// upstream and age, the agents that wait on it and its last error, in
+/// amber (`fleetd/dashboard.md`, "Fleet page"). More than one open outage
+/// is `+N more`.
+fn outage_tile(outages: &[Outage], now: Timestamp) -> Option<Tile<'static>> {
+    let (first, rest) = outages.split_first()?;
+    let line = format!("{} waiting; last error: {}", first.agents.len(), first.failure());
+    let line = if rest.is_empty() { line } else { format!("{line}; +{} more", rest.len()) };
+    let since = timefmt::span(now.saturating_since(first.since));
+    let value = format!("{} since {since}", first.upstream);
+    let tile = Tile::new("tile-upstream-down", "Upstream down", value, Mark::Line(line));
+    Some(tile.tone(Tone::Warn))
+}
+
 /// The summary (`fleetd/dashboard.md`, "Fleet page"): a row of stat
-/// tiles, the fleet budget's and the kill switch's forms behind theirs.
-fn summary(f: &FleetView) -> Html {
+/// tiles, the upstream's while one is down, the fleet budget's and the
+/// kill switch's forms behind theirs.
+fn summary(f: &FleetView, now: Timestamp) -> Html {
     let usage = usage(&f.agents);
     let budget = forms::budget(f.budget, BACK);
     let kill = forms::kill_switch(f.kill_switch, BACK);
@@ -321,29 +358,35 @@ fn summary(f: &FleetView) -> Html {
     } else {
         ("OFF", Tone::Good, "model calls allowed", "turn on")
     };
-    tiles(
-        "Fleet summary",
-        &[
+    let budget_tile = cost_tile(Usd(usage.cost_micros), f.budget).action(Action {
+        id: "fleet-budget",
+        summary: "set budget",
+        form: &budget,
+        open: false,
+    });
+    let kill_tile = Tile::new("kill-switch", "Kill switch", state, Mark::Line(line.to_owned()))
+        .tone(tone)
+        .action(Action { id: "kill-form", summary: verb, form: &kill, open: f.kill_switch });
+    summary_tiles(
+        outage_tile(&f.outages, now),
+        [
             agents_tile(&f.agents),
-            cost_tile(Usd(usage.cost_micros), f.budget).action(Action {
-                id: "fleet-budget",
-                summary: "set budget",
-                form: &budget,
-                open: false,
-            }),
+            budget_tile,
             Tile::new("tile-calls", "Model calls, last 24 h", thousands(usage.calls), calls),
             Tile::new("tile-cache", "Cache hit, last 24 h", cache_cell(rate), cache),
             lag_tile(&f.agents),
-            Tile::new("kill-switch", "Kill switch", state, Mark::Line(line.to_owned()))
-                .tone(tone)
-                .action(Action {
-                    id: "kill-form",
-                    summary: verb,
-                    form: &kill,
-                    open: f.kill_switch,
-                }),
+            kill_tile,
         ],
     )
+}
+
+/// The summary's row of tiles, the outage's first: the tiles of `rest`,
+/// whose forms borrow the caller's.
+fn summary_tiles<'a>(outage: Option<Tile<'a>>, rest: [Tile<'a>; 6]) -> Html {
+    let mut list: Vec<Tile<'a>> = Vec::new();
+    list.extend(outage);
+    list.extend(rest);
+    tiles("Fleet summary", &list)
 }
 
 /// The page's `<main>`, with `top` (HTML: a refused action's error box)
@@ -351,7 +394,7 @@ fn summary(f: &FleetView) -> Html {
 /// fleet's health is in view, then the open alerts, folded.
 pub(super) fn render(f: &FleetView, now: Timestamp, top: &str, c: &FleetCharts) -> String {
     let mut main = top.to_owned();
-    main.push_str(summary(f).as_str());
+    main.push_str(summary(f, now).as_str());
     main.push_str(&c.rows);
     main.push_str(&phone::fleet(f, now));
     let title = |id, s: String| heading(Some(id), Show::All, &Line::new().text(&s));
@@ -437,8 +480,8 @@ mod tests {
         assert_eq!(tone(&Status::Stopped), (warn, inline::Tone::Amber));
         assert_eq!(tone(&Status::Working), (None, inline::Tone::Blue));
         assert_eq!(tone(&Status::Idle), (None, inline::Tone::Gray));
-        assert_eq!(status_text(&Status::Idle), "idle");
-        assert_eq!(status_text(&Status::CrashLoop), "CRASH_LOOP");
+        assert_eq!(status_text(&Status::Idle, Timestamp(0)), "idle");
+        assert_eq!(status_text(&Status::CrashLoop, Timestamp(0)), "CRASH_LOOP");
         assert!(needs_operator(&Status::Paused) && !needs_operator(&Status::Idle));
         assert!(drift(Some(5), Some(6)) && drift(None, Some(1)) && !drift(Some(5), Some(5)));
         let now = Timestamp(3 * 3_600_000 + 600_000);
@@ -446,6 +489,19 @@ mod tests {
         assert_eq!(age(Timestamp(3 * 3_600_000), now), "10m");
         assert_eq!(age(now, now), "<1m");
         assert_eq!(age(Timestamp(now.0 + 1), now), "<1m", "a clock ahead is not an age");
+    }
+
+    #[test]
+    fn a_waiting_status_is_not_colored_and_needs_no_operator() {
+        let wait = Waiting { upstream: "anthropic".into(), since: Timestamp(0), tries: 2 };
+        let waiting = Status::Waiting(wait.clone());
+        assert_eq!(tone(&waiting), (None, inline::Tone::Gray), "a wait is not colored");
+        assert_eq!(status_text(&waiting, Timestamp(600_000)), "WAITING on anthropic since 10m");
+        assert_eq!(wait_cell(&wait, Timestamp(600_000)), "anthropic since 10m");
+        assert_eq!((tries(&wait), next_try()), ("2 tries".into(), "within 1m".into()));
+        let one = Waiting { tries: 1, ..wait };
+        assert_eq!(tries(&one), "1 try");
+        assert!(!needs_operator(&waiting), "a wait needs no one");
     }
 
     #[test]
@@ -477,9 +533,10 @@ mod tests {
             kill_switch: true,
             budget: Some(Usd(2_000_000)),
             alerts: Vec::new(),
+            outages: Vec::new(),
             agents: vec![pm],
         };
-        let s = summary(&f).into_string();
+        let s = summary(&f, Timestamp(0)).into_string();
         for part in [
             "<b>1</b><span class=\"gray\">all idle</span>",
             "<b>$1.80</b><svg class=\"plot meter\">",
@@ -494,8 +551,34 @@ mod tests {
         ] {
             assert!(s.contains(part), "{part}\n{s}");
         }
-        let none = summary(&FleetView { kill_switch: false, budget: Some(Usd(0)), ..f });
+        let none =
+            summary(&FleetView { kill_switch: false, budget: Some(Usd(0)), ..f }, Timestamp(0));
         assert!(none.as_str().contains("<span class=\"gray\">fleet budget $0.00</span>"), "{none}");
+    }
+
+    #[test]
+    fn an_open_outage_is_the_first_tile_and_names_its_agents_and_error() {
+        let outage = Outage {
+            upstream: "anthropic".into(),
+            since: Timestamp(0),
+            alert: None,
+            agents: vec!["pm".into(), "ops".into()],
+            last_status: Some(503),
+            last_error: Some("overloaded_error".into()),
+        };
+        let more = Outage { upstream: "openrouter".into(), ..outage.clone() };
+        let now = Timestamp(600_000);
+        let tile = outage_tile(&[outage.clone(), more], now).unwrap();
+        let html = tiles("s", &[tile]).into_string();
+        let part = "<div id=\"tile-upstream-down\"><span>Upstream down</span>\
+                    <b class=\"amb\">anthropic since 10m</b>\
+                    <span class=\"gray\">2 waiting; last error: 503 overloaded_error; \
+                    +1 more</span>";
+        assert!(html.contains(part), "{part}\n{html}");
+        assert_eq!(outage.failure(), "503 overloaded_error");
+        let unknown = Outage { last_status: None, last_error: None, ..outage };
+        assert_eq!(unknown.failure(), "unknown");
+        assert!(outage_tile(&[], now).is_none(), "no tile without an outage");
     }
 
     #[test]

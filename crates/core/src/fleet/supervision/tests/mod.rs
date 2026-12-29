@@ -5,7 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::alerts::{self, Due};
-use super::status::{Inputs, Status, Unit, agent_down, replica_view, status, upstream, vms};
+use super::status::{
+    Inputs, Status, Unit, agent_down, raises_down, replica_view, status, upstream, vms,
+};
 use super::*;
 use crate::fleet::{Alert, BASE, FleetEvent};
 use crate::log::payloads::{AgentPaused, AlertCode, AlertRaised, PauseBy};
@@ -165,6 +167,7 @@ fn inputs() -> Inputs {
         stopped: false,
         held: false,
         paused: false,
+        waiting: None,
         working: false,
     }
 }
@@ -180,12 +183,13 @@ fn status_takes_the_first_row_that_holds() {
         stopped: true,
         held: true,
         paused: true,
+        waiting: Some(waiting()),
         working: true,
         ..inputs()
     };
     let mut i = all;
     let mut seen = Vec::new();
-    for step in 0..10 {
+    for step in 0..=10 {
         seen.push(status(&i).to_string());
         match step {
             0 => i.vm = Some("running".into()),
@@ -196,6 +200,7 @@ fn status_takes_the_first_row_that_holds() {
             5 => i.rejected = false,
             6 => i.held = false,
             7 => i.paused = false,
+            8 => i.waiting = None,
             _ => i.working = false,
         }
     }
@@ -208,12 +213,31 @@ fn status_takes_the_first_row_that_holds() {
         "rejected",
         "held",
         "paused",
+        "waiting",
         "working",
         "idle",
     ];
     assert_eq!(seen, want);
     assert!(Status::Silent.is_down() && !Status::Held.is_down() && !Status::Stopped.is_down());
     assert_eq!(status(&Inputs { vm: None, ..inputs() }), Status::Idle, "unknown VM state");
+}
+
+/// A wait on `anthropic`, three tries in.
+fn waiting() -> Waiting {
+    Waiting { upstream: "anthropic".into(), since: FakeClock::START, tries: 3 }
+}
+
+#[test]
+fn a_step_in_flight_that_waits_on_a_down_upstream_is_waiting() {
+    let wait = waiting();
+    let i = Inputs { working: true, waiting: Some(wait.clone()), ..inputs() };
+    let st = status(&i);
+    assert_eq!(st, Status::Waiting(wait));
+    assert_eq!((st.to_string().as_str(), st.rank()), ("waiting", 8));
+    assert!(!st.is_down() && !raises_down(&i, &st), "a wait needs no operator");
+    // No step in flight, or no failed call: working.
+    assert_eq!(status(&Inputs { working: false, ..i.clone() }), Status::Idle);
+    assert_eq!(status(&Inputs { waiting: None, ..i }), Status::Working);
 }
 
 #[test]

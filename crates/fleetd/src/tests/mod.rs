@@ -16,6 +16,7 @@ mod dashboard_children;
 mod dashboard_primitives;
 mod dashboard_reads;
 mod dashboard_settings;
+mod dashboard_waiting;
 mod definitions;
 mod edge;
 mod editor;

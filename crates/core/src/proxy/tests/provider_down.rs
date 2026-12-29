@@ -48,6 +48,18 @@ fn ended(
     id
 }
 
+/// As [`ended`], for a call the upstream `served` answered: another
+/// upstream than the pin is the upstream-fails class, not a wait.
+fn ended_on(fx: &mut Fx, path: &str, step: u64, pinned: &str, served: &str, status: u16) -> i64 {
+    let call = call_on(fx, path, step, pinned);
+    let id = calls::start(&mut fx.fleet, &call).unwrap();
+    let mut meter = Meter::default();
+    let msg = format!(r#"{{"type":"message_start","message":{{"provider":"{served}"}}}}"#);
+    meter.push(format!("data: {msg}\n\n").as_bytes());
+    calls::finish(&mut fx.fleet, id, &End { duration_ms: 1, status: Some(status), meter }).unwrap();
+    id
+}
+
 /// The `provider_down` alerts, as `(agent, text)`.
 fn alerts(fx: &Fx) -> Vec<(Option<String>, String)> {
     fx.fleet
@@ -229,4 +241,27 @@ fn an_existing_db_gains_the_column_and_the_outage_table() {
             [],
         )
         .unwrap();
+}
+
+#[test]
+fn the_wait_names_the_pinned_upstream_and_its_tries_until_a_call_answers() {
+    let mut fx = fx();
+    assert_eq!(provider_down::waiting(fx.fleet.db(), "pm").unwrap(), None, "no calls yet");
+    let first = fx.clock.now();
+    ended(&mut fx, "pm", 1, "anthropic", Some(529), None);
+    let w = provider_down::waiting(fx.fleet.db(), "pm").unwrap().unwrap();
+    assert_eq!((w.upstream.as_str(), w.since, w.tries), ("anthropic", first, 1));
+    fx.clock.advance(Duration::from_secs(30));
+    ended(&mut fx, "pm", 1, "anthropic", Some(503), None);
+    let w = provider_down::waiting(fx.fleet.db(), "pm").unwrap().unwrap();
+    assert_eq!((w.since, w.tries), (first, 2), "the outage's start, and both tries");
+    // Another upstream than the pin, or a stream that broke: not a wait.
+    ended_on(&mut fx, "pm", 1, "anthropic", "openrouter", 529);
+    assert_eq!(provider_down::waiting(fx.fleet.db(), "pm").unwrap(), None);
+    ended(&mut fx, "pm", 1, "anthropic", None, None);
+    assert_eq!(provider_down::waiting(fx.fleet.db(), "pm").unwrap(), None);
+    // An answer ends the outage, and the wait with it.
+    ended(&mut fx, "pm", 1, "anthropic", Some(200), None);
+    assert_eq!(provider_down::waiting(fx.fleet.db(), "pm").unwrap(), None);
+    assert!(!provider_down::is_down(fx.fleet.db(), "anthropic").unwrap());
 }
