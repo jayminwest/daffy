@@ -35,7 +35,8 @@ const NIGHTLY: &str = "export const meta = { name: \"nightly\" };\n\
 /// exe.dev's `/exec` as `daffy-exe-proc` reaches it: `ls --json`, `new`
 /// (tags the VM; exits 1 for image `missing` and, as exe.dev does, for a
 /// flag `new` does not have) and `rm` (exits 1 for a VM
-/// it does not have, or one in `stuck`). 502 while `down`.
+/// it does not have, or one in `stuck`). 502 while `down`, and for the
+/// first `fail_next` requests.
 /// A VM: its name and tags.
 type Vm = (String, Vec<String>);
 
@@ -44,7 +45,9 @@ pub(super) struct FakeExe {
     pub(super) vms: Arc<Mutex<Vec<Vm>>>,
     seen: Arc<Mutex<Vec<String>>>,
     stuck: Arc<Mutex<Vec<String>>>,
-    down: Arc<Mutex<bool>>,
+    pub(super) down: Arc<Mutex<bool>>,
+    /// The requests that answer 502, while it is over 0.
+    pub(super) fail_next: Arc<Mutex<u32>>,
     /// Set: the next `new` answers once it fires.
     hold_new: Arc<Mutex<Option<tokio::sync::oneshot::Receiver<()>>>>,
 }
@@ -52,6 +55,20 @@ pub(super) struct FakeExe {
 impl FakeExe {
     fn add(&self, name: &str, tag: &str) {
         self.vms.lock().unwrap().push((name.into(), vec![tag.into()]));
+    }
+
+    /// Whether this request answers 502: while `down`, or for the first
+    /// `fail_next` requests.
+    fn fails(&self) -> bool {
+        if *self.down.lock().unwrap() {
+            return true;
+        }
+        let mut left = self.fail_next.lock().unwrap();
+        if *left == 0 {
+            return false;
+        }
+        *left -= 1;
+        true
     }
 
     pub(super) fn names(&self) -> Vec<String> {
@@ -107,7 +124,7 @@ pub(super) async fn serve(exe: &FakeExe) -> String {
 }
 
 async fn exec(State(f): State<FakeExe>, body: String) -> Response {
-    if *f.down.lock().unwrap() {
+    if f.fails() {
         return (StatusCode::BAD_GATEWAY, "bad gateway").into_response();
     }
     f.seen.lock().unwrap().push(body.clone());
@@ -121,15 +138,15 @@ async fn exec(State(f): State<FakeExe>, body: String) -> Response {
     (StatusCode::OK, [("content-type", "application/x-ndjson")], text).into_response()
 }
 
-struct World {
-    fleetd: Fleetd,
-    exe: FakeExe,
-    clock: Arc<FakeClock>,
+pub(super) struct World {
+    pub(super) fleetd: Fleetd,
+    pub(super) exe: FakeExe,
+    pub(super) clock: Arc<FakeClock>,
     _dir: tempfile::TempDir,
 }
 
 impl World {
-    async fn new(set: impl FnOnce(&mut crate::Settings)) -> Self {
+    pub(super) async fn new(set: impl FnOnce(&mut crate::Settings)) -> Self {
         let exe = FakeExe::default();
         let url = serve(&exe).await;
         let dir = tempfile::tempdir().unwrap();
@@ -171,11 +188,11 @@ impl World {
         }
     }
 
-    fn vms(&self) -> ProcVms {
+    pub(super) fn vms(&self) -> ProcVms {
         ProcVms::new(self.fleetd.fleet())
     }
 
-    fn run(&self) -> RunId {
+    pub(super) fn run(&self) -> RunId {
         let new = NewRun {
             procedure: "nightly".into(),
             version: 1,

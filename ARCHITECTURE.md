@@ -2046,7 +2046,9 @@ module adds its own line.
   of each doomed VM; `Swept {removed, unlisted}`). The task sweeps at
   start and every `proc.sweep_every`, only with `proc.enable`. Alerts:
   `proc_vm_orphan` per removed VM no row named, `exe_proc_down` once per
-  outage. Settings: `settings.rs` (`ProcArgs`, flattened into `Cli`;
+  outage (on the third call in a row that cannot reach it; a sweep's `ls`
+  is tried three times first, and fleetd acks the alert on the first
+  answer). Settings: `settings.rs` (`ProcArgs`, flattened into `Cli`;
   `ProcSettings` in `Settings.proc`). Each sweep's `unlisted` also waits
   in `ProcVms::unlisted()` for the watch; `remove_ended(run, pass, vm)`
   removes the VM of a pass a core transaction ended.
