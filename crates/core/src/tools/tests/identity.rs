@@ -5,12 +5,13 @@
 //! (`serve_io` and its client) gives the same results and texts as in place.
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
 use super::{Fixture, tools_config};
 use crate::Seq;
+use crate::files::expand;
 use crate::tools::identity::serve_io;
 use crate::tools::{Bash, Edit, Read, ToolError, ToolUser, Write};
 
@@ -57,6 +58,29 @@ fn a_tool_user_runs_each_process_through_its_helper() {
     let cmd = unenterable().command("bash");
     assert_eq!(cmd.get_program(), "/nonexistent/daffy-tool-exec");
     assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["bash"]);
+}
+
+#[test]
+fn a_tilde_is_the_home_of_the_user_that_runs_the_effect() {
+    let fx = Fixture::new();
+    let user = ToolUser::Agentd;
+    let home = user.home();
+    assert_eq!(user.resolve(fx.workdir(), "~"), home);
+    assert_eq!(user.resolve(fx.workdir(), "~/notes.md"), home.join("notes.md"));
+    assert_eq!(user.resolve(fx.workdir(), "notes.md"), fx.workdir().join("notes.md"));
+    assert_eq!(user.resolve(fx.workdir(), "/abs/x"), PathBuf::from("/abs/x"));
+    // `daffy files` expands `~` with this same rule (`fleetd/dashboard.md`,
+    // "Files"), so a view's path is the path the page asks for.
+    let tilde = Path::new("~/notes.md");
+    assert_eq!(user.resolve(fx.workdir(), "~/notes.md"), expand(tilde, &home));
+    // A user with no home in `/etc/passwd` gets `/`: no panic, no error.
+    let nobody = ToolUser::Uid {
+        uid: 4_000_000,
+        gid: 4_000_000,
+        exec: Path::new("/nonexistent/daffy-tool-exec"),
+        io: Path::new("/nonexistent/agentd"),
+    };
+    assert_eq!(nobody.resolve(fx.workdir(), "~/x"), PathBuf::from("/x"));
 }
 
 #[test]

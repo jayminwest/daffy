@@ -64,7 +64,10 @@ does not depend on agentd.
 Rules for the built-in tools:
 
 - **Paths.** A relative path resolves against `tools.workdir`. Any absolute
-  path is allowed. Reach is the VM, not this tool.
+  path is allowed. A leading `~` is the home of the user that runs the
+  effect: the tool user's home on a VM (`agentd/vm.md`), which is the home
+  `daffy files` resolves `~` to (`fleetd/dashboard.md`, "Files"), not
+  agentd's own `HOME`. Reach is the VM, not this tool.
 - **`read`.** The output starts with the `FileView` header line
   (`agentd/files.md`). Each line follows as `cat -n` does: the line number,
   right-aligned in 6 columns, a tab, then the line. `offset` is the first
