@@ -15,19 +15,24 @@
 //!   `rm` each VM with tag `daffy-proc` and a name of the form whose pass is
 //!   not live. One with no row raises `proc_vm_orphan`.
 //!
-//! The first failure of `daffy-exe-proc` in an outage raises
-//! `exe_proc_down`. With `daffy.fleet.proc.enable` off, no VM is made and
-//! no sweep runs. The integrations a pass needs (`fleetd`) are attached to
-//! `tag:daffy-proc` once by the operator; no VM gets a token.
+//! The third call in a row that cannot reach `daffy-exe-proc` raises
+//! `exe_proc_down`, once per outage: a sweep's `ls` is tried three times,
+//! 5 s apart, so the first sweep of a start, which can come before the fleet
+//! VM's network or its integration is up, usually answers. The first answer
+//! after an outage acks the alert, and so does the first answer of a start,
+//! one a restart left open. With `daffy.fleet.proc.enable` off, no VM is
+//! made and no sweep runs. The integrations a pass needs (`fleetd`) are
+//! attached to `tag:daffy-proc` once by the operator; no VM gets a token.
 
 mod settings;
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use daffy_core::control::ErrorBody;
+use daffy_core::fleet::Actor;
 use daffy_core::fleet::procedures;
-use daffy_core::fleet::supervision::alerts;
+use daffy_core::fleet::supervision::{acks, alerts};
 use daffy_core::procedure::journal::RunId;
 use daffy_core::procedure::passes::{self, End, Full, Pass};
 use daffy_core::procedure::vms::{self, NewVm};
@@ -45,6 +50,16 @@ pub const EXE_PROC_DOWN: &str = "exe_proc_down";
 /// The code of a removed VM that no pass named.
 pub const ORPHAN: &str = "proc_vm_orphan";
 
+/// How many calls to `daffy-exe-proc` in a row fail before fleetd raises
+/// `exe_proc_down`: one at start can come before the network is up.
+const DOWN_AFTER: u32 = 3;
+/// How many times a sweep's `ls` is tried before it gives up.
+const LS_ATTEMPTS: u32 = 3;
+/// How long a sweep waits between the tries of its `ls`.
+const LS_RETRY: Duration = Duration::from_secs(5);
+/// The note of fleetd's ack of an `exe_proc_down` alert that ended.
+const BACK: &str = "daffy-exe-proc answered again";
+
 fn mount(fleet: &Fleet) -> Parts {
     if !fleet.settings().proc.enable {
         return Parts::new();
@@ -53,9 +68,21 @@ fn mount(fleet: &Fleet) -> Parts {
     Parts::new().task(async move { vms.sweeps().await })
 }
 
-/// Whether `daffy-exe-proc` failed its last call: one per fleetd.
+/// The calls to `daffy-exe-proc` since it last answered: one per fleetd.
 #[derive(Default)]
-struct Down(AtomicBool);
+struct Down(Mutex<Outage>);
+
+/// An outage of `daffy-exe-proc`, under [`Down`]'s lock.
+#[derive(Default)]
+struct Outage {
+    /// The calls in a row that did not reach it.
+    fails: u32,
+    /// Whether this outage's `exe_proc_down` alert is raised.
+    raised: bool,
+    /// Whether an answer has looked for the alert a restart may have left
+    /// open.
+    checked: bool,
+}
 
 /// The sweeps' unlisted passes, until the watch takes them.
 #[derive(Default)]
@@ -255,7 +282,7 @@ impl ProcVms {
                 "check the daffy-exe-proc integration on the fleet VM (exe.dev integrations)";
             ErrorBody::new(EXE_PROC_DOWN, e, Some(hint.into()))
         };
-        let text = self.call("ls --json").await.map_err(down)?;
+        let text = self.ls().await.map_err(down)?;
         let listed = vms::listed(&text).map_err(down)?;
         // Read after `ls`: a pass started since has its row, so its new VM
         // is never removed.
@@ -276,7 +303,7 @@ impl ProcVms {
     /// The sweep task: at start, then every `sweepEvery`, until the stop.
     async fn sweeps(self) {
         loop {
-            // An error is `exe_proc_down`, raised by `call`, or the DB's.
+            // An error is `exe_proc_down` (its alert is `failed`'s) or the DB's.
             let _ = self.sweep().await;
             tokio::select! {
                 () = tokio::time::sleep(self.settings().sweep_every) => {}
@@ -341,14 +368,59 @@ impl ProcVms {
         .await
     }
 
-    /// Runs `command` through `daffy-exe-proc`. The first failure to reach
-    /// it in an outage raises `exe_proc_down`; a command that ran and failed
-    /// is no outage.
+    /// Runs `command` through `daffy-exe-proc`, counting the outage: a
+    /// command that ran and failed is no outage.
     async fn call(&self, command: &str) -> Result<String, String> {
         let answer = self.exe.exec(command).await;
-        let ok = !matches!(answer, Err(ExecError::Api(_)));
-        if self.down.0.swap(!ok, Ordering::SeqCst) || ok {
-            return answer.map_err(|e| e.to_string());
+        if matches!(answer, Err(ExecError::Api(_))) {
+            self.failed().await;
+        } else {
+            self.answered().await;
+        }
+        answer.map_err(|e| e.to_string())
+    }
+
+    /// `ls --json`, tried again while it fails and this outage's alert is
+    /// not raised: the first sweep of a start can come before the fleet
+    /// VM's network or its integration is up.
+    async fn ls(&self) -> Result<String, String> {
+        let mut answer = self.call("ls --json").await;
+        for _ in 1..LS_ATTEMPTS {
+            if answer.is_ok() || self.raised() || !self.pause().await {
+                return answer;
+            }
+            answer = self.call("ls --json").await;
+        }
+        answer
+    }
+
+    /// Waits five seconds before the next try of `ls`; false at a stop.
+    async fn pause(&self) -> bool {
+        tokio::select! {
+            () = tokio::time::sleep(LS_RETRY) => true,
+            () = self.fleet.stopping() => false,
+        }
+    }
+
+    /// Whether this outage's `exe_proc_down` alert is raised.
+    fn raised(&self) -> bool {
+        self.lock().raised
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Outage> {
+        self.down.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A call that did not reach `daffy-exe-proc`: the third in a row
+    /// raises `exe_proc_down`, once per outage.
+    async fn failed(&self) {
+        let raise = {
+            let mut outage = self.lock();
+            outage.fails += 1;
+            outage.fails >= DOWN_AFTER && !std::mem::replace(&mut outage.raised, true)
+        };
+        if !raise {
+            return;
         }
         let (fleet, quiet) = (self.fleet.clone(), self.fleet.settings().alert_quiet);
         let _ = blocking(move || {
@@ -356,7 +428,31 @@ impl ProcVms {
             fleet.write(|db| alerts::raise_quiet(db, None, EXE_PROC_DOWN, text, quiet)).map_err(|e| error_body(&e))
         })
         .await;
-        answer.map_err(|e| e.to_string())
+    }
+
+    /// A call that `daffy-exe-proc` answered: it ends the outage, and the
+    /// first answer of an outage or of a start acks the open
+    /// `exe_proc_down` alert, one a restart left open too.
+    async fn answered(&self) {
+        let due = {
+            let mut outage = self.lock();
+            outage.fails = 0;
+            let ended = std::mem::take(&mut outage.raised);
+            let first = !std::mem::replace(&mut outage.checked, true);
+            ended || first
+        };
+        if !due {
+            return;
+        }
+        let fleet = self.fleet.clone();
+        let _ = blocking(move || {
+            let acked = fleet
+                .write(|db| Ok(acks::ack_code(db, None, EXE_PROC_DOWN, &Actor::Fleetd, BACK)))
+                .map_err(|e| error_body(&e))?;
+            acked.map_err(|e| ErrorBody::new("error", e.to_string(), None))?;
+            Ok(())
+        })
+        .await;
     }
 }
 

@@ -28,6 +28,7 @@ mod proc_schedule;
 mod proc_shots;
 mod proc_triggers;
 mod procedure_vms;
+mod procedure_vms_down;
 mod procedures;
 pub(crate) mod run_fixture;
 mod slack;

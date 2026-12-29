@@ -332,7 +332,9 @@ do not change.
   --json`, then `rm` each VM with tag `daffy-proc` and a name of the
   form whose pass is not live (ended, or no such row). Each removal is
   a `proc_vm_removed` row; one that was not a pass fleetd had ended
-  raises `proc_vm_orphan`.
+  raises `proc_vm_orphan`. A sweep's `ls` is tried three times, 5 s
+  apart, until the outage's alert is raised: the first sweep of a start
+  can come before the fleet VM's network or its integration is up.
 - **Caps.** At most `daffy.fleet.proc.maxVms` passes in `starting` or
   `running` at once. A run waits `queued` for a slot.
 
@@ -697,7 +699,7 @@ In `daffy-core` (pure) or `fleetd`.
 
 | Failure | Behavior |
 |---|---|
-| `daffy-exe-proc` down or refusing | Runs stay `queued`, or the pass ends `vm_failed` if its create failed. `exe_proc_down` once per outage. Removal is retried by the sweep. |
+| `daffy-exe-proc` down or refusing | Runs stay `queued`, or the pass ends `vm_failed` if its create failed. `exe_proc_down` once per outage, on the third call in a row that cannot reach it (a sweep's `ls` is tried three times first), and fleetd acks it on the first answer. Removal is retried by the sweep. |
 | A VM that boots but whose runner never asks | `vm_failed` at `bootTimeout`; the next pass, up to `max_passes`. |
 | A run VM dies or hangs | Lost pass ("Lost passes"). |
 | fleetd restarts mid-run | Passes run on; their requests retry (O10). Heartbeat clocks start from fleetd's start, so no pass is lost by the restart. |
@@ -737,6 +739,10 @@ In `daffy-core` (pure) or `fleetd`.
 - Given a VM with tag `daffy-proc` and no live pass, then the sweep
   removes it and raises `proc_vm_orphan`; a VM with another tag or name
   is never removed.
+- Given a sweep's `ls` failing twice and then answering, then no
+  `exe_proc_down` alert is raised; given three calls in a row that cannot
+  reach `daffy-exe-proc`, then one `exe_proc_down` alert, and the first
+  answer after it acks it, while a later outage raises a new one.
 - Given a run whose model spend reaches `limits.cost`, then the next
   model call is refused `run_budget`, the run fails `budget`, and its VM
   is removed; `daffy proc resume` after a push that raises the cost

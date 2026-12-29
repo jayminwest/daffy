@@ -149,6 +149,23 @@ fn an_alert_is_open_until_acked_and_a_new_one_is_open_again() {
 }
 
 #[test]
+fn an_ack_of_a_code_acks_every_open_alert_of_it_and_no_other() {
+    let mut f = fx(&["pm"]);
+    let one = alerts::raise(&mut f.db, None, "exe_proc_down", "down").unwrap();
+    let two = alerts::raise(&mut f.db, None, "exe_proc_down", "still down").unwrap();
+    let other = alerts::raise(&mut f.db, None, "disk_low", "full").unwrap();
+    let theirs = alerts::raise(&mut f.db, Some("pm"), "exe_proc_down", "down").unwrap();
+    let acked = acks::ack_code(&mut f.db, None, "exe_proc_down", &Actor::Fleetd, "back").unwrap();
+    assert_eq!(acked, [one, two]);
+    let open: Vec<_> = acks::open(f.db.db(), None).unwrap().into_iter().map(|o| o.seq).collect();
+    assert_eq!(open, [other, theirs], "another code and an agent's alert stay open");
+    let again = acks::ack_code(&mut f.db, None, "exe_proc_down", &Actor::Fleetd, "");
+    assert!(again.unwrap().is_empty(), "acked already");
+    let ack = &acks::acks(f.db.db(), Seq(0)).unwrap()[&one];
+    assert_eq!((ack.by.as_str(), ack.note.as_str()), ("fleetd", "back"));
+}
+
+#[test]
 fn an_ack_of_a_seq_that_is_no_alert_writes_nothing() {
     let mut f = fx(&["pm"]);
     let alert = alerts::raise(&mut f.db, Some("pm"), "budget", "over").unwrap();

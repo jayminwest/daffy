@@ -4,6 +4,7 @@
 //! again.
 //!
 //! - [`ack`]: `alert_acked` and the `alert_acks` row of each alert.
+//! - [`ack_code`]: as [`ack`], of every open alert with one code.
 //! - [`open`]: the alerts with no ack, of one agent or of all.
 //! - [`acks`]: each ack from a seq on, for a list of alert rows.
 
@@ -69,6 +70,31 @@ fn seq_of(n: i64) -> Seq {
 /// written. SQLite failures.
 pub fn ack(db: &mut FleetDb, seqs: &[Seq], by: &Actor, note: &str) -> Result<Vec<Seq>, SupError> {
     db.transaction(|tx| ack_in(tx, seqs, by, note))?
+}
+
+/// As [`ack`], of every open alert with `code` about `agent` (or the fleet,
+/// `None`): for a source that sees its condition end. Returns the seqs it
+/// acked, none when no such alert was open.
+///
+/// # Errors
+///
+/// SQLite failures.
+pub fn ack_code(
+    db: &mut FleetDb,
+    agent: Option<&str>,
+    code: &str,
+    by: &Actor,
+    note: &str,
+) -> Result<Vec<Seq>, SupError> {
+    let seqs: Vec<Seq> = open(db.db(), agent)?
+        .into_iter()
+        .filter(|o| o.agent.as_deref() == agent && o.alert.code == code)
+        .map(|o| o.seq)
+        .collect();
+    if seqs.is_empty() {
+        return Ok(seqs);
+    }
+    db.transaction(|tx| ack_in(tx, &seqs, by, note))?
 }
 
 /// As [`ack`], in `tx`. Every seq is checked before the first write, so a
