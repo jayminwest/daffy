@@ -21,15 +21,12 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::routing::{get, post};
+use daffy_core::fleet::inbound;
 use tokio::sync::Notify;
 
 use crate::{Feature, Fleet, Parts, no_recover};
 
-pub const FEATURE: Feature = Feature {
-    schema: daffy_core::fleet::inbound::SCHEMA,
-    recover: no_recover,
-    mount,
-};
+pub const FEATURE: Feature = Feature { schema: inbound::SCHEMA, recover: no_recover, mount };
 
 /// The long-polls' wake ([`Fleet::shared`]): one per fleetd, shared by every
 /// feature that queues a row and by the polls.
