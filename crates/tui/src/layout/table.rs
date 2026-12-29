@@ -76,9 +76,11 @@ pub(super) fn mark(el: &Element) -> Span {
     }
 }
 
-/// Column widths that fit `avail`: the natural ones; less, down to
-/// `least`, in the columns that wrap and then in the others; then less in
-/// every column, words broken.
+/// Column widths that fit `avail`: the natural ones; then less in the
+/// columns of prose and code, widest first and alike; then less in the
+/// widest column that can wrap at a space, down to its longest word, so a
+/// column of short values keeps its one line; then less in every wide
+/// column, its words broken.
 fn widths(natural: &[usize], least: &[usize], wraps: &[bool], avail: usize) -> Vec<usize> {
     let mut w: Vec<usize> = natural.iter().map(|n| (*n).clamp(1, avail.max(1))).collect();
     let gaps = GAP * w.len().saturating_sub(1);
@@ -89,14 +91,21 @@ fn widths(natural: &[usize], least: &[usize], wraps: &[bool], avail: usize) -> V
         }
         let widest =
             |keep: &dyn Fn(usize) -> bool| (0..w.len()).filter(|i| keep(*i)).max_by_key(|i| w[*i]);
+        // Prose and code give way first, then the widest column that can
+        // wrap at a space, then every wide column with its words broken.
         let pick = widest(&|i| wraps[i] && w[i] > least[i])
-            .or_else(|| widest(&|i| w[i] > least[i]))
-            .map(|i| (i, least[i]))
-            .or_else(|| widest(&|i| w[i] > 4).map(|i| (i, 4)));
-        let Some((i, floor)) = pick else { return w };
-        // The excess at once, but not below the next widest: the columns
-        // that give way stay alike.
-        let next = (0..w.len()).filter(|j| *j != i && wraps[*j] == wraps[i]).map(|j| w[j]).max();
+            .map(|i| (i, least[i], true))
+            .or_else(|| widest(&|i| w[i] > least[i]).map(|i| (i, least[i], false)))
+            .or_else(|| widest(&|i| w[i] > 4).map(|i| (i, 4, true)));
+        let Some((i, floor, alike)) = pick else { return w };
+        // The excess at once, but not below the next widest of the columns
+        // that give way alike: they narrow together, and one that wraps at
+        // a space gives way on its own.
+        let next = if alike {
+            (0..w.len()).filter(|j| *j != i && wraps[*j] == wraps[i]).map(|j| w[j]).max()
+        } else {
+            None
+        };
         let level = next.unwrap_or(0).saturating_sub(1);
         w[i] = w[i].saturating_sub(total - avail).max(floor).max(level).min(w[i] - 1);
     }
@@ -322,4 +331,21 @@ pub(super) fn spread(labels: &[String], total: usize) -> String {
         }
     }
     row.into_iter().collect::<String>().trim_end().to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GAP, widths};
+
+    /// The columns of `/`'s agents table at 120 columns: the short cells
+    /// keep their one line and the long cost gives way.
+    #[test]
+    fn a_short_cell_keeps_its_line_while_a_long_one_gives_way() {
+        let natural = [3, 5, 6, 11, 13, 3, 3, 14, 3, 5, 11, 20, 5, 6];
+        let least = [3, 5, 6, 11, 6, 3, 3, 14, 3, 5, 5, 6, 5, 6];
+        let w = widths(&natural, &least, &[false; 14], 120);
+        assert_eq!(w[4], 13, "the Def column keeps its line: {w:?}");
+        assert_eq!(w[11], 6, "the cost column gives way: {w:?}");
+        assert_eq!(w.iter().sum::<usize>() + GAP * 13, 120, "{w:?}");
+    }
 }
