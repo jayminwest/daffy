@@ -4,6 +4,7 @@ mod agent_scope;
 mod attribution;
 mod budget_waits;
 mod in_flight;
+mod upstream_error;
 
 use std::sync::Arc;
 use std::time::Duration;

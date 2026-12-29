@@ -6,6 +6,7 @@ mod attribution;
 mod fake;
 mod rerun;
 mod runs;
+mod upstream_error;
 
 use std::collections::HashMap;
 use std::sync::Arc;
