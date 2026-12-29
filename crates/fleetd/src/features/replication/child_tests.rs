@@ -186,8 +186,8 @@ async fn an_ended_child_raises_no_replication_lag() {
     clock.advance(Duration::from_mins(3));
     assert_eq!(wait(&fleetd, "pm/sub-4", "replication_lag").await.len(), 1);
     tokio::time::sleep(Duration::from_millis(1500)).await;
-    assert!(raised(&fleetd, "pm/sub-3", "replication_lag").is_empty());
-    assert!(raised(&fleetd, "pm/lead", "replication_lag").is_empty());
+    assert_eq!(raised(&fleetd, "pm/sub-3", "replication_lag").len(), 0);
+    assert_eq!(raised(&fleetd, "pm/lead", "replication_lag").len(), 0);
     fleetd.stop().await;
 }
 
