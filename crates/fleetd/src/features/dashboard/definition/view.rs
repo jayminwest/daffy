@@ -97,7 +97,12 @@ pub(in crate::features::dashboard) fn render(
         validate: &format!("{save}/validate"),
         valid: if let Note::Valid(v) = note { (*v).into() } else { Validated::Not },
     });
-    body.push(&h2(&format!("definition.toml (draft of v{base})")));
+    let heading = if ui::limits::writes() {
+        format!("definition.toml (draft of v{base})")
+    } else {
+        format!("definition.toml (v{base})")
+    };
+    body.push(&h2(&heading));
     body.push(&form);
     body.push(&diff(s));
     body.push(&versions(agent, &path, s));
@@ -140,10 +145,11 @@ fn versions(agent: &str, path: &str, s: &Sources) -> Html {
         .col("By", Kind::Ident)
         .col("Comment", Kind::Prose)
         .wide_col("sha256", Kind::Ident);
-    // The revert column only when a row has one: the latest alone has none.
+    // The revert column only when a row has one, and the operator may
+    // write: the latest alone has none (`fleetd/auth.md`, "Writes").
     let latest = s.latest.meta.version;
-    let table =
-        if shown.iter().any(|v| v.version != latest) { table.col("", Kind::Status) } else { table };
+    let revert = ui::limits::writes() && shown.iter().any(|v| v.version != latest);
+    let table = if revert { table.col("", Kind::Status) } else { table };
     let rows = table
         .empty("No older versions.")
         .rows(shown.iter().map(|v| version_row(path, s, v)))
@@ -158,13 +164,13 @@ fn versions(agent: &str, path: &str, s: &Sources) -> Html {
         .filter(|_| start + shown.len() < all.len())
         .map(|v| format!("{page}?before={}", v.version));
     let pager = ui::pager(shown.len(), all.len(), "versions", newer.as_deref(), older.as_deref());
+    let out = h2("Versions").then(&section(Some("versions"), Show::All, &rows.then(&pager)));
+    if !ui::limits::writes() {
+        return out;
+    }
     let hint = Line::new()
         .text("Revert saves a copy of that version as the next version. Nothing is deleted.");
-    h2("Versions").then(&section(Some("versions"), Show::All, &rows.then(&pager))).then(&para(
-        None,
-        Look::Hint,
-        &hint,
-    ))
+    out.then(&para(None, Look::Hint, &hint))
 }
 
 /// One row of [`versions`]: the version and its marks (latest, running),

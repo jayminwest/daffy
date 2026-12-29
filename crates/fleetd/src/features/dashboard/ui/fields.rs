@@ -4,7 +4,9 @@
 //! editor (the textarea a definition or a procedure's source is edited
 //! in) and the draft form around it, one for both. Each holds the
 //! builders' markup only: its controls come from `control`, its text
-//! from [`Line`].
+//! from [`Line`]. A form that posts is empty for a read-only operator
+//! (`fleetd/auth.md`, "Writes"); the draft is then its text alone, read
+//! only.
 
 use super::control::{Button, Input, labelled};
 use super::inline::{Tone, tone_id};
@@ -39,13 +41,18 @@ impl Form {
     }
 }
 
-/// A form that posts to `action`, with the id `id`, around `body`.
+/// A form that posts to `action`, with the id `id`, around `body`. A
+/// read-only operator's page has no action form (`fleetd/auth.md`,
+/// "Writes"): this is empty for one.
 pub(in crate::features::dashboard) fn post(
     id: Option<&str>,
     look: Form,
     action: &str,
     body: &Html,
 ) -> Html {
+    if !super::limits::writes() {
+        return Html::default();
+    }
     form(id, look, "post", action, body)
 }
 
@@ -148,8 +155,13 @@ impl From<Option<u64>> for Validated {
 }
 
 /// The draft form (`form#editor`): the hint, the editor, then a bar of the
-/// comment, Validate, Save as the next version and what Validate found.
+/// comment, Validate, Save as the next version and what Validate found. A
+/// read-only operator's page shows the text in a textarea they cannot edit,
+/// with no form (`fleetd/auth.md`, "Writes"): see [`read_only_draft`].
 pub(in crate::features::dashboard) fn draft(d: &Draft<'_>) -> Html {
+    if !super::limits::writes() {
+        return read_only_draft(d);
+    }
     let nl = Html::text("\n");
     let valid = match d.valid {
         Validated::Adds(n) => format!("Valid. A save adds v{n}."),
@@ -189,6 +201,24 @@ pub(in crate::features::dashboard) fn draft(d: &Draft<'_>) -> Html {
     .into_iter()
     .collect();
     post(Some("editor"), Form::Plain, d.save, &body)
+}
+
+/// The draft as a read-only operator sees it: the text in a textarea they
+/// cannot edit, and no Save, Validate or comment (`fleetd/auth.md`,
+/// "Writes").
+fn read_only_draft(d: &Draft<'_>) -> Html {
+    let nl = Html::text("\n");
+    let hint = hint_label(d.editor, &Line::new().text("Read only: there is no save."));
+    [nl.clone(), hint, nl.clone(), editor_read_only(d.editor, d.text), nl].into_iter().collect()
+}
+
+/// The editor `id` with `text`, read only: no `name`, so no form takes it.
+fn editor_read_only(id: &str, text: &str) -> Html {
+    Html(format!(
+        "<textarea id=\"{}\" class=\"editor\" rows=\"{EDITOR_ROWS}\" readonly spellcheck=\"false\">\n{}</textarea>\n",
+        escape(id),
+        escape(text)
+    ))
 }
 
 #[cfg(test)]
@@ -271,5 +301,37 @@ mod tests {
         assert!(draft(&d).as_str().contains("Valid. A save adds v5."));
         d.valid = Validated::Same;
         assert!(draft(&d).as_str().contains("A save adds no version."));
+    }
+
+    #[tokio::test]
+    async fn a_read_only_operator_reads_the_draft_and_gets_no_form() {
+        use crate::features::dashboard::ui::limits::{Limits, scope};
+
+        let d = Draft {
+            editor: "toml",
+            hint: Line::new().text("Checked on Save."),
+            text: "name = \"pm\"",
+            comment: "c",
+            base: 3,
+            next: 4,
+            save: "/agents/pm/definition",
+            validate: "/agents/pm/definition/validate",
+            valid: Validated::Not,
+        };
+        let html =
+            scope(Limits::default().read_only(true), async { draft(&d).into_string() }).await;
+        assert!(!html.contains("<form"), "{html}");
+        assert!(!html.contains("<button") && !html.contains("name=\"text\""), "{html}");
+        assert!(!html.contains("Save as") && !html.contains("Validate"), "{html}");
+        assert!(html.contains("Read only: there is no save."), "{html}");
+        assert!(
+            html.contains(
+                "<textarea id=\"toml\" class=\"editor\" rows=\"34\" readonly \
+                 spellcheck=\"false\">\nname = &quot;pm&quot;</textarea>\n"
+            ),
+            "{html}"
+        );
+        // A post from a page that is not read-only still has its form.
+        assert!(post(None, Form::Plain, "/a", &Html::default()).as_str().contains("<form"));
     }
 }

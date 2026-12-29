@@ -33,9 +33,10 @@ pub(super) fn section(
         .col("By", Kind::Ident)
         .col("Comment", Kind::Prose)
         .wide_col("sha256", Kind::Ident);
-    // The revert column only when a row has one: the latest alone has none.
-    let table =
-        if shown.iter().any(|v| v.version != latest) { table.col("", Kind::Status) } else { table };
+    // The revert column only when a row has one, and the operator may
+    // write: the latest alone has none (`fleetd/auth.md`, "Writes").
+    let revert = ui::limits::writes() && shown.iter().any(|v| v.version != latest);
+    let table = if revert { table.col("", Kind::Status) } else { table };
     let table =
         table.empty("No versions.").rows(shown.iter().map(|v| row(path, v, latest))).render();
     let newer = (start > 0).then(|| match start.saturating_sub(rows) {
@@ -47,14 +48,14 @@ pub(super) fn section(
         .filter(|_| start + shown.len() < all.len())
         .map(|v| format!("{path}?before={}", v.version));
     let pager = ui::pager(shown.len(), all.len(), "versions", newer.as_deref(), older.as_deref());
+    let body = table.then(&pager);
+    let out = h2("Versions").then(&block(Some("versions"), Show::All, &body));
+    if !ui::limits::writes() {
+        return out;
+    }
     let hint = Line::new()
         .text("Revert saves a copy of that version as the next version. Nothing is deleted.");
-    let body = table.then(&pager);
-    h2("Versions").then(&block(Some("versions"), Show::All, &body)).then(&para(
-        None,
-        Look::Hint,
-        &hint,
-    ))
+    out.then(&para(None, Look::Hint, &hint))
 }
 
 /// One version's row: the version (and `latest`), when and by whom it

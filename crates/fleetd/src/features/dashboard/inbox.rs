@@ -150,13 +150,16 @@ pub(super) fn main(
     let note = parts::hint(agent, &status, disabled.as_ref());
     let send = send_box(agent, disabled.is_some(), &note, kept, &Look::Inbox);
     // A box that cannot send is one line until asked for; open when it
-    // keeps a refused post's text.
-    left.push(&match &disabled {
-        Some(why) => {
-            block::folded(&format!("Send a message to {agent}: {why}"), kept.is_some(), &send)
-        }
-        None => send,
-    });
+    // keeps a refused post's text. A read-only operator has no box, and no
+    // line for one (`fleetd/auth.md`, "Writes").
+    if !send.is_empty() {
+        left.push(&match &disabled {
+            Some(why) => {
+                block::folded(&format!("Send a message to {agent}: {why}"), kept.is_some(), &send)
+            }
+            None => send,
+        });
+    }
     let timers = read::timers(&path).map_err(sqlite)?;
     left.push(&trigger::timers(&agent_href(agent), &timers, fleet.clock().now()));
     left.push(&own.channels);
@@ -265,7 +268,8 @@ pub(super) fn phone_send_box(agent: &str, disabled: Option<&SendRefusal>) -> Htm
 
 /// The send box, a fieldset with where the message goes: a new `msg_id`,
 /// or the refused form's, and `note` (HTML) beside the button. `disabled`
-/// while the dashboard is not enabled.
+/// while the dashboard is not enabled. A read-only operator has no send box
+/// (`fleetd/auth.md`, "Writes").
 fn send_box(
     agent: &str,
     disabled: bool,
@@ -273,6 +277,9 @@ fn send_box(
     kept: Option<&SendForm>,
     look: &Look,
 ) -> Html {
+    if !ui::limits::writes() {
+        return Html::default();
+    }
     let msg_id = kept
         .map(|f| f.msg_id.as_str())
         .filter(|id| channel::valid_msg_id(id))

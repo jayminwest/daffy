@@ -57,10 +57,19 @@ struct World {
 impl World {
     /// With `ping` as `dashboard.ping`, and `pm` holding `events` events.
     async fn new(ping: Duration, events: usize) -> Self {
+        Self::with(ping, events, false).await
+    }
+
+    /// The same, with `usr-ro`, a read-only operator, in the operator list
+    /// too (`fleetd/auth.md`, "Writes").
+    async fn with(ping: Duration, events: usize, read_only: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let clock = Arc::new(FakeClock::default());
         let mut o = options(dir.path(), &clock, FEATURES);
         o.settings.operators = daffy_core::fleet::auth::Operators::full([OPERATOR]);
+        if read_only {
+            o.settings.operators.add("usr-ro ro").unwrap();
+        }
         o.settings.ping = ping;
         let fleetd = crate::start(o).await.unwrap();
         add_agent(&fleetd, "pm").await;
@@ -170,9 +179,15 @@ struct Stream {
 
 impl Stream {
     async fn open(addr: SocketAddr, path: &str, last_event_id: Option<u64>) -> Self {
+        Self::as_user(addr, path, OPERATOR, last_event_id).await
+    }
+
+    /// The same stream as `user`, a read-only operator too (`fleetd/auth.md`,
+    /// "Writes").
+    async fn as_user(addr: SocketAddr, path: &str, user: &str, last_event_id: Option<u64>) -> Self {
         let mut req = reqwest::Client::new()
             .get(format!("http://{addr}{path}"))
-            .header("X-Exedev-Userid", OPERATOR);
+            .header("X-Exedev-Userid", user);
         if let Some(id) = last_event_id {
             req = req.header("Last-Event-ID", id.to_string());
         }
@@ -465,5 +480,35 @@ async fn the_children_page_redraws_on_its_agents_and_childrens_commits_alone() {
     push(addr, "pm", &lead, &After::start()).await;
     let got = page.until(SECOND, |e| e.is_patch("replace", "inbox-count")).await;
     assert_eq!(got.last().unwrap().html(), "<span id=\"inbox-count\" class=\"count\">1</span>");
+    w.fleetd.stop().await;
+}
+
+/// A read-only operator's streams carry no form, button or checkbox: the
+/// Fleet page's table has no select column and an agent's page no Control
+/// fieldset (`fleetd/auth.md`, "Writes"; `daffy-ffed93`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_only_operators_streams_carry_no_form() {
+    let w = World::with(Duration::from_secs(15), 3, true).await;
+    let addr = w.fleetd.agent_addr();
+    let mut fleet = Stream::as_user(addr, "/stream", "usr-ro", None).await;
+    let got = fleet.until(SECOND, |e| e.is_patch("replace", "agents")).await;
+    let table = got.last().unwrap().html().to_owned();
+    assert!(table.contains("<tr id=\"agent-pm\""), "{table}");
+    for e in &got {
+        assert!(!e.html().contains("<form") && !e.html().contains("<input"), "{e:?}");
+    }
+    let mut page = Stream::as_user(addr, "/agents/pm/stream", "usr-ro", None).await;
+    // The counts come after the page's own parts and its Control fieldset
+    // in the stream's list, so this batch holds all of them.
+    let got = page.until(SECOND, |e| e.is_patch("replace", "inbox-count")).await;
+    assert!(!got.iter().any(|e| e.data["id"] == "controls-pm"), "{got:?}");
+    for e in &got {
+        assert!(!e.html().contains("<form") && !e.html().contains("<button"), "{e:?}");
+    }
+    // A full operator's stream still patches the Control fieldset's form.
+    let mut full = w.open("/agents/pm/stream", None).await;
+    let got = full.until(SECOND, |e| e.is_patch("replace", "controls-pm")).await;
+    let control = got.last().unwrap().html();
+    assert!(control.contains("<form method=\"post\" action=\"/agents/pm/pause\">"), "{control}");
     w.fleetd.stop().await;
 }

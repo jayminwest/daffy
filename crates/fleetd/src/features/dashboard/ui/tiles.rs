@@ -82,8 +82,12 @@ impl<'a> Tile<'a> {
         self
     }
 
+    /// The action of the number, a form behind `details`. A read-only
+    /// operator has none: it is left out (`fleetd/auth.md`, "Writes").
     pub fn action(mut self, action: Action<'a>) -> Self {
-        self.action = Some(action);
+        if super::limits::writes() {
+            self.action = Some(action);
+        }
         self
     }
 
@@ -142,6 +146,11 @@ mod tests {
     use super::super::chart::Ent;
     use super::*;
 
+    /// One tile as the row of tiles it is in.
+    fn one(t: Tile<'_>) -> String {
+        tiles("s", &[t]).into_string()
+    }
+
     #[test]
     fn a_tile_is_its_label_its_value_and_one_mark_all_escaped() {
         let t = tiles(
@@ -179,6 +188,22 @@ mod tests {
         );
         assert!(on.as_str().contains("<b class=\"redb\">ON</b>"), "{on}");
         assert!(on.as_str().contains("<details id=\"kill-form\" open><summary>turn off</summary>"));
+    }
+
+    #[tokio::test]
+    async fn a_read_only_operator_gets_no_action_behind_the_number() {
+        use crate::features::dashboard::ui::limits::{Limits, scope};
+
+        let form = Html::text("<form>");
+        let a = Action { id: "kill-form", summary: "turn on", form: &form, open: false };
+        let read_only = Limits::default().read_only(true);
+        let off = Tile::new("k", "Kill switch", "OFF", Mark::Line("ok".into()));
+        let html = scope(read_only, async { one(off.action(a)) }).await;
+        assert!(!html.contains("<details") && !html.contains("turn on"), "{html}");
+        assert!(html.contains("OFF"), "{html}");
+        // An operator who may write still gets it.
+        let html = one(Tile::new("k", "Kill switch", "OFF", Mark::Line("ok".into())).action(a));
+        assert!(html.contains("<details id=\"kill-form\">"), "{html}");
     }
 
     #[test]

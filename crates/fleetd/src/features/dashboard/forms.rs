@@ -24,12 +24,20 @@ use daffy_core::units::Usd;
 use super::ui::Html;
 use super::ui::control::{Button, Input, label_for, picker};
 use super::ui::fields::{self, Form};
+use super::ui::limits;
 use super::ui::notice::{Line, Look, para, phrase};
 
 /// The id of the bulk form: each agent's checkbox names it.
 const BULK: &str = "bulk";
 /// The id of the acknowledge form: each alert's checkbox names it.
 const ACK: &str = "ack";
+
+/// Whether the operator may write (`fleetd/auth.md`, "Writes"): a
+/// read-only operator's page has none of these forms, checkboxes or write
+/// buttons.
+fn writes() -> bool {
+    limits::writes()
+}
 
 /// One form: `controls`, the hidden `back`, and a button.
 fn form(id: Option<&str>, action: &str, back: &str, controls: &Html, button: &str) -> Html {
@@ -70,6 +78,9 @@ fn agent_path(agent: &str, what: &str) -> String {
 /// The kill switch: off gives the form that turns it on (a reason is
 /// required), on gives the one that turns it off.
 pub(super) fn kill_switch(on: bool, back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     if on {
         let off = Button::new("Kill switch off").html();
         bar(None, "/fleet/unkill", back, &Html::default(), &off)
@@ -81,6 +92,9 @@ pub(super) fn kill_switch(on: bool, back: &str) -> Html {
 
 /// The fleet budget: USD, or `off`.
 pub(super) fn budget(current: Option<Usd>, back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     let now = current.map_or_else(|| "off".to_owned(), |u| u.to_string());
     let usd = field("fleet-usd", "USD or off:", Input::text("usd").value(now).size(8));
     bar(None, "/fleet/budget", back, &usd, &Button::new("Set fleet budget").html())
@@ -101,6 +115,9 @@ pub(super) struct AgentState {
 /// start. Enter in the reason submits nothing: the form's default button
 /// is [`Button::no_default`], not Pause or Resume.
 pub(super) fn agent_controls(agent: &str, s: AgentState, back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     let mut buttons: Vec<(&str, &str)> = Vec::new();
     buttons.push(if s.paused { ("resume", "Resume") } else { ("pause", "Pause") });
     buttons.push(if s.held { ("release", "Release") } else { ("hold", "Hold") });
@@ -127,6 +144,9 @@ pub(super) fn agent_controls(agent: &str, s: AgentState, back: &str) -> Html {
 
 /// "Clear poisoned step" for step `step` of `agent`.
 pub(super) fn clear_poisoned(agent: &str, step: Seq, back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     let action = agent_path(agent, &format!("poisoned/{step}/clear"));
     form(None, &action, back, &Html::default(), &format!("Clear poisoned step {step}"))
 }
@@ -134,12 +154,18 @@ pub(super) fn clear_poisoned(agent: &str, step: Seq, back: &str) -> Html {
 /// The acknowledge form: a note, and the button. Each alert's
 /// [`ack_box`] belongs to it.
 pub(super) fn ack(back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     form(Some(ACK), "/alerts/ack", back, &text("note", "note", false), "Acknowledge")
 }
 
 /// The bar under the Alerts page's table: the acknowledge form for the
 /// alerts selected.
 pub(super) fn ack_bar(back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     let lead = phrase(None, Look::Plain, &Line::new().text("With selected:"));
     fields::bar(None, &lead.then(&ack(back)))
 }
@@ -147,6 +173,9 @@ pub(super) fn ack_bar(back: &str) -> Html {
 /// "Ack" for the alerts `ids` (one row: an alert, or the repeats of one
 /// code folded on the Fleet page), with no note: `Ack 3` for three.
 pub(super) fn ack_ids(ids: &[Seq], back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     let mut hidden = Html::default();
     for id in ids {
         hidden.push(&Input::hidden("ids", id).html());
@@ -157,6 +186,9 @@ pub(super) fn ack_ids(ids: &[Seq], back: &str) -> Html {
 
 /// The checkbox of alert row `seq`, for [`ack`].
 pub(super) fn ack_box(seq: Seq) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     Input::checkbox("ids", seq).form(ACK).aria_label(&format!("select alert {seq}")).html()
 }
 
@@ -164,6 +196,9 @@ pub(super) fn ack_box(seq: Seq) -> Html {
 /// [`bulk_box`] belongs to it. Enter in the reason submits nothing: the
 /// form's default button (its first) is [`Button::no_default`], not Pause.
 pub(super) fn bulk(back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     let mut controls = phrase(None, Look::Plain, &Line::new().text("With selected:"));
     controls.push(&Button::no_default().html());
     for (op, label) in
@@ -177,11 +212,17 @@ pub(super) fn bulk(back: &str) -> Html {
 
 /// The checkbox of `agent`, for [`bulk`].
 pub(super) fn bulk_box(agent: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     Input::checkbox("agents", agent).form(BULK).aria_label(&format!("select {agent}")).html()
 }
 
 /// The add-backend form: a name and a URL, and what to make first.
 pub(super) fn add_backend(back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     let controls = field("backend-name", "Name:", Input::text("name").size(12).required())
         .then(&field("backend-url", "URL:", Input::text("url").size(36).required()));
     let hint = Line::new().text(
@@ -196,6 +237,9 @@ pub(super) fn add_backend(back: &str) -> Html {
 
 /// Refresh and Remove of backend `name`: one form, a button each.
 pub(super) fn backend_buttons(name: &str, back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     let mut buttons = Button::new("Refresh").html();
     // The built-in backend cannot be removed (`fleetd/fleet-tools.md`).
     if name != daffy_core::fleet::gateway::builtin::NAME {
@@ -212,6 +256,9 @@ pub(super) fn grant(
     picks: impl IntoIterator<Item = (String, String)>,
     back: &str,
 ) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     let pattern = Input::text("pattern")
         .list("picks")
         .size(32)
@@ -224,6 +271,9 @@ pub(super) fn grant(
 
 /// Revoke of `pattern` from `agent`; the reason is required.
 pub(super) fn revoke(agent: &str, pattern: &str, back: &str) -> Html {
+    if !writes() {
+        return Html::default();
+    }
     let controls = Input::hidden("pattern", pattern).html().then(&text("reason", "reason", true));
     let action = agent_path(agent, "tools/revoke");
     bar(None, &action, back, &controls, &Button::new("Revoke").danger().html())
@@ -232,6 +282,41 @@ pub(super) fn revoke(agent: &str, pattern: &str, back: &str) -> Html {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every form of this module, for an operator who may write.
+    fn every_form() -> Vec<Html> {
+        vec![
+            kill_switch(false, "/"),
+            kill_switch(true, "/"),
+            budget(None, "/"),
+            agent_controls("pm", AgentState::default(), "/agents/pm"),
+            clear_poisoned("pm", Seq(42), "/agents/pm"),
+            ack("/alerts"),
+            ack_bar("/alerts"),
+            ack_ids(&[Seq(7)], "/alerts"),
+            ack_box(Seq(7)),
+            bulk("/"),
+            bulk_box("pm"),
+            add_backend("/tools"),
+            backend_buttons("github", "/tools"),
+            grant("pm", [("github.*".to_owned(), "every tool".to_owned())], "/agents/pm/tools"),
+            revoke("pm", "github.bash", "/agents/pm/tools"),
+        ]
+    }
+
+    #[tokio::test]
+    async fn a_read_only_operator_gets_none_of_the_forms_or_checkboxes() {
+        use crate::features::dashboard::ui::limits::{Limits, scope};
+
+        let read_only = scope(Limits::default().read_only(true), async { every_form() }).await;
+        for html in read_only {
+            assert!(html.is_empty(), "{html}");
+        }
+        // An operator who may write gets them all, unchanged.
+        for html in every_form() {
+            assert!(!html.is_empty(), "{html}");
+        }
+    }
 
     #[test]
     fn each_form_posts_to_its_action_with_its_way_back() {

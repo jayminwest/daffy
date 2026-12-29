@@ -82,9 +82,15 @@ impl World {
     }
 
     async fn get(&self, path: &str) -> (u16, String) {
+        self.get_as(OPERATOR, path).await
+    }
+
+    /// `GET path` as `user`, a read-only operator too (`fleetd/auth.md`,
+    /// "Writes").
+    async fn get_as(&self, user: &str, path: &str) -> (u16, String) {
         let res = Self::client()
             .get(format!("http://{}{path}", self.fleetd.agent_addr()))
-            .header("X-Exedev-Userid", OPERATOR)
+            .header("X-Exedev-Userid", user)
             .header("X-Exedev-Email", "op@x.y")
             .send()
             .await
@@ -339,5 +345,40 @@ async fn the_procedure_page_names_its_trigger_tokens_by_prefix_and_never_shows_o
     for secret in [&one.token, &two.token] {
         assert!(!page.contains(secret.as_str()), "a token's text: {page}");
     }
+    w.fleetd.stop().await;
+}
+
+/// A read-only operator reads the editor and its source, and gets no form
+/// (`fleetd/auth.md`, "Writes"; `daffy-ffed93`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_only_operator_reads_the_procedure_and_gets_no_form() {
+    let w = World::with(|s| s.operators.add("usr-ro ro").unwrap()).await;
+    let (status, page) = w.get("/procedures/nightly").await;
+    assert_eq!(status, 200, "{page}");
+    for action in [
+        "/procedures/nightly/run",
+        "/procedures/nightly/disable",
+        "/procedures/nightly/delete",
+        "/procedures/nightly/caps",
+        "/procedures/nightly/save",
+        "/procedures/nightly/validate",
+    ] {
+        assert!(page.contains(&format!("action=\"{action}\"")), "{action}: {page}");
+    }
+    assert!(page.contains("Save as v2") && page.contains("Set caps"), "{page}");
+
+    let (status, page) = w.get_as("usr-ro", "/procedures/nightly").await;
+    assert_eq!(status, 200, "{page}");
+    // The site bar's sign-out is the only post on the page.
+    assert_eq!(page.matches("method=\"post\"").count(), 1, "{page}");
+    assert!(!page.contains("Set caps") && !page.contains("Save as v2"), "{page}");
+    assert!(!page.contains("Run</b>") && !page.contains("Delete</button>"), "{page}");
+    // The source is there, read only, and not called a draft.
+    assert!(page.contains("nightly.js (v1)"), "{page}");
+    assert!(page.contains("Read only: there is no save."), "{page}");
+    assert!(page.contains("readonly"), "{page}");
+    assert!(page.contains("export const meta"), "{page}");
+    // The caps are shown without their form.
+    assert!(page.contains("Cost: none. Models: any."), "{page}");
     w.fleetd.stop().await;
 }

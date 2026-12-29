@@ -289,3 +289,63 @@ async fn a_read_only_operator_reads_the_dashboard_and_no_write_changes_anything(
     assert!(login_refused_rows(&fleetd).is_empty(), "no login_refused row");
     fleetd.stop().await;
 }
+
+/// The pages that have an action form for a full operator, and the form's
+/// action: `(page, action)`.
+const ACTION_PAGES: [(&str, &str); 7] = [
+    ("/", "/fleet/kill"),
+    ("/alerts", "/alerts/ack"),
+    ("/agents/pm", "/agents/pm/pause"),
+    ("/agents/pm/harness", "/agents/pm/definition"),
+    ("/agents/pm/trigger", "/agents/pm/send"),
+    ("/agents/pm/tools", "/agents/pm/tools/grant"),
+    ("/tools", "/tools/backends"),
+];
+
+/// A read-only operator's pages draw no action form, checkbox or write
+/// button, and keep every link, tab and `GET` form (`fleetd/auth.md`,
+/// "Writes"; `daffy-ffed93`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_only_operator_gets_no_action_form_on_any_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut o = options(dir.path(), &Arc::default(), TEST_FEATURES);
+    o.settings.operators = daffy_core::fleet::auth::Operators::full([OPERATOR]);
+    o.settings.operators.add("usr-ro ro").unwrap();
+    let fleetd = crate::start(o).await.unwrap();
+    add_agent(&fleetd, "pm").await;
+    let addr = fleetd.agent_addr();
+    let (ro, op) = (("X-Exedev-Userid", "usr-ro"), ("X-Exedev-Userid", OPERATOR));
+    for (page, action) in ACTION_PAGES {
+        let a = send(addr, "GET", page, &[op]).await;
+        assert_eq!(a.status, 200, "{page}: {}", a.body);
+        assert!(a.body.contains(&format!("action=\"{action}\"")), "{page}: {}", a.body);
+        let a = send(addr, "GET", page, &[ro]).await;
+        assert_eq!(a.status, 200, "{page}: {}", a.body);
+        assert!(!a.body.contains(&format!("action=\"{action}\"")), "{page}: {}", a.body);
+        // The site bar's sign-out is the one post left (`auth.md`).
+        assert_eq!(a.body.matches("method=\"post\"").count(), 1, "{page}: {}", a.body);
+        assert!(!a.body.contains("<input type=\"checkbox\""), "{page}: {}", a.body);
+    }
+    // The pages with no action of their own stay as they are.
+    for page in ["/releases", "/definitions", "/events"] {
+        let a = send(addr, "GET", page, &[ro]).await;
+        assert_eq!(a.status, 200, "{page}: {}", a.body);
+        assert_eq!(a.body.matches("method=\"post\"").count(), 1, "{page}: {}", a.body);
+    }
+    // The `GET` forms stay: the catalog's search.
+    let a = send(addr, "GET", "/tools", &[ro]).await;
+    let search = "<form id=\"search\" class=\"bar\" method=\"get\" action=\"/tools\">";
+    assert!(a.body.contains(search), "{}", a.body);
+    // The definition's source is shown, read only, and its Control
+    // fieldset is not drawn.
+    let a = send(addr, "GET", "/agents/pm/harness", &[ro]).await;
+    assert!(a.body.contains("name = &quot;pm&quot;"), "{}", a.body);
+    assert!(a.body.contains("readonly"), "{}", a.body);
+    assert!(a.body.contains("Read only: there is no save."), "{}", a.body);
+    assert!(!a.body.contains("Save as v"), "{}", a.body);
+    let a = send(addr, "GET", "/agents/pm", &[ro]).await;
+    assert!(!a.body.contains("id=\"controls-pm\""), "{}", a.body);
+    // Nothing a read-only operator submits changes anything.
+    assert!(!kill_on(&fleetd), "the kill switch stays off");
+    fleetd.stop().await;
+}

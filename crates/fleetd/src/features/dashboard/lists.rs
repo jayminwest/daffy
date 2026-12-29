@@ -266,7 +266,10 @@ pub(super) fn alerts_main(
 /// selects them all) and its Ack, an acknowledged one's code gray and
 /// who acked it; a push links its procedure and has no ack. On a phone its
 /// rows are blocks (`stack`): checkbox, agent, code and Ack, then the text.
+/// A read-only operator gets no checkbox, no select column and no Ack
+/// (`fleetd/auth.md`, "Writes").
 fn alerts_table(rows: &[listing::Row], now: Timestamp) -> ui::Html {
+    let writes = ui::limits::writes();
     let rows = rows.iter().map(|r| {
         let seq = r.seq;
         let (state, code, ack, select) = match (&r.push, &r.acked) {
@@ -290,26 +293,29 @@ fn alerts_table(rows: &[listing::Row], now: Timestamp) -> ui::Html {
             ),
             None => agent_cell(r.agent.as_deref()),
         };
-        Row::new()
-            .id(format!("alert-{seq}"))
-            .state(state)
-            .cell(select)
-            .cell(when_html(r.ts, now))
-            .cell(who)
-            .cell(code)
-            .cell(cell_text(&r.text))
-            .cell(ack)
-            .cell(r.delivery.state.as_str())
-            .cell(seq.to_string())
+        let mut row = Row::new().id(format!("alert-{seq}")).state(state);
+        if writes {
+            row = row.cell(select);
+        }
+        row = row.cell(when_html(r.ts, now)).cell(who).cell(code).cell(cell_text(&r.text));
+        if writes {
+            row = row.cell(ack);
+        }
+        row.cell(r.delivery.state.as_str()).cell(seq.to_string())
     });
-    Table::new(Some("alerts"))
-        .stack()
-        .select_col("ack")
+    let mut table = Table::new(Some("alerts")).stack();
+    if writes {
+        table = table.select_col("ack");
+    }
+    table = table
         .wide_col("Raised", Kind::Time)
         .col("Agent", Kind::Ident)
         .col("Code", Kind::Ident)
-        .col("Text", Kind::Prose)
-        .col("Ack", Kind::Status)
+        .col("Text", Kind::Prose);
+    if writes {
+        table = table.col("Ack", Kind::Status);
+    }
+    table
         .wide_col("Delivery", Kind::Status)
         .wide_col("Seq", Kind::Num)
         .empty("No alerts.")

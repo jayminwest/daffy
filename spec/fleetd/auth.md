@@ -382,11 +382,17 @@ Every request that changes state is a `POST`. A `GET` changes no state.
   plain 403 `read_only` page before any handler or the `Origin` check
   runs. The site bar marks the user `(read-only)` beside their
   name/email.
-- **Later (not built, `daffy-ffed93`):** omit action forms and write
-  controls across dashboard views and live SSE patches for a read-only
-  operator. Until then, the dashboard draws the usual pages and any
-  submitted action returns the 403 `read_only` page without changing
-  state.
+- A read-only operator's pages draw no action form and no write button
+  (`daffy-ffed93`): no Control fieldset, kill switch, budget, bulk or Ack
+  form or checkbox (the tables lose their select column), no send box, no
+  backend, grant or revoke form, and no Save, Validate, Revert, Enable,
+  Disable, Delete, Run, Cancel, Resume or Fork. A definition's and a
+  procedure's source is shown in a textarea they cannot edit. Links, tabs,
+  the menus, `GET` forms (a search, a filter) and copy controls stay, as
+  does the site bar's sign out. The live patches carry none of these
+  either. The 403 `read_only` page stays the second line of defence: a
+  `POST` from a page rendered before the operator became read-only
+  changes nothing.
 - For a full operator, fleetd refuses a `POST` with 403 `cross_site` when:
 
 1. `Origin` is missing, or differs from the origin of
@@ -508,6 +514,15 @@ In `fleetd`, one module, `features/auth`.
   `DELETE` is sent, then fleetd answers with the 403 `read_only` HTML
   page (no fleet data), changes no state, and appends no `login_refused`
   row.
+- Given a read-only operator, when it gets `/`, `/alerts`, `/agents/<a>`
+  and its Harness, Trigger and Tools pages, `/tools` and a procedure's
+  page, then each answers 200 with no action form, no checkbox and
+  no write button (the site bar's sign out is the only post), and a
+  definition's or a procedure's source is shown in a textarea with
+  `readonly`; its links, tabs and `GET` forms stay. Given a full
+  operator, then the same pages have their action forms. A read-only
+  operator's stream (`/stream`, `/agents/<a>/stream`) patches no form and
+  no Control fieldset.
 - Given `X-Exedev-Source-Vm: pm` and an operator's user id, when the
   request asks for `/agents/pm`, then 403 `agent_not_allowed`.
 - Given an operator, when a `POST /fleet/kill` has `Origin:
