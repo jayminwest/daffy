@@ -1,10 +1,9 @@
 # fleetd/fleet-tools
 
 The operator agreed F1-F3 on 2026-11-30 (R4 first step). Built: the
-backend, `fleet.status`, `fleet.children` (daffy-10e22c) and the
-procedure tools (`fleetd/procedures.md`, "Agent tools"). **PROPOSED**,
-not built: `fleet.alerts` and `fleet.events` (daffy-42b09b); the parts
-of this doc about them say what that seed builds.
+backend, `fleet.status`, `fleet.children` (daffy-10e22c), `fleet.alerts`
+and `fleet.events` (daffy-42b09b) and the procedure tools
+(`fleetd/procedures.md`, "Agent tools").
 
 ## Purpose
 
@@ -157,8 +156,9 @@ children, once each.
 ```
 
 `agent` is the agent or child path, `null` for the fleet. `delivery` is
-`pending`, `failed`, `rejected`, `pushed` or `quiet`. `acked` is `{at, by,
-note}` or `null` (open).
+`pending`, `failed`, `rejected`, `pushed`, `quiet`, `acked`, `late` or
+`done`, the state of its push. `acked` is `{at, by, note}` or `null`
+(open).
 
 `Child`: the row of `daffy fleet children --json` (`path, kind, context,
 status, model, upstream, started_at, ended_at, steps, cost, worktree`),
@@ -226,8 +226,10 @@ Each `tool_error` text names the fix (README, "Errors"):
 ## Functions
 
 - `builtin::catalog() -> Vec<Tool>`: the compiled list.
-- `builtin::parse(tool, args) -> Result<Call, String>`: the input, or the
-  `tool_error` text. Pure.
+- `builtin::parse(tool, args, max_rows) -> Result<Call, String>`: the
+  input, or the `tool_error` text; `max_rows` is fleetd's
+  `fleet_tools.max_rows`, the cap of `fleet.alerts` and `fleet.events`.
+  Pure.
 - `builtin::render(data) -> Value`: the output JSON from an op's: times
   as RFC 3339, `cost` in USD, actors redacted. Pure.
 - `fleet::call(fleet, caller, tool, args) -> Reply` (fleetd): the IO,
@@ -262,8 +264,7 @@ Each `tool_error` text names the fix (README, "Errors"):
 ## Tests
 
 - Given a fresh `fleet.db`, when fleetd starts, then `daffy tools
-  backends` lists `fleet` with its tools (11 before daffy-42b09b; the
-  read tools `ro`).
+  backends` lists `fleet` with its 13 tools (the read tools `ro`).
 - Given `daffy tools backend rm fleet`, then it exits 4 with the revoke
   hint, and the row stays.
 - Given no grant, then `search_tools "fleet alerts"` shows `fleet.alerts:

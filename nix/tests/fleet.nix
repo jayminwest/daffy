@@ -67,6 +67,7 @@ let
     gatewayMaxResult = { flag = "--gateway-max-result"; value = "128KB"; };
     gatewayRefreshEvery = { flag = "--gateway-refresh-every"; value = "12h"; };
     gatewayBackendHosts = { flag = "--gateway-backend-hosts"; value = [ "*.int.exe.xyz" "mcp.test" ]; };
+    fleetToolsMaxRows = { flag = "--fleet-tools-max-rows"; value = 50; };
   };
   arg = v: if builtins.isList v then pkgs.lib.concatStringsSep "," v else toString v;
   flags = builtins.toJSON (pkgs.lib.mapAttrsToList (_: o: "${o.flag} ${arg o.value}") fleetOptions);

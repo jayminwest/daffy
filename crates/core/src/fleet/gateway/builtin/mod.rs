@@ -5,17 +5,22 @@
 //! backend's row and its catalog. What each [`Call`] reads or writes is
 //! fleetd's (`features/gateway/fleet`).
 
+mod lists;
 mod render;
 #[cfg(test)]
 mod tests;
+
+use std::time::Duration;
 
 use rusqlite::params;
 use serde_json::{Map, Value, json};
 
 use super::ToolBackendAdded;
 use super::catalog::{self, Counts, Tool};
+use crate::Timestamp;
 use crate::fleet::{Actor, FleetDb, FleetTx, Result};
 
+pub use lists::READABLE_KINDS;
 pub use render::render;
 
 /// The backend's name: reserved, the prefix of its tools.
@@ -23,10 +28,35 @@ pub const NAME: &str = "fleet";
 /// The backend's URL. No request goes to it: fleetd answers the call
 /// itself. Only this backend may have it.
 pub const URL: &str = "fleetd:builtin";
-/// The most rows a listing tool answers.
+/// The most rows `fleet.proc_runs` answers. `fleet.alerts` and
+/// `fleet.events` take fleetd's `fleet_tools.max_rows`, 200 by default.
 pub const MAX_ROWS: u64 = 200;
 /// The runs `proc_runs` answers with no `limit`.
 const RUNS_LIMIT: u64 = 20;
+
+/// A `since` of `fleet.alerts`: a time, or how far back from fleetd's
+/// clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Since {
+    /// An RFC 3339 time.
+    At(Timestamp),
+    /// How far back from fleetd's clock: a duration such as `24h`.
+    Back(Duration),
+}
+
+impl Since {
+    /// The time it names, `now` being fleetd's clock.
+    #[must_use]
+    pub fn before(self, now: Timestamp) -> Timestamp {
+        match self {
+            Self::At(at) => at,
+            Self::Back(back) => {
+                let back = i64::try_from(back.as_millis()).unwrap_or(i64::MAX);
+                Timestamp(now.as_millis().saturating_sub(back))
+            }
+        }
+    }
+}
 
 /// One call of a `fleet.*` tool, its input checked.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +68,20 @@ pub enum Call {
     /// `fleet.children`: every child of an agent.
     Children {
         agent: String,
+    },
+    /// `fleet.alerts`: the alerts, the open ones or those since a time.
+    Alerts {
+        open: bool,
+        since: Since,
+        agent: Option<String>,
+        limit: u64,
+    },
+    /// `fleet.events`: `fleet_events` rows after a seq.
+    Events {
+        agent: Option<String>,
+        after: u64,
+        kinds: Vec<String>,
+        limit: u64,
     },
     ProcList,
     ProcShow {
@@ -79,6 +123,8 @@ enum Ty {
     Text,
     Int,
     Object,
+    Bool,
+    Texts,
 }
 
 impl Ty {
@@ -87,14 +133,18 @@ impl Ty {
             Self::Text => v.is_string(),
             Self::Int => v.is_u64(),
             Self::Object => v.is_object(),
+            Self::Bool => v.is_boolean(),
+            Self::Texts => v.as_array().is_some_and(|a| a.iter().all(Value::is_string)),
         }
     }
 
-    fn schema(self) -> &'static str {
+    fn schema(self) -> Value {
         match self {
-            Self::Text => "string",
-            Self::Int => "integer",
-            Self::Object => "object",
+            Self::Text => json!({ "type": "string" }),
+            Self::Int => json!({ "type": "integer" }),
+            Self::Object => json!({ "type": "object" }),
+            Self::Bool => json!({ "type": "boolean" }),
+            Self::Texts => json!({ "type": "array", "items": { "type": "string" } }),
         }
     }
 
@@ -103,6 +153,8 @@ impl Ty {
             Self::Text => "a string",
             Self::Int => "a whole number, 0 or more",
             Self::Object => "a JSON object",
+            Self::Bool => "true or false",
+            Self::Texts => "a list of strings",
         }
     }
 }
@@ -143,10 +195,36 @@ const TOOLS: &[Spec] = &[
         fields: &[opt("agent", Ty::Text, "An agent's name, or a child's path.")],
     },
     Spec {
+        name: "alerts",
+        read_only: true,
+        about: "The fleet's alerts, newest first, each with its seq, time, agent, code, text, delivery and ack: the open alerts with no argument, of any age, or with open: false the alerts since a time, acked ones too.",
+        fields: &[
+            opt("open", Ty::Bool, "Only the open alerts; true with none."),
+            opt(
+                "since",
+                Ty::Text,
+                "With open: false, how far back: RFC 3339 or a duration such as 24h or 7d; 24h with none.",
+            ),
+            opt("agent", Ty::Text, "Only this agent's alerts, its children's included."),
+            opt("limit", Ty::Int, "At most this many; 50 with none, at most fleet_tools.max_rows."),
+        ],
+    },
+    Spec {
         name: "children",
         read_only: true,
         about: "Every subagent and subsession of an agent, at every depth: path, kind, status, model, start and end times, steps and cost.",
         fields: &[req("agent", Ty::Text, "The agent's name.")],
+    },
+    Spec {
+        name: "events",
+        read_only: true,
+        about: "The fleet's events after a seq, oldest first: each with its seq, time, kind, actor, agent and payload. Never a login_refused row or a kind outside the readable list.",
+        fields: &[
+            opt("agent", Ty::Text, "Only this agent's events."),
+            opt("after", Ty::Int, "Only rows after this seq; 0 with none."),
+            opt("kinds", Ty::Texts, "Only these kinds; every readable kind with none."),
+            opt("limit", Ty::Int, "At most this many; 50 with none, at most fleet_tools.max_rows."),
+        ],
     },
     Spec {
         name: "proc_list",
@@ -227,7 +305,11 @@ fn schema(spec: &Spec) -> Value {
     let properties: Map<String, Value> = spec
         .fields
         .iter()
-        .map(|f| (f.name.to_owned(), json!({ "type": f.ty.schema(), "description": f.about })))
+        .map(|f| {
+            let mut schema = f.ty.schema();
+            schema["description"] = json!(f.about);
+            (f.name.to_owned(), schema)
+        })
         .collect();
     let required: Vec<&str> = spec.fields.iter().filter(|f| f.required).map(|f| f.name).collect();
     json!({
@@ -263,6 +345,15 @@ impl Input<'_> {
     fn int(&self, name: &str) -> Option<u64> {
         self.0.get(name).and_then(Value::as_u64)
     }
+
+    fn flag(&self, name: &str) -> Option<bool> {
+        self.0.get(name).and_then(Value::as_bool)
+    }
+
+    fn texts(&self, name: &str) -> Option<Vec<String>> {
+        let list = self.0.get(name)?.as_array()?;
+        Some(list.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+    }
 }
 
 /// What `fleet.<tool>` takes, for an error text.
@@ -296,11 +387,12 @@ fn check(spec: &Spec, given: &Map<String, Value>) -> std::result::Result<(), Str
 }
 
 /// The [`Call`] of `tool` (the name after `fleet.`) with `args`.
+/// `max_rows` is fleetd's `fleet_tools.max_rows`, the cap of a `limit`.
 ///
 /// # Errors
 ///
 /// The call's `tool_error` text: it names the fix.
-pub fn parse(tool: &str, args: &Value) -> std::result::Result<Call, String> {
+pub fn parse(tool: &str, args: &Value, max_rows: u64) -> std::result::Result<Call, String> {
     let Some(spec) = TOOLS.iter().find(|s| s.name == tool) else {
         let all: Vec<&str> = TOOLS.iter().map(|s| s.name).collect();
         return Err(format!("fleet has no tool {tool}. Tools: {}", all.join(", ")));
@@ -319,6 +411,8 @@ pub fn parse(tool: &str, args: &Value) -> std::result::Result<Call, String> {
     Ok(match tool {
         "status" => Call::Status { agent: i.text("agent") },
         "children" => Call::Children { agent: i.text("agent").unwrap_or_default() },
+        "alerts" => lists::alerts_call(&i, max_rows)?,
+        "events" => lists::events_call(&i, max_rows)?,
         "proc_list" => Call::ProcList,
         "proc_show" => Call::ProcShow { name: name(), version: i.int("version") },
         "proc_runs" => {

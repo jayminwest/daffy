@@ -6,7 +6,11 @@
 use daffy_core::Clock;
 use daffy_core::children::ChildContext;
 use daffy_core::codemode::CallOutcome;
+<<<<<<< HEAD
 use daffy_core::log::payloads::{ModelId, SubsessionStarted};
+=======
+use daffy_core::fleet::auth::LoginRefused;
+>>>>>>> a40a9b9 (feat(fleetd): add fleet.alerts and fleet.events built-in tools (daffy-42b09b))
 use daffy_core::procedure::journal::{Call, CallKind};
 
 use super::children::Child;
@@ -56,7 +60,7 @@ async fn a_new_fleet_has_the_backend_with_its_catalog_and_it_cannot_be_removed_o
     let all = w.op(json!({"op": "tools_backends"})).await;
     let fleet = &all["backends"][0];
     assert_eq!((&fleet["name"], &fleet["url"]), (&json!("fleet"), &json!("fleetd:builtin")));
-    assert_eq!(fleet["tools"], 11, "{fleet}");
+    assert_eq!(fleet["tools"], 13, "{fleet}");
     let rm = w.op(json!({"op": "tools_backend_rm", "name": "fleet"})).await;
     assert_eq!(rm["code"], "conflict", "{rm}");
     assert_eq!(rm["error"], "fleet is built in: it cannot be removed");
@@ -70,7 +74,7 @@ async fn a_new_fleet_has_the_backend_with_its_catalog_and_it_cannot_be_removed_o
     let one = &refreshed["backends"][0];
     assert_eq!(
         (&one["tools"], &one["added"], &one["error"]),
-        (&json!(11), &json!(0), &Value::Null)
+        (&json!(13), &json!(0), &Value::Null)
     );
     assert_eq!(w.fake.calls().len(), 0, "no MCP server is asked");
     let text = w.search("proc_list").await;
@@ -133,6 +137,10 @@ async fn a_subsession_reads_the_fleet_and_its_write_is_refused() {
     assert_eq!(sub.call(&w, 1, "fleet.proc_list").await, CallOutcome::Ok);
     assert_eq!(sub.call(&w, 2, "fleet.proc_save").await, CallOutcome::Writes);
     assert_eq!(sub.call(&w, 3, "fleet.proc_run").await, CallOutcome::Writes);
+    // The two read tools of `fleetd/fleet-tools.md`: a subsession may call
+    // each (check 8, A19).
+    assert_eq!(sub.call(&w, 4, "fleet.alerts").await, CallOutcome::Ok);
+    assert_eq!(sub.call(&w, 5, "fleet.events").await, CallOutcome::Ok);
     w.fleetd.stop().await;
 }
 
@@ -258,6 +266,7 @@ async fn a_run_s_script_reads_through_execute_and_never_edits_a_procedure() {
     w.fleetd.stop().await;
 }
 
+<<<<<<< HEAD
 /// A call of `agent` that `upstream` served, at `at`.
 fn served(w: &World, agent: &str, upstream: &str, at: i64) {
     w.fleetd
@@ -302,5 +311,92 @@ async fn the_fleet_tools_name_the_upstream_that_served_the_latest_call() {
     assert_eq!(kids["children"][0]["upstream"], "Bedrock", "{kids}");
     let child = w.ok(4, "status", json!({"agent": "pm/sub-12"})).await;
     assert_eq!(child["upstream"], "Bedrock", "{child}");
+    w.fleetd.stop().await;
+}
+
+/// Raises `code` about `agent` (or the fleet), as fleetd's own sources do.
+fn raise(w: &World, agent: Option<&str>, code: &str, text: &str) -> Seq {
+    w.fleetd.fleet().write(|db| supervision::alerts::raise(db, agent, code, text)).unwrap()
+}
+
+/// Acks `seq` as `by`, as the dashboard's Alerts page does.
+fn ack(w: &World, seq: Seq, by: &Actor) {
+    let done = w.fleetd.fleet().write(|db| Ok(supervision::acks::ack(db, &[seq], by, "seen")));
+    assert_eq!(done.unwrap().unwrap(), [seq]);
+}
+
+/// `fleet.alerts` and `fleet.events` (`fleetd/fleet-tools.md`, "Tests"):
+/// no grant, an open alert, an acked one, the dashboard's ack with no
+/// email, a kind outside the list, and no `login_refused` row.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_alerts_and_events_read_the_fleet_and_show_no_dashboard_email() {
+    let mut w = world(|_| {}).await;
+    w.clock.set(AT_1400);
+    let no = answer(&w.call(1, "fleet.alerts", json!({})).await);
+    assert_eq!(no.outcome, CallOutcome::NotGranted);
+    let text = w.search("alerts").await;
+    let hint = "fleet.alerts: not granted. Ask the operator to grant it: daffy tools grant pm \
+                fleet.alerts";
+    assert!(text.contains(hint), "{text}");
+    w.grant("fleet.*");
+    let seq = raise(&w, Some("pm"), "agent_down", "pm is down: unit inactive");
+    let (calls, events) = (w.count("gateway_calls"), w.count("fleet_events"));
+    let open = w.ok(2, "alerts", json!({})).await;
+    let alert = &open["alerts"][0];
+    assert_eq!(alert["seq"], json!(seq.get()), "{open}");
+    assert_eq!(alert["code"], "agent_down", "{open}");
+    assert_eq!(alert["agent"], "pm", "{open}");
+    assert_eq!(alert["raised_at"], "2026-11-02T14:00:00Z", "{open}");
+    assert_eq!(alert["text"], "pm is down: unit inactive", "{open}");
+    assert_eq!(alert["acked"], Value::Null, "{open}");
+    assert_eq!(open["more"], false, "{open}");
+    assert_eq!((w.count("gateway_calls"), w.count("fleet_events")), (calls + 1, events));
+    let status = w.ok(3, "status", json!({"agent": "pm"})).await;
+    let codes = status["open_alerts"].as_array().unwrap();
+    assert!(codes.iter().any(|c| c.as_str() == Some("agent_down")), "{status}");
+    // The dashboard acks it: the open list leaves it out, `open: false`
+    // has it with the ack, and the ack's actor is `dashboard`, no email.
+    ack(&w, seq, &Actor::Dashboard("op@example.com".into()));
+    assert_eq!(w.ok(4, "alerts", json!({})).await["alerts"], json!([]));
+    let acked = w.ok(5, "alerts", json!({"open": false, "since": "7d"})).await;
+    let alert = &acked["alerts"][0];
+    assert_eq!(alert["acked"]["by"], "dashboard", "{acked}");
+    assert_eq!(alert["acked"]["note"], "seen", "{acked}");
+    assert_eq!(alert["acked"]["at"], "2026-11-02T14:00:00Z", "{acked}");
+    assert_eq!(acked["more"], false, "{acked}");
+    // A `login_refused` row stays out of every answer.
+    let refused = LoginRefused { user: "usr-x".into(), code: "no_login".into(), path: "/".into() };
+    w.fleetd.fleet().write(|db| db.append(&Actor::Operator, None, &refused)).unwrap();
+    let events = w.ok(6, "events", json!({})).await;
+    let rows = events["events"].as_array().unwrap();
+    let kinds: Vec<&str> = rows.iter().map(|e| e["kind"].as_str().unwrap()).collect();
+    assert!(kinds.contains(&"alert"), "{events}");
+    assert!(kinds.contains(&"alert_acked"), "{events}");
+    assert!(!kinds.contains(&"login_refused"), "{events}");
+    let row = rows.iter().find(|e| e["kind"] == "alert_acked").unwrap();
+    assert_eq!(row["actor"], "dashboard", "{events}");
+    assert_eq!(row["agent"], "pm", "{events}");
+    assert_eq!(row["at"], "2026-11-02T14:00:00Z", "{events}");
+    assert_eq!(row["payload"], json!({"alert_seq": seq.get(), "note": "seen"}), "{events}");
+    let last = events["last_seq"].as_u64().unwrap();
+    assert!(last >= seq.get() + 1, "{events}");
+    let e = w.error(7, "events", json!({"kinds": ["login_refused"]})).await;
+    let list = "kind login_refused is not readable. Kinds: fleetd_started, kill_switch_set";
+    assert!(e.starts_with(list), "{e}");
+    w.fleetd.stop().await;
+}
+
+/// `fleet_tools.max_rows` (`fleetd/fleet-tools.md`, "Config"): a `limit`
+/// over it is a `tool_error` that names the paging field of each tool.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_limit_over_the_configured_max_rows_is_a_tool_error() {
+    let mut w = world(|s| s.fleet_tools_max_rows = 5).await;
+    w.grant("fleet.*");
+    let paging = "limit 6 is over 5. Page with after (fleet.events) or since (fleet.alerts)";
+    assert_eq!(w.error(1, "alerts", json!({"limit": 6})).await, paging);
+    assert_eq!(w.error(2, "events", json!({"limit": 6})).await, paging);
+    assert_eq!(w.ok(3, "alerts", json!({"limit": 5})).await["more"], false);
+    let five = w.ok(4, "events", json!({"limit": 5})).await;
+    assert!(five["events"].as_array().unwrap().len() <= 5, "{five}");
     w.fleetd.stop().await;
 }

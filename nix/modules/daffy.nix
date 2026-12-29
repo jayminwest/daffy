@@ -192,6 +192,9 @@ in
         "gateway.refresh_every: how often fleetd lists each tool backend's tools again (fleetd --gateway-refresh-every).";
       gatewayBackendHosts = fleetOption (types.nonEmptyListOf hostPattern) [ "*.int.exe.xyz" ]
         "gateway.backend_hosts: the hosts a tool backend URL may have, `*.<suffix>` for any under it; tests add their fake backend (fleetd --gateway-backend-hosts).";
+      # fleetd/fleet-tools.md, "Config".
+      fleetToolsMaxRows = fleetOption types.ints.positive 200
+        "fleet_tools.max_rows: the highest limit of fleet.alerts and fleet.events (fleetd --fleet-tools-max-rows).";
       # fleetd/github-app.md, "NixOS options": the fleet's GitHub App.
       githubApp = {
         appId = mkOption {
@@ -637,6 +640,7 @@ in
               "--gateway-max-result" fleet.gatewayMaxResult
               "--gateway-refresh-every" fleet.gatewayRefreshEvery
               "--gateway-backend-hosts" (lib.concatStringsSep "," fleet.gatewayBackendHosts)
+              "--fleet-tools-max-rows" (toString fleet.fleetToolsMaxRows)
               "--fleet-vm" cfg.fleetVm
               "--proc-exe-url" fleet.proc.exeProcUrl
               "--proc-image" fleet.proc.image
