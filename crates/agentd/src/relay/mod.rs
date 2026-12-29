@@ -87,12 +87,15 @@ impl Relay {
             ));
         }
         // No redirect: a `Location` must not send a request to another host
-        // (invariant 2). No proxy from the environment.
+        // (invariant 2). No proxy from the environment. No `read_timeout`:
+        // reqwest makes it one deadline for the request body and the wait
+        // for the answer together, so it would cut a slow push while its
+        // bytes still move. `relay::silent` bounds the silence of both
+        // instead (daffy-e0659f).
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .connect_timeout(CONNECT)
-            .read_timeout(IDLE)
             .build()
             .map_err(|e| format!("cannot build the HTTP client: {e}\nhint: check the TLS roots"))?;
         let upstream = url.origin().ascii_serialization();
@@ -164,7 +167,8 @@ pub async fn serve(listener: TcpListener, relay: Relay) -> std::io::Result<()> {
 }
 
 /// One request: refused (`403`), too large (`413`), forwarded, or `502`
-/// when the upstream cannot be reached.
+/// when the upstream cannot be reached or goes silent for [`IDLE`]
+/// (daffy-e0659f).
 async fn handle(State(relay): State<Arc<Relay>>, req: Request) -> Response {
     let started = Instant::now();
     let (parts, body) = req.into_parts();
@@ -180,17 +184,16 @@ async fn handle(State(relay): State<Arc<Relay>>, req: Request) -> Response {
     if declared(&parts.headers).is_some_and(|len| len > relay.upload) {
         return too_large(&relay, &journal);
     }
-    let upload = Upload::new(body, journal.up(), relay.upload);
-    let resp = match outbound(&relay, &parts).body(reqwest::Body::wrap(upload)).send().await {
-        Ok(r) => r,
+    let moved = relay::Progress::default();
+    let upload = Upload::new(body, journal.up(), relay.upload, moved.clone());
+    let idle = relay.idle;
+    let sent = outbound(&relay, &parts).body(reqwest::Body::wrap(upload)).send();
+    let resp = match relay::silent(sent, &moved, idle).await {
+        Ok(Ok(r)) => r,
         // The upload stopped at the cap.
-        Err(_) if journal.sent() > relay.upload => return too_large(&relay, &journal),
-        Err(e) => {
-            let e = source_chain(&e);
-            journal.write(StatusCode::BAD_GATEWAY, 0, &format!(" error: {e}"));
-            let body = format!("daffy git relay: {} unreachable: {e}\n", relay.upstream);
-            return text(StatusCode::BAD_GATEWAY, body);
-        }
+        Ok(Err(_)) if journal.sent() > relay.upload => return too_large(&relay, &journal),
+        Ok(Err(e)) => return unreachable(&relay, &journal, &source_chain(&e)),
+        Err(why) => return unreachable(&relay, &journal, &why),
     };
     let status = resp.status();
     let mut back = HeaderMap::new();
@@ -204,7 +207,7 @@ async fn handle(State(relay): State<Arc<Relay>>, req: Request) -> Response {
     } else {
         String::new()
     };
-    let download = Download::new(reqwest::Body::from(resp), journal, status, hint);
+    let download = Download::new(reqwest::Body::from(resp), journal, status, hint, idle);
     (status, back, Body::new(download)).into_response()
 }
 
@@ -237,6 +240,14 @@ fn too_large(relay: &Relay, journal: &Journal) -> Response {
     journal.write(StatusCode::PAYLOAD_TOO_LARGE, 0, &format!(" error: body over {cap} bytes"));
     let body = format!("daffy git relay: a request body is at most {cap} bytes\n");
     text(StatusCode::PAYLOAD_TOO_LARGE, body)
+}
+
+/// The `502` when the upstream gave no answer, or went silent for [`IDLE`]
+/// (daffy-e0659f).
+fn unreachable(relay: &Relay, journal: &Journal, why: &str) -> Response {
+    journal.write(StatusCode::BAD_GATEWAY, 0, &format!(" error: {why}"));
+    let body = format!("daffy git relay: {} unreachable: {why}\n", relay.upstream);
+    text(StatusCode::BAD_GATEWAY, body)
 }
 
 /// The journal line's tail for an upstream `403` or `404`: no integration

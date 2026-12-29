@@ -253,6 +253,10 @@ nftables rule applies to it as to exe.dev's.
   no answer until one closes; an idle connection is closed and gives its
   place back; a body over `UPLOAD`, by `Content-Length` or chunked, gets
   `413` and its journal line says so.
+- Unit: with the relay's idle lowered, a push whose body takes longer than
+  it in all, a frame every 50 ms, still reaches the upstream; an upstream
+  silent for it gets `502` with no byte either way before its headers, and
+  one that goes silent in its body has that body cut (daffy-e0659f).
 - Given uid `agent`, when it connects to `[::ffff:169.254.169.254]`, then
   the connection is refused; the rule has `fe80::/10`.
 - Unit: `relay::allowed` for each row of "Relay", and for paths with `..`,

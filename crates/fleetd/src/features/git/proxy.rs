@@ -6,7 +6,8 @@
 //! to `githubApp.gitUrl` with `Authorization: Basic x-access-token:<token>`.
 //! The relay's header rules and bounds hold: only [`REQUEST_HEADERS`] go
 //! up and [`RESPONSE_HEADERS`] come back, both bodies stream, a body over
-//! [`UPLOAD`] is `413`, and each agent has at most [`CONNECTIONS`]
+//! [`UPLOAD`] is `413`, a stream silent for [`IDLE`] is cut (a slow push
+//! goes on, `daffy-e0659f`), and each agent has at most [`CONNECTIONS`]
 //! requests in flight (one more waits, and takes its slot before the
 //! grant check, so a revoke during the wait refuses it). A push's ref
 //! updates are read first (at most 64 KB, within [`COMMANDS_DEADLINE`])
@@ -63,11 +64,14 @@ pub(super) struct GitProxy {
 impl GitProxy {
     pub(super) fn new(fleet: &Fleet) -> Arc<Self> {
         // No redirect: a `Location` must not send the token to another host.
+        // No `read_timeout`: reqwest makes it one deadline for the request
+        // body and the wait for the answer together, so it would cut a slow
+        // push while its bytes still move. [`relay::silent`] bounds the
+        // silence of both instead (daffy-e0659f).
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .connect_timeout(CONNECT)
-            .read_timeout(IDLE)
             .build()
             .unwrap_or_default();
         Arc::new(Self { fleet: fleet.clone(), http, slots: Mutex::default() })
@@ -83,7 +87,7 @@ impl GitProxy {
 
 /// One request: refused (`403`), no token (`503`), too large (`413`), a
 /// bad push (`400`), a stalled push (`408`), forwarded, or `502` when
-/// GitHub cannot be reached.
+/// GitHub cannot be reached or goes silent for [`IDLE`] (daffy-e0659f).
 pub(super) async fn git(
     State(p): State<Arc<GitProxy>>,
     Caller(name): Caller,
@@ -130,18 +134,20 @@ pub(super) async fn git(
         }
     };
     let push = refs.map(|refs| Push::new(&p.fleet, &name, &repo, refs));
-    let upload = Upload::new(prefix, body, journal.up(), UPLOAD);
+    let moved = relay::Progress::default();
+    let upload = Upload::new(prefix, body, journal.up(), UPLOAD, moved.clone());
     let url = format!("{}{path}{}", git_url(&p.fleet), query(&parts));
     let sent = outbound(&p.http, &parts, url, &token).body(reqwest::Body::wrap(upload)).send();
-    match sent.await {
-        Ok(resp) => answer(resp, journal, push, slot),
-        Err(_) if journal.sent() > UPLOAD => {
+    match relay::silent(sent, &moved, IDLE).await {
+        Ok(Ok(resp)) => answer(resp, journal, push, slot),
+        Ok(Err(_)) if journal.sent() > UPLOAD => {
             if let Some(push) = push {
                 push.record(StatusCode::PAYLOAD_TOO_LARGE);
             }
             too_large(&journal)
         }
-        Err(e) => unreachable(&journal, push, &source_chain(&e)),
+        Ok(Err(e)) => unreachable(&journal, push, &source_chain(&e)),
+        Err(why) => unreachable(&journal, push, &why),
     }
 }
 
@@ -380,7 +386,8 @@ fn answer(
     } else {
         String::new()
     };
-    let download = Download::new(reqwest::Body::from(resp), journal, status, tail, push, slot);
+    let download =
+        Download::new(reqwest::Body::from(resp), journal, status, tail, push, slot, IDLE);
     (status, back, Body::new(download)).into_response()
 }
 
