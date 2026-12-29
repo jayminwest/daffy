@@ -27,6 +27,7 @@
 
 pub mod auth;
 mod caller;
+pub mod chat;
 pub mod dashboard;
 pub mod dashboard_channel;
 mod db;
