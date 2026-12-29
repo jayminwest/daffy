@@ -3,6 +3,7 @@
 //! parent's.
 
 use super::*;
+use crate::children::subset::over;
 use crate::definition::{self, Definition, Reasoning};
 
 fn parse(text: &str) -> Definition {
@@ -156,6 +157,32 @@ fn a_budget_must_be_set_and_at_most_the_parents() {
     let errors = subset(&free, &child("[tools]\nenabled = [\"read\"]")).unwrap_err();
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(errors[0].to_string().contains("must be set"), "{}", errors[0]);
+}
+
+#[test]
+fn a_child_resumes_by_itself_only_if_its_parent_does() {
+    let p = parent();
+    assert_eq!(p.limits.budget_resume, "operator", "the default");
+    let auto = child(
+        "[tools]\nenabled = [\"read\"]\n[limits]\ndaily_cost = \"2.50\"\nturn_steps = 20\nbudget_resume = \"auto\"",
+    );
+    let errors = subset(&p, &auto).unwrap_err();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(
+        errors[0].to_string(),
+        "limits.budget_resume = \"auto\": resumes by itself, and the parent's is \"operator\". \
+         Valid: \"operator\" (the parent's)."
+    );
+    // "operator" is the default: a text that writes it, and one that leaves
+    // it out, are within either parent's.
+    subset(&p, &child(WITHIN)).unwrap();
+    let mut quiet = parent();
+    quiet.limits.budget_resume = "auto".into();
+    subset(&quiet, &auto).unwrap();
+    subset(&quiet, &child(WITHIN)).unwrap();
+    // A mode is not an amount: nothing is written into the child's text.
+    let written = over(&quiet, &auto);
+    assert!(written.is_empty(), "{written:?}");
 }
 
 #[test]

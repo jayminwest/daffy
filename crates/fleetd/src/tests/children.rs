@@ -22,11 +22,13 @@ use crate::features;
 
 const AGENT: &str = "x-daffy-agent";
 
+/// The definition of `pm` and `qa`: `budget_resume = "auto"`, so a subagent
+/// of theirs may resume by itself too (`core/children.md`, "Subset").
 fn parent(name: &str) -> String {
     format!(
         "name = \"{name}\"\nidentity = \"x\"\nmodel = \"m\"\nprovider.upstream = \"x\"\n\
          tools.enabled = [\"read\", \"bash\"]\nlimits.daily_cost = \"10\"\n\
-         children.models = [\"m\"]\n"
+         limits.budget_resume = \"auto\"\nchildren.models = [\"m\"]\n"
     )
 }
 
