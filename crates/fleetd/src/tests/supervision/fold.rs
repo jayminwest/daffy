@@ -39,13 +39,11 @@ async fn an_open_exe_api_down_is_one_push_and_the_agents_own_are_quiet() {
     }
     until("the budget's push", async || w.pushes().len() == 2).await;
     tokio::time::sleep(Duration::from_millis(1200)).await;
-    assert_eq!(
-        w.pushes(),
-        [
-            "daffy fleet: exe_api_down\nfleetd cannot reach daffy-exe-api",
-            "daffy pm: budget\ntext",
-        ]
-    );
+    let want = [
+        "daffy fleet: exe_api_down\nfleetd cannot reach daffy-exe-api",
+        "daffy pm: budget\ntext",
+    ];
+    assert_eq!(w.pushes(), want);
     let rows: Vec<(String, Value)> = w
         .alerts()
         .await
@@ -53,10 +51,7 @@ async fn an_open_exe_api_down_is_one_push_and_the_agents_own_are_quiet() {
         .map(|a| (a["code"].as_str().unwrap().to_owned(), a["delivery"]["state"].clone()))
         .collect();
     for code in ["agent_down", "replication_lag", "channel_down"] {
-        assert!(
-            rows.iter().any(|(c, st)| c == code && *st == json!("quiet")),
-            "{code}: {rows:?}"
-        );
+        assert!(rows.iter().any(|(c, st)| c == code && *st == json!("quiet")), "{code}: {rows:?}");
     }
 }
 
