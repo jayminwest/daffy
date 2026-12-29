@@ -2,6 +2,7 @@
 //! writes it, and follows the wire rules in [`crate::wire`].
 
 mod agentd;
+mod app;
 mod children;
 mod compaction;
 mod files;
@@ -19,6 +20,7 @@ pub use agentd::{
     AgentPaused, AgentResumed, AgentdStarted, AgentdStopping, AlertCode, AlertRaised,
     DefinitionLoaded, EventsPurged, PauseBy, StopCause,
 };
+pub use app::{AppCausation, AppEvent};
 pub use children::{
     ChildContext, SubagentEnded, SubagentStarted, SubsessionSeeded, SubsessionStarted,
 };

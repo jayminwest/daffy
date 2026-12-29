@@ -10,7 +10,7 @@
 use serde_json::Value;
 
 use super::payloads::{
-    AgentPaused, AgentResumed, AgentdStarted, AgentdStopping, AlertRaised, ArchiveAdded,
+    AgentPaused, AgentResumed, AgentdStarted, AgentdStopping, AlertRaised, AppEvent, ArchiveAdded,
     CompactionCompleted, CompactionFailed, CompactionStarted, DefinitionLoaded, EventsPurged,
     FileChanged, GatewayCallCompleted, GatewayCallStarted, HookVerdict, InboxDelivered, InboxItem,
     StateChanged, StepCompleted, StepPoisoned, StepStarted, SubagentEnded, SubagentStarted,
@@ -105,6 +105,9 @@ kinds! {
     SubsessionSeeded(SubsessionSeeded) = "subsession_seeded" v 1 in Children,
     SubagentStarted(SubagentStarted) = "subagent_started" v 1 in Children,
     SubagentEnded(SubagentEnded) = "subagent_ended" v 1 in Children,
+    // An external app's own event, in that app's replica. This release only
+    // reads it ("Schema rollout"): nothing here writes it yet.
+    AppEvent(AppEvent) = "app_event" v 1 in App,
 }
 
 /// The group of an event kind, as the dashboard's log filter offers it
@@ -118,18 +121,20 @@ pub enum KindGroup {
     Trigger,
     Context,
     Children,
+    App,
     Other,
 }
 
 impl KindGroup {
     /// Every group, in the order a filter shows them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Lifecycle,
         Self::Steps,
         Self::Gateway,
         Self::Trigger,
         Self::Context,
         Self::Children,
+        Self::App,
         Self::Other,
     ];
 
@@ -143,6 +148,7 @@ impl KindGroup {
             Self::Trigger => "trigger",
             Self::Context => "context",
             Self::Children => "children",
+            Self::App => "app",
             Self::Other => "other",
         }
     }
@@ -157,6 +163,7 @@ impl KindGroup {
             Self::Trigger => "Trigger",
             Self::Context => "Context",
             Self::Children => "Children",
+            Self::App => "App",
             Self::Other => "Other",
         }
     }

@@ -207,6 +207,14 @@ fn sample(full: bool) -> Vec<EventKind> {
             definition: "v1 (sha256:0123456789ab)".into(),
         }),
         K::SubagentEnded(SubagentEnded { name: "lead".into(), reason: "milestone done".into() }),
+        K::AppEvent(AppEvent {
+            app: "shop".into(),
+            app_version: "1.4.0".into(),
+            event_type: "release.verified".into(),
+            thread: opt(full, "t-42".into()),
+            causation: opt(full, AppCausation { from: Some("42".into()), depth: 1 }),
+            data: json!({"ok": true, "note": "the checkout flow passed"}),
+        }),
     ]
 }
 

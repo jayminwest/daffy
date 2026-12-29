@@ -281,6 +281,18 @@ const AGENT_CASES: &[(&str, &str, &str, Tone)] = &[
         Tone::Plain,
     ),
     ("subagent_ended", r#"{"name": "lead", "reason": "done"}"#, "lead: done", Tone::Plain),
+    (
+        "app_event",
+        r#"{"app": "shop", "app_version": "1.4.0", "event_type": "release.verified", "thread": "t-42", "data": {"ok": true}}"#,
+        "shop 1.4.0 release.verified, thread t-42",
+        Tone::Plain,
+    ),
+    (
+        "app_event",
+        r#"{"app": "shop", "app_version": "1.4.0", "event_type": "digest", "data": {}}"#,
+        "shop 1.4.0 digest",
+        Tone::Plain,
+    ),
 ];
 
 #[test]
