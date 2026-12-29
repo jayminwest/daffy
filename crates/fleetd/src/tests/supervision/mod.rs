@@ -519,7 +519,7 @@ async fn the_status_view_names_the_upstream_of_the_latest_call_that_reported_one
     let all = w.op(json!({"op": "fleet_status"})).await;
     assert_eq!(all["agents"][0]["upstream"], "Bedrock", "{all}");
     // No call in the last 24 h: the field is left out, as before.
-    w.clock.advance(Duration::from_secs(25 * 60 * 60));
+    w.clock.advance(Duration::from_hours(25));
     let old = w.op(json!({"op": "fleet_status", "agent": "pm"})).await;
     assert!(old.get("upstream").is_none(), "{old}");
 }
