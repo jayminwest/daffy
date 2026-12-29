@@ -117,6 +117,26 @@ fn a_definition_beyond_the_parent_is_refused_by_field() {
     assert!(errors.iter().any(|e| e.field == "operator.address"), "{errors:?}");
 }
 
+#[test]
+fn a_child_text_may_resume_by_itself_only_over_a_parent_that_does() {
+    let auto = format!("{CHILD}budget_resume = \"auto\"\n");
+    let errors = definition(&auto, &parent(), "lead", None).unwrap_err();
+    let fields: Vec<&str> = errors.iter().map(|e| e.field.as_str()).collect();
+    assert_eq!(fields, ["limits.budget_resume"], "{errors:?}");
+    // Over a parent that resumes by itself the text passes, and the mode is
+    // not written into one that leaves it out: the default is the stricter.
+    let mut quiet = parent();
+    quiet.limits.budget_resume = "auto".into();
+    let (written, def) =
+        definition(&auto, &quiet, "lead", None).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(def.limits.budget_resume, "auto");
+    assert!(written.contains("budget_resume = \"auto\""), "{written}");
+    let (written, def) =
+        definition(CHILD, &quiet, "lead", None).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(def.limits.budget_resume, "operator", "the default");
+    assert!(!written.contains("budget_resume"), "{written}");
+}
+
 fn started(fx: &mut Fx, name: &str, version: &str) {
     let s = SubagentStarted { name: name.into(), definition: version.into() };
     fx.store.append(NewEvent::new(EventKind::SubagentStarted(s))).unwrap();

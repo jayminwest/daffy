@@ -208,7 +208,7 @@ fn pins(c: &mut Check, parent: &Definition, child: &Definition) {
 }
 
 /// `limits.*`: `daily_cost` set and at most the parent's, every other limit
-/// at most the parent's. `budget_resume` is a mode, not an amount.
+/// at most the parent's. `budget_resume` is a mode, not an amount: [`resume`].
 fn limits(c: &mut Check, parent: &Definition, child: &Definition) {
     let (l, p) = (&child.limits, &parent.limits);
     if let Some(cost) = l.daily_cost {
@@ -238,6 +238,24 @@ fn limits(c: &mut Check, parent: &Definition, child: &Definition) {
     c.at_most("limits.fleetd_wait", l.fleetd_wait, p.fleetd_wait);
     c.at_most("limits.model_retries", l.model_retries, p.model_retries);
     c.option("limits.turn_steps", l.turn_steps, p.turn_steps);
+    resume(c, &l.budget_resume, &p.budget_resume);
+}
+
+/// `limits.budget_resume` (`fleetd/model-proxy.md`, "Budgets"): `"auto"`
+/// resumes the path when the budget has room, `"operator"` waits for the
+/// operator. A child may be `"auto"` only if its parent is: it spends the
+/// parent's budget too, so the parent's wait holds for it. `"operator"` is
+/// the default, so a child's text that leaves the field out passes, and
+/// nothing is written into it ([`super::subagent::definition`]).
+fn resume(c: &mut Check, child: &str, parent: &str) {
+    if child == "auto" && parent != "auto" {
+        c.errors.push(FieldError {
+            field: "limits.budget_resume".into(),
+            value: Some(format!("{child:?}")),
+            problem: format!("resumes by itself, and the parent's is {parent:?}"),
+            valid: Some(format!("{parent:?} (the parent's)")),
+        });
+    }
 }
 
 /// A subsession's `tools.enabled` from the spawn input's `tools`: a subset

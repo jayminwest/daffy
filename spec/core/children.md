@@ -222,6 +222,7 @@ A child's definition is a subset of its parent's:
 | `children.models` | set: a subset of the parent's. Left out, it is the child's `model`, which the `model` rule checks: one error, not two. |
 | `limits.daily_cost` | set, and at most the parent's |
 | other `limits.*` | at most the parent's |
+| `limits.budget_resume` | `"auto"` only if the parent's is; `"operator"` under either |
 | `channels.enabled` | `parent` only |
 | `operator.address` | `parent` |
 
@@ -229,7 +230,11 @@ A limit or `children.max_*` cap that the child's text leaves out takes
 its default, capped at the parent's value: `spawn_subagent` writes the
 parent's value into the text when the default is over it, so only a
 value the parent wrote can be refused. `limits.daily_cost` has no
-default: the child must set it.
+default: the child must set it. `limits.budget_resume` is a mode, not an
+amount (`fleetd/model-proxy.md`, "Budgets"): a child that resumes by
+itself spends its parent's budget without the parent's wait, so it needs
+the parent's `"auto"`; its default `"operator"` is already the strictest,
+so nothing is written into the text.
 
 agentd checks the subset before a start. fleetd checks it again before
 it saves the child's definition. The parent cannot skip either check.
@@ -363,6 +368,10 @@ The `agent` row of a child's log has `parent`.
 - Given a child definition with a tool or a budget beyond the parent's,
   then agentd refuses it with the fields, and so does fleetd when it is
   sent directly.
+- Given a child definition with `limits.budget_resume = "auto"` and a
+  parent's `"operator"`, then agentd refuses it with that field; under a
+  parent's `"auto"` it passes, and a text that leaves it out passes
+  under either.
 - Given a request whose `x-daffy-agent` names an agent of another VM,
   then fleetd answers 403 `wrong_agent`.
 - Given a child's calls, then the parent's budget sums them, and a
