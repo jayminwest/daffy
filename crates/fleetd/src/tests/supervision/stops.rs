@@ -8,18 +8,24 @@ use daffy_core::fleet::supervision::alerts;
 use serde_json::{Value, json};
 
 use super::{World, ops};
+use crate::exe_api::{SUDO, SW};
 
-const SUDO: &str = "ssh pm /run/wrappers/bin/sudo -n /run/current-system/sw/bin/systemctl";
+/// The `systemctl` command on `pm` for `verb` (`stop agentd …`), from the
+/// one `sudo` and `SW` the features share (`exe_api`).
+fn systemctl(verb: &str) -> String {
+    format!("ssh pm {SUDO} -n {SW}/systemctl {verb}")
+}
 
 impl World {
     /// `daffy-exe-api` answers `systemctl stop|start agentd` on `pm`.
     pub(super) fn systemctl_ok(&self) {
-        self.exe.answers.lock().unwrap().push((SUDO.into(), String::new()));
+        self.exe.answers.lock().unwrap().push((systemctl(""), String::new()));
     }
 
     pub(super) fn systemctls(&self) -> Vec<String> {
+        let prefix = systemctl("");
         let seen = self.exe.seen.lock().unwrap();
-        seen.iter().filter(|c| c.starts_with(SUDO)).cloned().collect()
+        seen.iter().filter(|c| c.starts_with(&prefix)).cloned().collect()
     }
 
     async fn status(&self, agent: &str) -> Value {
@@ -37,7 +43,7 @@ async fn a_killed_agent_is_stopped_held_and_raises_no_agent_down_until_started()
     assert_eq!(v["code"], "invalid", "a kill needs a reason: {v}");
     let v = w.op(json!({"op": "fleet_stop", "agent": "pm", "reason": "wedged"})).await;
     assert_eq!((v["stopped"].as_bool(), v["changed"].as_bool()), (Some(true), Some(true)), "{v}");
-    assert_eq!(w.systemctls(), [format!("{SUDO} stop agentd 'daffy-child@*' 'daffy-sub-*'")]);
+    assert_eq!(w.systemctls(), [systemctl("stop agentd 'daffy-child@*' 'daffy-sub-*'")]);
     let one = w.status("pm").await;
     assert_eq!(
         (one["status"].as_str(), one["stopped"].as_str()),
@@ -54,7 +60,7 @@ async fn a_killed_agent_is_stopped_held_and_raises_no_agent_down_until_started()
 
     let v = w.op(json!({"op": "fleet_start", "agent": "pm"})).await;
     assert_eq!((v["stopped"].as_bool(), v["changed"].as_bool()), (Some(false), Some(true)), "{v}");
-    assert_eq!(w.systemctls().last().unwrap(), &format!("{SUDO} start agentd"));
+    assert_eq!(w.systemctls().last().unwrap(), &systemctl("start agentd"));
     let one = w.status("pm").await;
     assert!(one["stopped"].is_null() && one["held"].is_null(), "{one}");
     assert_eq!(ops(&w.control("pm").await), ["pause", "resume"]);

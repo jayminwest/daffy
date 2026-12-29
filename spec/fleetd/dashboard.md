@@ -1018,6 +1018,11 @@ ssh <a> /run/wrappers/bin/sudo -n -u agent /run/current-system/sw/bin/daffy file
   `ls` first, and `cat` when `ls` answers `invalid` (not a directory).
 - The OS permissions of user `agent` decide what fleetd can read. The
   page sees what the agent's tools see.
+- Every call is supervision's too: one that did not run is an outage of
+  `daffy-exe-api`, and the first of an outage raises `exe_api_down` once
+  (`fleetd/supervision.md`, "Failures"; the watch's `note_exe_api`). A
+  command that ran and failed (a stopped VM, a missing file) is no
+  outage.
 - The index shows, for each file, the agent's last view in its context
   (`agentd/files.md`): `current` if the view's hash equals `sha256`,
   `stale` if not, empty if no view. `ls` has no hash: the index compares
@@ -1431,7 +1436,7 @@ agent and a child, and later a procedure's agents.
 | Failure | Behavior |
 |---|---|
 | Replica behind | The page shows the lag and the time of the last event. The data is the replica's, never a guess. |
-| `daffy-exe-api` down | The files page shows `exe_api_down` and its hint. Kill and start fail with the error. The hold of a kill still applies. Other pages work. |
+| `daffy-exe-api` down | The files page shows `exe_api_down` and its hint, and raises the alert as the watch does: one row per outage. Kill and start fail with the error. The hold of a kill still applies. Other pages work. |
 | Agent VM down | The files page shows the VM state. The log and the inbox show the replica. |
 | File larger than `dashboard.file_max` | The first `file_max` bytes, and `truncated` with the size. |
 | Stream drops | `live: disconnected`. `EventSource` reconnects with `Last-Event-ID`. No event is lost or shown twice. |
@@ -1504,6 +1509,9 @@ pushes to a real fleetd, unless marked **live**.
   test 6; **live**: `vm-live` dashboard-files).
 - Given a path with `'; rm -rf /'`, then `daffy files` gets it as one
   path and answers `not found`.
+- Given `daffy-exe-api` does not run a `daffy files` call, then the page
+  shows `exe_api_down`, and fleetd has one `exe_api_down` alert row per
+  outage, not one per page view (`tests::files`).
 - Given a file the agent read and then changed outside its steps, then
   the index shows `stale` for it.
 - Given a stream that reconnects with `Last-Event-ID: 40`, then it gets
