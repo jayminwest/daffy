@@ -26,7 +26,7 @@ use super::notice::Line;
 use crate::html::escape;
 
 /// The menu: path and label.
-const MENU: [(&str, &str); 7] = [
+const MENU: [(&str, &str); 8] = [
     ("/", "Fleet"),
     ("/inbox", "Inbox"),
     ("/alerts", "Alerts"),
@@ -34,6 +34,7 @@ const MENU: [(&str, &str); 7] = [
     ("/definitions", "Definitions"),
     ("/procedures", "Procedures"),
     ("/tools", "Tools"),
+    ("/releases", "Releases"),
 ];
 
 /// `(fleet name, host)` of `daffy.fleet.dashboardUrl`: the host with its
@@ -316,7 +317,8 @@ mod tests {
              <nav id=\"menu\" class=\"menu\"><span><a href=\"/\">Fleet</a></span>\
              <span><a href=\"/inbox\">Inbox</a><span id=\"inbox-count\" class=\"count\">3</span></span>\
              <span><a href=\"/alerts\">Alerts</a><span id=\"alert-count\"></span></span>",
-            "<span><a href=\"/tools\">Tools</a></span></nav>\n<span class=\"meta\">\
+            "<span><a href=\"/tools\">Tools</a></span>\
+             <span><a href=\"/releases\">Releases</a></span></nav>\n<span class=\"meta\">\
              <span class=\"wide\">my-fleet.exe.xyz:8000</span> \
              <time class=\"wide\">Thu 1 Jan 1970 00:00:00 UTC</time>",
             "<span id=\"live\" class=\"gray\" data-ping-ms=\"15000\">live: off</span>",

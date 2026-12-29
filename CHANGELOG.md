@@ -11,6 +11,8 @@ bullet with the area in bold.
 
 ### Added
 
+- **Dashboard**: a Releases page (`/releases`, in the menu) shows the build fleetd runs, the build each agent last started with (an agent on an older one is marked), and every release from the repository's `CHANGELOG.md`, built into fleetd: each version with its date, its categories and its items, with code, bold and links read as such and every text escaped. `/changelog` redirects to it. (daffy-239c4c)
+
 - **fleetd**: a failed model call keeps the upstream's error type beside its status, so a provider's outage can be read back per upstream. A call that answered keeps nothing. (daffy-0f5f95)
 - **daffy-tui**: `C` opens full-size charts and returns to the same record. Extra space under a short list or inspector now shows plots, including inbox backlog by agent and event counts by kind. (daffy-8e6c04)
 - **daffy-tui**: Overview now fits cards, charts, controls and facts to the terminal. Tall cards no longer leave empty rows under their neighbors. `--print` is unchanged. (daffy-2d6d32)

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use daffy_core::fleet::Actor;
 use daffy_core::fleet::supervision::{acks, alerts};
-use daffy_core::log::payloads::InboxItem;
+use daffy_core::log::payloads::{AgentdStarted, InboxItem};
 use daffy_core::log::{EventKind, NewEvent, Source, Store};
 use daffy_core::{Clock, FakeClock, Timestamp, replica};
 use serde_json::json;
@@ -128,7 +128,8 @@ async fn every_page_has_the_header_and_the_menu_with_the_inbox_and_alert_counts(
             "<span><a href=\"/events\">Events</a></span>\
              <span><a href=\"/definitions\">Definitions</a></span>\
              <span><a href=\"/procedures\">Procedures</a></span>\
-             <span><a href=\"/tools\">Tools</a></span></nav>",
+             <span><a href=\"/tools\">Tools</a></span>\
+             <span><a href=\"/releases\">Releases</a></span></nav>",
         ] {
             assert!(a.body.contains(part), "{path}: {part}\n{}", a.body);
         }
@@ -234,13 +235,19 @@ async fn old_urls_answer_301_to_their_page_with_the_query_and_old_streams_204() 
         ("/agents/pm/files?path=/w/state.md", "/agents/pm/context/files?path=/w/state.md"),
         ("/agents/pm?before=9", "/agents/pm/log?before=9"),
         ("/agents/pm?kind=inbox_received&q=x", "/agents/pm/log?kind=inbox_received&q=x"),
+        // The Releases page's alias.
+        ("/changelog", "/releases"),
+        ("/changelog?x=1", "/releases?x=1"),
     ] {
         let a = get(addr, old, &[OP]).await;
         assert_eq!((a.status, a.header("location")), (301, new), "{old}");
     }
-    for old in
-        ["/agents/pm/inbox/stream", "/agents/pm/definition/stream", "/agents/pm/files/stream"]
-    {
+    for old in [
+        "/agents/pm/inbox/stream",
+        "/agents/pm/definition/stream",
+        "/agents/pm/files/stream",
+        "/changelog/stream",
+    ] {
         assert_eq!(get(addr, old, &[OP]).await.status, 204, "{old}");
     }
     // The menu's pages answer.
@@ -251,5 +258,63 @@ async fn old_urls_answer_301_to_their_page_with_the_query_and_old_streams_204() 
     }
     // No login: the 401, not the redirect.
     assert_eq!(get(addr, "/agents/pm/inbox", &[]).await.status, 401);
+    fleetd.stop().await;
+}
+
+/// `/releases`: the running build, each agent's build, and the changelog
+/// built into fleetd, every text of it escaped.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_releases_page_shows_the_running_build_the_agents_builds_and_the_changelog() {
+    let dir = tempfile::tempdir().unwrap();
+    let fleetd = probe(dir.path()).await;
+    let addr = fleetd.agent_addr();
+    add_agent(&fleetd, "pm").await;
+    add_agent(&fleetd, "ops").await;
+    std::fs::create_dir(dir.path().join(replica::DIR)).unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::default());
+    let log_dir = tempfile::tempdir().unwrap();
+    let mut log = Store::create(&log_dir.path().join("pm.db"), "pm", clock.clone()).unwrap();
+    log.append(NewEvent::new(EventKind::AgentdStarted(AgentdStarted {
+        binary: "agentd 0.0.9 (a1b2c3d4e5f6)".into(),
+        definition: "v1".into(),
+        down_ms: 0,
+        in_flight: 0,
+        poisoned: 0,
+    })))
+    .unwrap();
+    let mut r = replica::Replica::create(&replica::file(dir.path(), "pm"), 1, clock).unwrap();
+    let all = replica::batch(&log, &replica::After::start(), 1 << 20).unwrap();
+    r.accept("pm", &all).unwrap();
+
+    let a = get(addr, "/releases", &[OP]).await;
+    assert_eq!(a.status, 200, "{}", a.body);
+    let page = &a.body;
+    assert!(page.contains("<h1>Releases</h1>"), "{page}");
+    // The running build, then the agents' builds: pm's is older, its row amber.
+    assert!(page.contains("<dl class=\"kv\" id=\"releases-build\""), "{page}");
+    assert!(page.contains(crate::VERSION), "{page}");
+    assert!(page.contains("<table class=\"g full stack\" id=\"releases-agents\">"), "{page}");
+    assert!(
+        page.contains(
+            "<tr id=\"build-pm\" class=\"warn\"><td class=\"id\"><a href=\"/agents/pm\">pm</a></td>\
+             <td class=\"id\" data-head=\"Build\">agentd 0.0.9 (a1b2c3d4e5f6)</td>\
+             <td class=\"st\" data-head=\"Against fleetd\">\
+             <span class=\"amb\">older than fleetd</span></td></tr>"
+        ),
+        "{page}"
+    );
+    // No replica yet: no build seen.
+    assert!(page.contains("<tr id=\"build-ops\">"), "{page}");
+    // The changelog, from the repository's `CHANGELOG.md`: a section a
+    // release, a list a category.
+    assert!(page.contains("<h2 id=\"release-unreleased\">Unreleased</h2>"), "{page}");
+    assert!(page.contains("<h2 id=\"release-0.1.0\">0.1.0 <span class=\"gray\">"), "{page}");
+    assert!(page.contains("<p><b>Added</b></p>"), "{page}");
+    assert!(page.contains("<p><b>Fixed</b></p>"), "{page}");
+    // Every text of it is escaped: `<agent>` in an item is no tag.
+    assert!(page.contains("&lt;agent&gt;"), "{page}");
+    assert!(!page.contains("<agent>"), "{page}");
+    // The menu marks the page shown, bold and not a link.
+    assert!(page.contains("<span><b aria-current=\"page\">Releases</b></span>"), "{page}");
     fleetd.stop().await;
 }

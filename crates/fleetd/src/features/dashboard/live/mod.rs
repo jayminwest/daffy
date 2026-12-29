@@ -18,6 +18,7 @@
 //! | `/agents/<a>/harness` | runtime, loop, hooks, plug-ins, fields, summary, versions, other agents | | |
 //! | `/inbox` | the count, waiting by agent | the table | |
 //! | `/alerts`, `/definitions` | the count | the table | |
+//! | `/releases` | the agents' builds | | |
 //! | `/events` | | | events |
 //! | `/tools` | backends | catalog | |
 //! | `/agents/<a>/children` | the table | | |
@@ -73,7 +74,8 @@ use super::heads::{self, Tab};
 use super::page::{self, Head, Nav, Theme};
 use super::pages::AgentPage;
 use super::{
-    Dash, charts, definition, fleet_page, inbox, lists, not_found, procs, tools, ui, views,
+    Dash, charts, definition, fleet_page, inbox, lists, not_found, procs, releases, tools, ui,
+    views,
 };
 use crate::Fleet;
 use crate::changes::Reads;
@@ -96,6 +98,7 @@ pub(super) fn routes() -> Router<Dash> {
         .route("/alerts/stream", get(alerts_stream))
         .route("/events/stream", get(events_stream))
         .route("/definitions/stream", get(definitions_stream))
+        .route("/releases/stream", get(releases_stream))
         .route("/agents/{agent}/trigger/stream", get(agent_inbox_stream))
         .route("/agents/{agent}/harness/stream", get(definition_stream))
         .route("/agents/{agent}/context/files/stream", get(files_stream))
@@ -107,6 +110,22 @@ async fn script() -> Response {
     let js = HeaderValue::from_static("text/javascript; charset=utf-8");
     (StatusCode::OK, [(CONTENT_TYPE, js)], SCRIPT).into_response()
 }
+
+/// The parts replaced on the Fleet page.
+const FLEET_PARTS: &[&str] = &[
+    "tile-agents",
+    "tile-cost",
+    "fleet-budget",
+    "tile-calls",
+    "tile-cache",
+    "tile-lag",
+    "kill-switch",
+    "kill-form",
+    "phone-fleet",
+    "open-alerts-title",
+    "open-alerts",
+    "agents-title",
+];
 
 /// A page that has a stream.
 #[derive(Clone)]
@@ -135,6 +154,8 @@ enum Page {
     Counts(AgentName),
     /// Only the menus: the files page.
     Files(AgentName),
+    /// The Releases page: the agents' builds, and the menu's counts.
+    Releases,
     /// A procedures page (`procs`).
     Procs(procs::Live),
 }
@@ -158,6 +179,7 @@ impl Page {
             | Self::Alerts(_)
             | Self::Events { .. }
             | Self::Definitions
+            | Self::Releases
             | Self::Tools(_)
             | Self::Procs(_) => Reads::All,
         }
@@ -172,24 +194,7 @@ impl Page {
     fn spec(&self, page_events: u32) -> Spec {
         let follow = |id, prefix| Some(Follow { id, prefix, page: page_events as usize });
         let (replace, rows, follow): (&[_], &[_], _) = match self {
-            Self::Fleet(_) => (
-                &[
-                    "tile-agents",
-                    "tile-cost",
-                    "fleet-budget",
-                    "tile-calls",
-                    "tile-cache",
-                    "tile-lag",
-                    "kill-switch",
-                    "kill-form",
-                    "phone-fleet",
-                    "open-alerts-title",
-                    "open-alerts",
-                    "agents-title",
-                ],
-                &[("agents", "agent-")],
-                None,
-            ),
+            Self::Fleet(_) => (FLEET_PARTS, &[("agents", "agent-")], None),
             Self::Of(page, _, query) => {
                 let paged = query.iter().any(|(k, _)| k == "before");
                 let follow = page.follow.as_ref().filter(|_| !paged).map(|f| Follow {
@@ -234,6 +239,7 @@ impl Page {
                 (&[], &[], before.is_none().then(|| follow("events", "event-")).flatten())
             }
             Self::Definitions => (&[], &[("definitions", "def-")], None),
+            Self::Releases => (&["releases-build", "releases-agents"], &[], None),
             Self::Tools(_) => (&["backends"], &[("catalog", "tool-")], None),
             Self::Children(_) => (&["children"], &[], None),
             Self::Counts(_) | Self::Files(..) => (&[], &[], None),
@@ -269,6 +275,7 @@ impl Page {
             Self::Alerts(range) => lists::alerts_main(fleet, db, *range, "")?,
             Self::Events { before, range } => lists::events(fleet, db, *before, *range)?,
             Self::Definitions => lists::definitions(fleet, db)?,
+            Self::Releases => releases::main(fleet, db)?,
             Self::Tools(query) => tools::main(fleet, db, query, "")?,
             Self::Children(name) => children::main(fleet, db, name)?,
             Self::Counts(name) => agent_menu(fleet, db, name)?,
@@ -460,6 +467,10 @@ async fn alerts_stream(State(d): State<Dash>, _: Operator, Query(q): Q) -> Respo
 
 async fn definitions_stream(State(d): State<Dash>, _: Operator) -> Response {
     stream(&d, Page::Definitions, Sent::after(None))
+}
+
+async fn releases_stream(State(d): State<Dash>, _: Operator) -> Response {
+    stream(&d, Page::Releases, Sent::after(None))
 }
 
 async fn tools_stream(State(d): State<Dash>, _: Operator, Query(q): Q) -> Response {

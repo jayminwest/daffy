@@ -2,7 +2,8 @@
 //! the M4 tabs answer `301 Moved Permanently` to their page, with the
 //! query kept, and their streams `204 No Content`, so an `EventSource`
 //! stops and a reload follows the redirect. Posts keep their paths. An
-//! unknown agent is a 404 on the new path.
+//! unknown agent is a 404 on the new path. `/changelog` is an alias of the
+//! Releases page (`releases`): the same redirect, and no stream.
 
 use axum::Router;
 use axum::http::header::LOCATION;
@@ -30,6 +31,16 @@ pub(super) fn routes() -> Router<Dash> {
         .route("/agents/{agent}/inbox/stream", get(gone))
         .route("/agents/{agent}/definition/stream", get(gone))
         .route("/agents/{agent}/files/stream", get(gone))
+        .route("/changelog", get(to_releases))
+        .route("/changelog/stream", get(gone))
+}
+
+/// `GET /changelog`: the Releases page's alias, with the query kept.
+async fn to_releases(_: Operator, uri: Uri) -> Response {
+    let query = uri.query().map(|q| format!("?{q}")).unwrap_or_default();
+    let new = format!("/releases{query}");
+    let to = HeaderValue::from_str(&new).unwrap_or_else(|_| HeaderValue::from_static("/releases"));
+    (StatusCode::MOVED_PERMANENTLY, [(LOCATION, to)]).into_response()
 }
 
 /// `GET /agents/<a>/definition`: the Harness page.
