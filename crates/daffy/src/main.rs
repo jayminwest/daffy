@@ -2,6 +2,7 @@
 //! socket. It turns argv into socket requests and answers into the output
 //! contract in docs/cli.md.
 
+mod chat;
 mod cli;
 mod client;
 mod commands;

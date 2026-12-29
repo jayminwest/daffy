@@ -109,6 +109,8 @@ pub enum FleetCommand {
         #[command(subcommand)]
         command: EdgeSecretCommand,
     },
+    /// Send a chat message to an agent's DM, a room or a thread (fleetd/chat.md)
+    Send(crate::chat::Send),
 }
 
 impl FleetCommand {
@@ -128,6 +130,7 @@ impl FleetCommand {
             Self::Ack { .. } => "fleet ack",
             Self::Log { .. } => "fleet log",
             Self::EdgeSecret { .. } => "fleet edge-secret",
+            Self::Send(_) => "fleet send",
         }
     }
 }
@@ -192,6 +195,7 @@ pub fn execute(
             (v, String::new())
         }
         FleetCommand::Alerts { since, open } => alerts_of(fleet, since, *open)?,
+        FleetCommand::Send(send) => send.execute(fleet)?,
         // Root's files, not fleetd: `cli::dispatch` runs it before it needs the socket.
         FleetCommand::EdgeSecret { .. } => unreachable!("cli::dispatch runs edge-secret"),
         FleetCommand::Ack { seqs, note } => {

@@ -225,7 +225,7 @@ fn plan(
         };
         contexts.push(RoomContext {
             agent,
-            mentioned: found.mentions(agent),
+            mentioned: found.agents.contains(agent),
             broadcast: found.broadcast,
             in_thread,
         });

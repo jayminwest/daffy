@@ -1,6 +1,7 @@
 //! fleetd through its real ports and socket, with test features.
 
 mod auth;
+mod chat;
 mod children;
 mod context_trigger;
 mod dash_procs;

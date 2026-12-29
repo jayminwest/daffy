@@ -11,6 +11,7 @@
 
 pub mod auth;
 pub(crate) mod base;
+pub(crate) mod chat;
 pub(crate) mod dashboard;
 pub mod definitions;
 pub mod gateway;
@@ -48,6 +49,7 @@ pub const FEATURES: &[Feature] = &[
     git::FEATURE,
     slack::FEATURE,
     inbound::FEATURE,
+    chat::FEATURE,
     supervision::FEATURE,
     dashboard::FEATURE,
     procedure_vms::FEATURE,
