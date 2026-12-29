@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use daffy_core::definition::RequireView;
 use daffy_core::log::payloads::{
     AgentdStarted, ChangeCause, CompactionCompleted, FileHash, ModelId, Prefix,
 };
@@ -227,11 +228,47 @@ fn a_rerun_of_a_write_killed_before_step_completed_passes_the_guard() {
 }
 
 #[test]
-fn with_require_view_false_an_edit_with_no_view_runs() {
-    let mut a = Agent::with(|c| c.require_view = false);
+fn with_require_view_off_an_edit_with_no_view_runs() {
+    let mut a = Agent::with(|c| c.require_view = RequireView::Off);
     std::fs::write(a.path("a.txt"), "old").unwrap();
     a.step(&Edit::default(), &json!({"path": "a.txt", "old": "old", "new": "new"})).1.unwrap();
     assert_eq!(std::fs::read_to_string(a.path("a.txt")).unwrap(), "new");
+}
+
+#[test]
+fn with_require_view_stale_an_edit_of_a_file_never_read_runs() {
+    let mut a = Agent::with(|c| c.require_view = RequireView::Stale);
+    std::fs::write(a.path("a.txt"), "old").unwrap();
+    a.step(&Edit::default(), &json!({"path": "a.txt", "old": "old", "new": "new"})).1.unwrap();
+    assert_eq!(std::fs::read_to_string(a.path("a.txt")).unwrap(), "new");
+}
+
+#[test]
+fn with_require_view_stale_an_edit_after_a_change_is_refused_and_names_the_change() {
+    let mut a = Agent::with(|c| c.require_view = RequireView::Stale);
+    let file = a.path("a.txt");
+    std::fs::write(&file, "alpha\n").unwrap();
+    a.step(&Read::default(), &json!({"path": "a.txt"})).1.unwrap();
+    let shell = a.bash();
+    let (bash, out) = a.step(&shell, &json!({"command": "sed -i.bak 's/alpha/gamma/' a.txt"}));
+    assert!(out.unwrap().text.ends_with("exit 0"));
+    a.boundary();
+    let (_, out) =
+        a.step(&Edit::default(), &json!({"path": "a.txt", "old": "gamma", "new": "delta"}));
+    let err = out.unwrap_err().0;
+    assert!(
+        err.starts_with(&format!("{} changed since you last read it at ", file.display())),
+        "{err}"
+    );
+    assert!(
+        err.ends_with(&format!("(by step {bash} (bash)). Read it again, then try again.")),
+        "{err}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "gamma\n");
+    // A read makes it current: the edit then runs.
+    a.step(&Read::default(), &json!({"path": "a.txt"})).1.unwrap();
+    a.step(&Edit::default(), &json!({"path": "a.txt", "old": "gamma", "new": "delta"})).1.unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "delta\n");
 }
 
 fn compaction(new_head: Seq) -> EventKind {

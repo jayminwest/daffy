@@ -30,24 +30,28 @@ parent of a subsession can be an agent or a subagent.
 
 ### Choosing a kind (A18)
 
-The description of each spawn tool says when to use it, and the
-identity block of every agent that can spawn repeats it
+The description of each spawn tool says what it starts, and the identity
+block of every agent that can spawn has the text below
 (`core/context.md`). The text:
 
 - **Subsession**: one bounded task that ends with a result. Examples:
   implement one issue, review a diff, answer a research question, give
-  a second opinion. Cheap to start. Start several at once. A lost
-  subsession is spawned again.
+  a second opinion. Cheap to start. A lost subsession is spawned again.
 - **Subagent**: a responsibility that outlives one task and needs its
   own memory. Examples: lead a milestone, own an area for weeks, run a
   check on a timer. It has its own `state.md`, timers and inbox, and
-  escalates to you. You write its definition and its first `state.md`,
-  so start few.
+  escalates to you. You write its definition and its first `state.md`.
 - **The test**: must it remember anything after it reports? No: a
   subsession. Yes: a subagent.
-- **Do it yourself** only when the work is short and needs your own
-  context. Delegate the rest: a context that holds one role does better
-  work (A1).
+- **Whether to delegate**, and how much, is the definition's choice, not
+  the harness's: some work suits a child, some is quicker alone. The
+  caps (A21, A22) are the hard limit either way.
+
+Beyond the caps, the built-in text says nothing about how much to
+delegate: how readily a model should delegate differs by model and
+version, so the amount belongs in the definition's `identity`, where an
+agent tunes it per model. The refusals a spawn gets, and what the parent
+does with each result, are the numbers to tune it from.
 
 ### Tools
 

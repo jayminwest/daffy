@@ -114,12 +114,19 @@ These functions are the `Files` trait in the core crate (`core/tools.md`,
   `system` item that lists every changed path, in one transaction. At
   startup, a missing `state.md` → `state::restore()`.
 - `guard(path) -> Result<(), String>`: called by `write` and `edit` before
-  the effect, if `files.require_view` is true.
+  the effect, unless `files.require_view` is `off`. The two refusals are
+  two rules, and the setting says which run:
+  - **Stale** (every setting but `off`): the file changed on disk since
+    the model's last view. A fact the model cannot know, so every setting
+    but `off` keeps it.
+  - **Never read** (`always` only): the model has no view of the file at
+    or after the head. A guard against a blind edit; `stale` leaves it to
+    the model, for a whole-content `write` of a file it never read.
   - The file does not exist → `Ok`. A new file needs no view.
   - `write` only: the current hash equals the hash of `content` → `Ok`. A
     rerun of a `write` after a crash thus passes.
-  - The path has no view at or after the head → `Error`: `you have not read
-    <path> in this context. Read it, then try again.`
+  - The path has no view at or after the head, under `always` → `Error`:
+    `you have not read <path> in this context. Read it, then try again.`
   - The current hash differs from the hash of the last view → `Error`:
     `<path> changed since you last read it at <time> (<by>). Read it again,
     then try again.` `<by>` is `by step <step_id> (<tool>)` or `outside
@@ -131,7 +138,9 @@ These functions are the `Files` trait in the core crate (`core/tools.md`,
 1. Every `read`, `write` and `edit` step that touches a file has a
    `FileView` in its output.
 2. A `write` or `edit` on an existing file runs only if the model's last
-   view of it is current (when `files.require_view` is true).
+   view of it is current (under `files.require_view = always` and
+   `stale`), and only if the model has a view of it at all (under
+   `always`).
 3. Every change to a tracked file is a `file_changed` or `state_changed`
    event, or a view.
 4. A `file_changed{cause: External}` and its `system` item commit in one
@@ -174,7 +183,12 @@ These functions are the `Files` trait in the core crate (`core/tools.md`,
 - Given a kill after a `write` changes an existing file and before
   `step_completed`, when recovery reruns the step, then the guard passes,
   and the step completes `Ok`.
-- Given `files.require_view = false`, then `edit` with no view runs.
+- Given `files.require_view = "off"` (`false`), then `edit` with no view
+  runs.
+- Given `files.require_view = "stale"`, then an `edit` of a file the model
+  never read runs, and one of a file that changed since its `read` is
+  `Error` with `changed since you last read it at`, which a `read` then
+  clears.
 - Given a compaction, then files with views only before the new head leave
   the tracked set.
 - Given 3 files changed outside the steps at one boundary, then one
@@ -188,7 +202,7 @@ These functions are the `Files` trait in the core crate (`core/tools.md`,
 
 | field | default | meaning |
 |---|---|---|
-| `files.require_view` | true | `write` and `edit` need a current view |
+| `files.require_view` | `always` | which refusals `write` and `edit` get: `always` (`true`) both, `stale` only the changed file, `off` (`false`) neither |
 | `files.git` | true | add `GitInfo` to views |
 | `files.max_hash_bytes` | `100MB` | larger files are tracked by size and mtime only |
 

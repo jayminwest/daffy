@@ -145,12 +145,17 @@ fn with_a_spawn_tool_identity_has_choosing_a_kind_and_the_caps() {
             "- Subsession: one bounded task that ends with a result.",
             "- Subagent: a responsibility that outlives one task",
             "- The test: must it remember anything after it reports?",
-            "- Do it yourself only when the work is short",
+            "- Whether to delegate, and how much, is this definition's choice",
             "Caps: 2 subsessions run at once on this VM, at every depth \
              (children.max_subsessions); 3 subagents (children.max_subagents). You read at most \
              8000 tokens",
         ] {
             assert!(text.contains(part), "{part:?} not in {text}");
+        }
+        // The harness describes the kinds and the test; how much to delegate
+        // is the definition's (daffy-b703ae).
+        for push in ["Do it yourself", "Delegate the rest", "start few", "Start several"] {
+            assert!(!text.contains(push), "{push:?} in {text}");
         }
     }
 }

@@ -100,8 +100,10 @@ pub fn identity(def: &Definition, slack_bot: Option<&str>) -> String {
 /// The tools that start a child.
 const SPAWN_TOOLS: [&str; 2] = ["spawn_subsession", "spawn_subagent"];
 
-/// `core/children.md`, "Choosing a kind" (A18), and the caps (A21, A22),
-/// after an empty line; empty without a spawn tool in `tools.enabled`.
+/// `core/children.md`, "Choosing a kind" (A18): the two kinds and the test,
+/// and the caps (A21, A22), after an empty line; empty without a spawn tool
+/// in `tools.enabled`. The text does not say how much to delegate: that is
+/// the definition's choice, in its `identity`.
 fn children(def: &Definition) -> String {
     if !def.tools.enabled.iter().any(|t| SPAWN_TOOLS.contains(&t.as_str())) {
         return String::new();
@@ -110,16 +112,17 @@ fn children(def: &Definition) -> String {
     format!(
         "\n\nChildren: you can delegate to children that run on this VM.\n\
          - Subsession: one bounded task that ends with a result. Examples: implement one issue, \
-         review a diff, answer a research question, give a second opinion. Cheap to start. Start \
-         several at once. A lost subsession is spawned again.\n\
+         review a diff, answer a research question, give a second opinion. Cheap to start. A \
+         lost subsession is spawned again.\n\
          - Subagent: a responsibility that outlives one task and needs its own memory. Examples: \
          lead a milestone, own an area for weeks, run a check on a timer. It has its own \
          state.md, timers and inbox, and escalates to you. You write its definition and its \
-         first state.md, so start few.\n\
+         first state.md.\n\
          - The test: must it remember anything after it reports? No: a subsession. Yes: a \
          subagent.\n\
-         - Do it yourself only when the work is short and needs your own context. Delegate the \
-         rest: a context that holds one role does better work.\n\
+         - Whether to delegate, and how much, is this definition's choice, not the harness's: \
+         some work suits a child, some is quicker alone. The caps are the hard limit either \
+         way.\n\
          Caps: {} subsessions run at once on this VM, at every depth (children.max_subsessions); \
          {} subagents (children.max_subagents). You read at most {} tokens of a child's result \
          or message (children.result_max): ask for details in files.",
