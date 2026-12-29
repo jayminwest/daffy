@@ -23,7 +23,8 @@
 //! Every request past check 1 gets one `model_calls` row. The op
 //! `fleet_budget` sets the fleet budget; a task resumes the paths (the agent
 //! or a subagent, daffy-8771) whose budget
-//! wait (`limits.budget_resume = "auto"`) has room.
+//! wait (`limits.budget_resume = "auto"`) has room, unless the path or an
+//! ancestor is paused (daffy-15f2b1).
 
 mod forward;
 
@@ -260,7 +261,8 @@ async fn budget_task(fleet: Fleet) {
         let f = fleet.clone();
         let _ = blocking(move || {
             let now = f.clock().now();
-            f.write(|db| calls::resume_due(db, now)).map_err(|e: FleetError| error_body(&e))
+            let data = f.data().to_path_buf();
+            f.write(|db| calls::resume_due(db, now, &data)).map_err(|e: FleetError| error_body(&e))
         })
         .await;
     }

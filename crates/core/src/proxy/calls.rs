@@ -7,6 +7,8 @@
 //! then [`finish`] for a forwarded call. A row's `agent` is the caller's
 //! path (M7); the sums of a path hold its descendants' rows (A10).
 
+use std::path::Path;
+
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +18,7 @@ use crate::definition::Limits;
 use crate::fleet::definitions;
 use crate::fleet::{Actor, Alert, FleetDb, FleetKind, FleetTx, Result, supervision};
 use crate::procedure::journal::RunId;
+use crate::replica;
 use crate::units::Usd;
 use crate::{Hash, Timestamp};
 
@@ -333,12 +336,14 @@ impl Wait {
 /// and ends its wait: the `commands` row and its `command_queued` in one
 /// transaction per path (`fleetd/model-proxy.md`, "Budget waits"). A path
 /// that the operator holds, or an ancestor of it, keeps its wait until
-/// the release. Returns the resumed paths.
+/// the release; so does a path that its own replica, or an ancestor's,
+/// projects as paused (daffy-15f2b1). `data` is fleetd's data directory,
+/// where the replicas live. Returns the resumed paths.
 ///
 /// # Errors
 ///
 /// SQLite failures.
-pub fn resume_due(db: &mut FleetDb, now: Timestamp) -> Result<Vec<String>> {
+pub fn resume_due(db: &mut FleetDb, now: Timestamp, data: &Path) -> Result<Vec<String>> {
     let waits: Vec<Wait> = {
         let mut stmt =
             db.db().prepare("SELECT agent, code, budget FROM budget_waits ORDER BY agent")?;
@@ -346,7 +351,10 @@ pub fn resume_due(db: &mut FleetDb, now: Timestamp) -> Result<Vec<String>> {
     };
     let mut resumed = Vec::new();
     for wait in waits {
-        if super::held(db.db(), &wait.agent).is_err() || !has_room(db.db(), &wait, now)? {
+        if super::held(db.db(), &wait.agent).is_err()
+            || !has_room(db.db(), &wait, now)?
+            || paused(data, &wait.agent)
+        {
             continue;
         }
         let agent = wait.agent;
@@ -357,6 +365,24 @@ pub fn resume_due(db: &mut FleetDb, now: Timestamp) -> Result<Vec<String>> {
         resumed.push(agent);
     }
     Ok(resumed)
+}
+
+/// Whether `path` or an ancestor of it projects a pause in its replica:
+/// the last `agent_paused` with no later `agent_resumed`, which is the
+/// projection behind the `paused` status (`fleetd/supervision.md`, "Agent
+/// status"). A pause is not fleetd's to undo, and a subagent woken while
+/// its parent is paused runs with no parent, so a paused path keeps its
+/// wait.
+///
+/// A path with no replica, or with one fleetd cannot read, has no known
+/// pause: it counts as running, as does a pause the replica has not
+/// replicated yet. A `resume` of fleetd's clears only a pause by `Fleetd`
+/// (`fleetd/supervision.md`, "Commands to agentd"), so one that fleetd
+/// queues for an operator's pause changes nothing.
+fn paused(data: &Path, path: &str) -> bool {
+    super::lineage(path).any(|agent| {
+        supervision::status::replica_view(&replica::file(data, agent)).is_ok_and(|v| v.paused)
+    })
 }
 
 /// Whether the budget that refused `wait` has room at `now`. The cap is

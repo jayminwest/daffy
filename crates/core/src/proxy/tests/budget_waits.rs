@@ -1,7 +1,7 @@
 //! Budget waits by path (daffy-8771, `fleetd/model-proxy.md`, "Budget
 //! waits"): a child's budget refusal is alerted and waits under its own
 //! path, its room is that of the budget that refused, and a hold keeps it
-//! waiting.
+//! waiting, as a pause of the path or of an ancestor does (daffy-15f2b1).
 
 use super::attribution::{check_as, child};
 use super::*;
@@ -76,9 +76,9 @@ fn a_subagents_own_budget_alerts_waits_and_resumes_its_path_only() {
     calls::refused(&mut fx.fleet, &c, 403, Some(&r)).unwrap();
     assert_eq!(alerted(&fx), [Some("pm/lead".to_owned())]);
     assert_eq!(waits(&fx), [wait("pm/lead", "budget", Some("pm/lead"))]);
-    assert!(calls::resume_due(&mut fx.fleet, fx.clock.now()).unwrap().is_empty(), "not due yet");
+    assert!(fx.resume_due().is_empty(), "not due yet");
     fx.clock.advance(Duration::from_hours(24));
-    assert_eq!(calls::resume_due(&mut fx.fleet, fx.clock.now()).unwrap(), ["pm/lead"]);
+    assert_eq!(fx.resume_due(), ["pm/lead"]);
     assert_eq!(queued(&fx), [(Some("pm/lead".to_owned()), "resume".to_owned())]);
     assert!(waits(&fx).is_empty(), "no wait left");
 }
@@ -99,10 +99,10 @@ fn a_child_refused_by_its_parents_budget_waits_for_the_parents_room_and_the_rele
     assert_eq!(waits(&fx), [wait("pm/lead", "budget", Some("pm"))]);
     fx.fleet.db().execute("INSERT INTO holds VALUES ('pm', 1, 'r')", []).unwrap();
     fx.clock.advance(Duration::from_hours(23));
-    assert!(calls::resume_due(&mut fx.fleet, fx.clock.now()).unwrap().is_empty(), "held");
+    assert!(fx.resume_due().is_empty(), "held");
     assert_eq!(waits(&fx).len(), 1);
     fx.fleet.db().execute("DELETE FROM holds", []).unwrap();
-    assert_eq!(calls::resume_due(&mut fx.fleet, fx.clock.now()).unwrap(), ["pm/lead"]);
+    assert_eq!(fx.resume_due(), ["pm/lead"]);
     assert_eq!(queued(&fx), [(Some("pm/lead".to_owned()), "resume".to_owned())]);
 }
 
@@ -128,7 +128,62 @@ fn a_wait_from_before_migration_2_is_its_agents_own_budget() {
     fx.spend("pm", 5.0);
     let old = "INSERT INTO budget_waits (agent, code, refused_at) VALUES ('pm', 'budget', 1)";
     fx.fleet.db().execute(old, []).unwrap();
-    assert!(calls::resume_due(&mut fx.fleet, fx.clock.now()).unwrap().is_empty(), "not due yet");
+    assert!(fx.resume_due().is_empty(), "not due yet");
     fx.clock.advance(Duration::from_hours(24));
-    assert_eq!(calls::resume_due(&mut fx.fleet, fx.clock.now()).unwrap(), ["pm"]);
+    assert_eq!(fx.resume_due(), ["pm"]);
+}
+
+/// daffy-15f2b1: the operator's pause of the parent is no hold, and it
+/// lives in the parent's log alone, so fleetd reads it in the parent's
+/// replica. A child's own replica says nothing about it (here it is not
+/// in fleetd's data directory at all), and the wait stays until the
+/// parent resumes.
+#[test]
+fn a_paused_parent_keeps_its_childs_budget_wait_until_it_resumes() {
+    let mut fx = fx();
+    let auto = DEF.replace("daily_cost = \"5\"", "daily_cost = \"5\"\nbudget_resume = \"auto\"");
+    definitions::add(&mut fx.fleet, pm(), &auto, "operator", "").unwrap();
+    let bytes = body("m4", 1000);
+    let (mut lead, step, _dir) = child(&fx, "pm/lead", PLAIN, &bytes);
+    fx.spend("pm", 5.0);
+    fx.clock.advance(Duration::from_hours(1));
+    let r = refused(check_as(&fx, &mut lead, "pm/lead", step, &bytes));
+    assert_eq!((r.budget.as_deref(), r.auto_resume), (Some("pm"), true), "{r:?}");
+    let c = call(&fx, "pm/lead", step, &bytes);
+    calls::refused(&mut fx.fleet, &c, 403, Some(&r)).unwrap();
+    assert_eq!(waits(&fx), [wait("pm/lead", "budget", Some("pm"))]);
+    fx.pause();
+    fx.clock.advance(Duration::from_hours(23));
+    assert!(fx.resume_due().is_empty(), "the parent is paused");
+    assert_eq!(waits(&fx).len(), 1);
+    // The same clock, once the parent runs: the wait was due all along.
+    fx.resume();
+    assert_eq!(fx.resume_due(), ["pm/lead"]);
+    assert_eq!(queued(&fx), [(Some("pm/lead".to_owned()), "resume".to_owned())]);
+    assert!(waits(&fx).is_empty(), "no wait left");
+}
+
+/// daffy-15f2b1: a paused path keeps its own wait too, so a budget
+/// resume never undoes a pause (the kill switch's, say).
+#[test]
+fn a_paused_agent_keeps_its_own_budget_wait() {
+    let mut fx = fx();
+    let auto = DEF.replace("daily_cost = \"5\"", "daily_cost = \"5\"\nbudget_resume = \"auto\"");
+    fx.load(&auto);
+    definitions::add(&mut fx.fleet, pm(), &auto, "operator", "").unwrap();
+    let bytes = body("m4", 1000);
+    let step = fx.started(&bytes);
+    fx.sync();
+    fx.spend("pm", 5.0);
+    let r = refused(fx.check(step, &bytes));
+    assert_eq!((r.budget.as_deref(), r.auto_resume), (Some("pm"), true), "{r:?}");
+    let c = call(&fx, "pm", step, &bytes);
+    calls::refused(&mut fx.fleet, &c, 403, Some(&r)).unwrap();
+    assert_eq!(waits(&fx), [wait("pm", "budget", Some("pm"))]);
+    fx.pause();
+    fx.clock.advance(Duration::from_hours(24));
+    assert!(fx.resume_due().is_empty(), "paused");
+    assert_eq!(waits(&fx).len(), 1);
+    fx.resume();
+    assert_eq!(fx.resume_due(), ["pm"]);
 }
