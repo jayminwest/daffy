@@ -105,8 +105,9 @@ kinds! {
     SubsessionSeeded(SubsessionSeeded) = "subsession_seeded" v 1 in Children,
     SubagentStarted(SubagentStarted) = "subagent_started" v 1 in Children,
     SubagentEnded(SubagentEnded) = "subagent_ended" v 1 in Children,
-    // An external app's own event, in that app's replica. This release only
-    // reads it ("Schema rollout"): nothing here writes it yet.
+    // An external app's own event, in that app's replica. One release read
+    // and indexed it and wrote none; this one writes it too ("Schema
+    // rollout").
     AppEvent(AppEvent) = "app_event" v 1 in App,
 }
 

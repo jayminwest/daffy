@@ -1,5 +1,6 @@
 //! Store behavior against a real SQLite file (`core/log.md`, "Tests").
 
+mod app_event;
 pub(super) mod samples;
 mod wire;
 
@@ -310,9 +311,9 @@ fn a_known_kind_with_a_bad_payload_reads_as_corrupt() {
     assert!(err.to_string().contains("event 1"), "{err}");
 }
 
-/// core/log.md, "Schema rollout": this release reads `app_event` v1, with
-/// and without its optional fields, and `check_versions` accepts a log that
-/// holds it. Nothing here writes it yet.
+/// core/log.md, "Schema rollout": a log a later release wrote reads here,
+/// with and without `app_event`'s optional fields, and `check_versions`
+/// accepts it. Writing it is `tests::app_event`.
 #[test]
 fn an_app_event_v1_row_decodes_with_and_without_optional_fields() {
     let (fx, store) = fixture();

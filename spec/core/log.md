@@ -284,6 +284,11 @@ opens: startup step 5 migrates it. A release that writes such a payload
 adds a migration for it, so an older binary refuses the log at open
 instead of misreading it.
 
+`app_event` v1 follows this rule: release N reads, upcasts and indexes it
+and writes none; release N+1 writes it. An app's replica is the only log
+that holds it, and an app event never enters an agent's inbox, so `app` is
+not an inbox source family (`core/inbox.md`, "Sources").
+
 ### Purge
 
 From M3. The only way to remove a secret from the log.
