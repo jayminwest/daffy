@@ -25,6 +25,11 @@
 //! - `POST …/definition/revert {version}`: `definitions::revert_by`. 303;
 //!   409 for a version the agent does not have.
 //!
+//! The two writes answer as every dashboard action does (`post`): 303 to
+//! the form's `back` on success, 409 with the page and the refusal box,
+//! 404 for an agent not in `agents`, and 500 for a failed write of
+//! `fleet.db`, which is no refusal.
+//!
 //! A browser sends a textarea's lines with CRLF: the text is saved with LF.
 //! The definitions feature mounts these routes, so that a save wakes its
 //! sync long-polls (`saved`) and the agent gets the version at once.
@@ -33,9 +38,8 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Path, State};
-use axum::http::header::LOCATION;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::response::Response;
 use axum::routing::{get, post};
 use daffy_core::Timestamp;
 use daffy_core::control::ErrorBody;
@@ -49,7 +53,7 @@ use daffy_core::fleet::{AgentName, FleetDb};
 use daffy_core::replica;
 use tokio::sync::Notify;
 
-use super::post::Post;
+use super::post::{Post, conflict, see_other};
 use super::ui;
 use super::{Dash, not_found};
 use crate::features::auth::Operator;
@@ -234,11 +238,35 @@ fn post_path(agent: &str) -> String {
     format!("{}/definition", super::heads::href(agent, super::heads::Tab::Overview))
 }
 
-/// 303 to the editor page.
-fn back(agent: &AgentName) -> Response {
-    let to = HeaderValue::from_str(&page_path(agent.as_str()))
-        .unwrap_or_else(|_| HeaderValue::from_static("/"));
-    (StatusCode::SEE_OTHER, [(LOCATION, to)]).into_response()
+/// Why a save or a revert did not happen, as for every dashboard action
+/// (`super::actions::No`): the answer's status is its variant.
+enum No {
+    /// A check failed, or `base` is not the latest: 409.
+    Refused(ErrorBody),
+    /// `fleet.db` failed: 500.
+    Failed(ErrorBody),
+    /// No such agent: 404.
+    Unknown,
+}
+
+impl No {
+    /// `e`, a write's error: no such agent is the 404 page, a failed write
+    /// of `fleet.db` the 500 page, every other refusal the 409 page.
+    fn of(e: &DefError) -> Self {
+        match e {
+            DefError::NoAgent { .. } => Self::Unknown,
+            DefError::Fleet(inner) => Self::Failed(error_body(inner)),
+            _ => Self::Refused(body(e)),
+        }
+    }
+}
+
+/// Why the editor page could not be built.
+enum NoPage {
+    /// No agent of this name: 404.
+    Unknown,
+    /// `fleet.db` failed: 500.
+    Failed(ErrorBody),
 }
 
 /// A request's parts every answer needs.
@@ -256,7 +284,8 @@ impl From<Post> for Req {
 }
 
 impl Editor {
-    /// Runs `f` on the one writer, off the async threads.
+    /// Runs `f` on the one writer, off the async threads. `f`'s inner `Err`
+    /// is a refusal, or a failed write of `fleet.db` ([`No::of`]).
     async fn write<T: Send + 'static>(
         &self,
         f: impl FnOnce(&mut daffy_core::fleet::FleetDb) -> Result<T, DefError> + Send + 'static,
@@ -272,36 +301,93 @@ impl Editor {
         }
     }
 
-    /// The page of `agent` with `status`: `draft` in the editor (else the
-    /// latest), `note` above it, the diff from `from` (else the running
-    /// version). 404 for an agent not in `agents`.
-    async fn page(
+    /// The `<main>` of `agent`'s page, read now: `draft` in the editor (else
+    /// the latest), `note` above it, the diff from `from` (else the running
+    /// version).
+    async fn main(
         &self,
         r: &Req,
         agent: &str,
-        status: StatusCode,
         draft: Option<Draft>,
-        note: Note,
+        note: &Note,
         from: Option<u64>,
-    ) -> Response {
+    ) -> Result<String, NoPage> {
         let Ok(name) = AgentName::parse(agent) else {
-            return not_found(&self.dash.fleet, &r.user, &r.headers, &r.uri).await;
+            return Err(NoPage::Unknown);
         };
         let fleet = self.dash.fleet.clone();
         let paged = (before(&r.uri), range(&r.uri));
         let read = blocking(move || Ok(sources(&fleet, &name, from, paged))).await;
+        match read {
+            Ok(Ok(s)) => Ok(render(agent, &s, draft, note)),
+            Ok(Err(DefError::NoAgent { .. })) => Err(NoPage::Unknown),
+            Ok(Err(e)) => Err(NoPage::Failed(body(&e))),
+            Err(e) => Err(NoPage::Failed(e)),
+        }
+    }
+
+    /// The page of `agent` at 200: `draft`, `note` and the diff from `from`.
+    /// 404 for an agent not in `agents`; 500 for a failed read.
+    async fn page(
+        &self,
+        r: &Req,
+        agent: &str,
+        draft: Option<Draft>,
+        note: Note,
+        from: Option<u64>,
+    ) -> Response {
         let path = page_path(agent);
-        let s = match read {
-            Ok(Ok(s)) => s,
-            Ok(Err(DefError::NoAgent { .. })) => {
+        match self.main(r, agent, draft, &note, from).await {
+            Ok(main) => {
+                let title = format!("{agent}: harness");
+                self.dash.page(&r.user, &r.headers, &path, StatusCode::OK, &title, &main).await
+            }
+            Err(NoPage::Unknown) => not_found(&self.dash.fleet, &r.user, &r.headers, &r.uri).await,
+            Err(NoPage::Failed(e)) => self.dash.failed(&r.user, &r.headers, &path, &e).await,
+        }
+    }
+
+    /// The 409 page of a refused save or revert (`post::conflict`): the page
+    /// of `agent` with `draft`, `note` and the diff from `from`. 404 for an
+    /// agent not in `agents`; 500 for a failed read.
+    async fn refused(
+        &self,
+        r: &Req,
+        agent: &str,
+        back: &str,
+        draft: Option<Draft>,
+        note: Note,
+        from: Option<u64>,
+    ) -> Response {
+        let page = match self.main(r, agent, draft, &note, from).await {
+            Ok(main) => Ok(main),
+            Err(NoPage::Unknown) => {
                 return not_found(&self.dash.fleet, &r.user, &r.headers, &r.uri).await;
             }
-            Ok(Err(e)) => return self.dash.failed(&r.user, &r.headers, &path, &body(&e)).await,
-            Err(e) => return self.dash.failed(&r.user, &r.headers, &path, &e).await,
+            Err(NoPage::Failed(e)) => Err(e),
         };
-        let main = render(agent, &s, draft, &note);
         let title = format!("{agent}: harness");
-        self.dash.page(&r.user, &r.headers, &path, status, &title, &main).await
+        // The refusal box is in the page (`Note::Refused`), not above it.
+        conflict(&self.dash, (&r.user, &r.headers), back, &title, "", page).await
+    }
+
+    /// A save's or a revert's answer: 303 is the caller's, so here the 409
+    /// page (`draft`, the refusal box, the diff from `from`), the 500 page
+    /// of a failed write, or the 404 page.
+    async fn answer(
+        &self,
+        r: &Req,
+        agent: &str,
+        back: &str,
+        no: No,
+        draft: Option<Draft>,
+        from: Option<u64>,
+    ) -> Response {
+        match no {
+            No::Refused(e) => self.refused(r, agent, back, draft, Note::Refused(e), from).await,
+            No::Failed(e) => self.dash.failed(&r.user, &r.headers, back, &e).await,
+            No::Unknown => not_found(&self.dash.fleet, &r.user, &r.headers, &r.uri).await,
+        }
     }
 }
 
@@ -314,7 +400,7 @@ async fn show(
     uri: Uri,
 ) -> Response {
     let r = Req { user, headers, uri };
-    e.page(&r, &agent, StatusCode::OK, None, Note::None, None).await
+    e.page(&r, &agent, None, Note::None, None).await
 }
 
 /// `POST /agents/<a>/definition/validate`: the checks, no row.
@@ -339,58 +425,53 @@ async fn validate(State(e): State<Editor>, Path(agent): Path<String>, post: Post
         Ok(Err(e)) => Note::Refused(body(&e)),
         Err(e) => Note::Refused(e),
     };
-    e.page(&r, &agent, StatusCode::OK, Some(draft), note, None).await
+    e.page(&r, &agent, Some(draft), note, None).await
 }
 
 /// `POST /agents/<a>/definition`: save as the next version.
 async fn save(State(e): State<Editor>, Path(agent): Path<String>, post: Post) -> Response {
     let f = Edit::of(&post);
+    let back = post.back(page_path(&agent));
     let r = Req::from(post);
     let Ok(name) = AgentName::parse(&agent) else {
         return not_found(&e.dash.fleet, &r.user, &r.headers, &r.uri).await;
     };
     let (text, by, base) = (f.text(), r.user.actor(), f.base);
     let comment = f.comment.clone();
-    let who = name.clone();
-    let saved = e.write(move |db| defs::save_on(db, &who, base, &text, &by, &comment)).await;
+    let saved = e.write(move |db| defs::save_on(db, &name, base, &text, &by, &comment)).await;
     let mut draft = Draft { text: f.text(), comment: f.comment, base: Some(base) };
-    let (note, from) = match saved {
+    let (no, from) = match saved {
         Ok(Ok(saved)) => {
             e.wake(&saved);
-            return back(&name);
+            return see_other(&back);
         }
         Ok(Err(stale @ DefError::Stale { base, .. })) => {
             draft.base = None;
-            (Note::Refused(body(&stale)), Some(base))
+            (No::Refused(body(&stale)), Some(base))
         }
-        Ok(Err(DefError::NoAgent { .. })) => {
-            return not_found(&e.dash.fleet, &r.user, &r.headers, &r.uri).await;
-        }
-        Ok(Err(e)) => (Note::Refused(body(&e)), None),
-        Err(e) => (Note::Refused(e), None),
+        Ok(Err(err)) => (No::of(&err), None),
+        Err(err) => (No::Failed(err), None),
     };
-    e.page(&r, &agent, StatusCode::CONFLICT, Some(draft), note, from).await
+    e.answer(&r, &agent, &back, no, Some(draft), from).await
 }
 
 /// `POST /agents/<a>/definition/revert`: an old text as the next version.
 async fn revert(State(e): State<Editor>, Path(agent): Path<String>, post: Post) -> Response {
     let version = post.number("version");
+    let back = post.back(page_path(&agent));
     let r = Req::from(post);
     let Ok(name) = AgentName::parse(&agent) else {
         return not_found(&e.dash.fleet, &r.user, &r.headers, &r.uri).await;
     };
-    let (by, who) = (r.user.actor(), name.clone());
-    let saved = e.write(move |db| defs::revert_by(db, &who, version, &by, "")).await;
-    let note = match saved {
+    let by = r.user.actor();
+    let saved = e.write(move |db| defs::revert_by(db, &name, version, &by, "")).await;
+    let no = match saved {
         Ok(Ok(saved)) => {
             e.wake(&saved);
-            return back(&name);
+            return see_other(&back);
         }
-        Ok(Err(DefError::NoAgent { .. })) => {
-            return not_found(&e.dash.fleet, &r.user, &r.headers, &r.uri).await;
-        }
-        Ok(Err(e)) => body(&e),
-        Err(e) => e,
+        Ok(Err(err)) => No::of(&err),
+        Err(err) => No::Failed(err),
     };
-    e.page(&r, &agent, StatusCode::CONFLICT, None, Note::Refused(note), None).await
+    e.answer(&r, &agent, &back, no, None, None).await
 }

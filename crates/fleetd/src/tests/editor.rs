@@ -277,6 +277,60 @@ async fn a_save_on_a_stale_base_gives_409_with_the_diff_and_keeps_the_text() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_save_and_a_revert_answer_303_to_the_forms_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let fleetd = probe(dir.path()).await;
+    let addr = fleetd.agent_addr();
+    add_agent(&fleetd, "pm").await;
+    // As every action's 303 (`post::see_other`): the form's `back` when it
+    // is a path of this origin, else the page the form is on.
+    let next = format!("{PM}role = \"r\"\n");
+    let form = [("text", next.as_str()), ("base", "1"), ("back", "/agents/pm/harness?days=7")];
+    let a = send(addr, "/agents/pm/definition", Some(&form)).await;
+    assert_eq!((a.status, a.location.as_str()), (303, "/agents/pm/harness?days=7"), "{}", a.body);
+    let form = [("version", "1"), ("back", "https://evil.example/")];
+    let a = send(addr, "/agents/pm/definition/revert", Some(&form)).await;
+    assert_eq!((a.status, a.location.as_str()), (303, "/agents/pm/harness"), "{}", a.body);
+    fleetd.stop().await;
+}
+
+/// A failed write of `fleet.db` is the 500 page, as every action's is: only
+/// the save checks and a stale `base` refuse with 409.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_storage_failure_on_save_or_revert_is_500_not_409() {
+    let dir = tempfile::tempdir().unwrap();
+    let fleetd = probe(dir.path()).await;
+    let addr = fleetd.agent_addr();
+    add_agent(&fleetd, "pm").await;
+    // The next row's insert fails, as a full disk or a corrupt `fleet.db`'s
+    // write does; the reads still work, so the page renders.
+    let fleet = fleetd.fleet().clone();
+    let sql = |q: &'static str| {
+        fleet.write(|db| Ok(db.db().execute_batch(q)?)).unwrap();
+    };
+    sql("CREATE TRIGGER refuse BEFORE INSERT ON definition_versions
+         BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END");
+    let next = format!("{PM}role = \"r\"\n");
+    let form = [("text", next.as_str()), ("base", "1")];
+    let a = send(addr, "/agents/pm/definition", Some(&form)).await;
+    assert_eq!(a.status, 500, "{}", a.body);
+    assert!(a.body.contains("<h1>Error</h1>"), "{}", a.body);
+    assert!(a.body.contains("fleet DB: disk I/O error"), "{}", a.body);
+    assert!(!a.body.contains("id=\"refusal\""), "not a refusal: {}", a.body);
+    let form = [("version", "1")];
+    let a = send(addr, "/agents/pm/definition/revert", Some(&form)).await;
+    assert_eq!(a.status, 500, "{}", a.body);
+    assert_eq!(saved(&fleetd).0.len(), 1, "no row");
+    // The write works again: the same save goes in.
+    sql("DROP TRIGGER refuse");
+    let form = [("text", next.as_str()), ("base", "1")];
+    let a = send(addr, "/agents/pm/definition", Some(&form)).await;
+    assert_eq!((a.status, a.location.as_str()), (303, "/agents/pm/harness"), "{}", a.body);
+    assert_eq!(saved(&fleetd).0.len(), 2, "the row");
+    fleetd.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn validate_writes_nothing_and_revert_saves_an_old_text() {
     let dir = tempfile::tempdir().unwrap();
     let fleetd = probe(dir.path()).await;
