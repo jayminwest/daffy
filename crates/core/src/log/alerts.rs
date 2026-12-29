@@ -185,14 +185,25 @@ impl AlertRaised {
     }
 
     /// `replication_lag`, raised by agentd/replication: `events` events and
-    /// `behind` of time not yet on fleetd.
+    /// `behind` of time not yet on fleetd. With `events` 0 fleetd has every
+    /// event the agent reported, so no model call waits: the text says
+    /// instead that there was no contact with fleetd for `behind`
+    /// (daffy-269ecd).
     #[must_use]
     pub fn replication_lag(events: u64, behind: std::time::Duration) -> Self {
-        let text = format!(
-            "replication to fleetd is {events} events and {} behind. Model calls wait for it. \
-             Check fleetd and the fleetd integration.",
-            crate::timefmt::duration(behind)
-        );
+        let text = if events == 0 {
+            format!(
+                "no contact with fleetd for {}, 0 events queued. Check the agent's VM and the \
+                 fleetd integration.",
+                crate::timefmt::duration(behind)
+            )
+        } else {
+            format!(
+                "replication to fleetd is {events} events and {} behind. Model calls wait for it. \
+                 Check fleetd and the fleetd integration.",
+                crate::timefmt::duration(behind)
+            )
+        };
         Self::new(AlertCode::ReplicationLag, text)
     }
 
@@ -285,6 +296,8 @@ pub(crate) fn utc(t: Timestamp) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
     use crate::FakeClock;
     use crate::log::tests::fixture;
@@ -361,6 +374,16 @@ mod tests {
                 AlertRaised::upstream_down("anthropic", t, "HTTP 529: overloaded"),
                 "upstream_down",
                 "upstream anthropic has failed since 2026-01-01T00:00:00Z: HTTP 529: overloaded. Steps wait and go on when it answers; no action is needed.",
+            ),
+            (
+                AlertRaised::replication_lag(3, Duration::from_secs(180)),
+                "replication_lag",
+                "replication to fleetd is 3 events and 3m behind. Model calls wait for it. Check fleetd and the fleetd integration.",
+            ),
+            (
+                AlertRaised::replication_lag(0, Duration::from_secs(180)),
+                "replication_lag",
+                "no contact with fleetd for 3m, 0 events queued. Check the agent's VM and the fleetd integration.",
             ),
         ];
         for (alert, code, text) in cases {

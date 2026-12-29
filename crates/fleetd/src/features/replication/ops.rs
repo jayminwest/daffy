@@ -239,7 +239,8 @@ fn lag_alert(fleet: &Fleet, agent: &str) -> Duration {
 }
 
 /// `replication_lag` when `now - last_contact` or the time lag (at least
-/// `now - behind.since`) passes `limit`.
+/// `now - behind.since`) passes `limit`. With 0 events queued the text says
+/// no contact with fleetd, not that model calls wait (daffy-269ecd).
 pub(super) fn lag(
     row: &ReplicaRow,
     behind: Option<Behind>,

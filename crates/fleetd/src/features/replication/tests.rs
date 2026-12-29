@@ -269,7 +269,14 @@ async fn fleetd_raises_replication_lag_once_for_a_silent_agent() {
     let found = alerts();
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].code, "replication_lag");
-    assert!(found[0].text.contains("0 events and 3m behind"), "{}", found[0].text);
+    // No event is queued: no model call waits, so the text says no contact
+    // (daffy-269ecd).
+    assert!(
+        found[0].text.contains("no contact with fleetd for 3m, 0 events queued"),
+        "{}",
+        found[0].text
+    );
+    assert!(!found[0].text.contains("Model calls wait"), "{}", found[0].text);
     fleetd.stop().await;
 }
 
@@ -409,6 +416,15 @@ fn the_time_lag_holds_from_the_first_push_that_left_fleetd_behind() {
     assert!(lag(&row(3, 9, 120_000), next, Timestamp(130_000), limit).is_none());
     // Caught up: only the contact counts.
     assert_eq!(Behind::after(next, &row(9, 9, 125_000)), None);
+    // With 0 events queued no model call waits: the text says no contact
+    // (daffy-269ecd).
+    let silent = lag(&row(9, 9, 0), None, Timestamp(130_000), limit).unwrap();
+    assert!(
+        silent.text.contains("no contact with fleetd for 2m, 0 events queued"),
+        "{}",
+        silent.text
+    );
+    assert!(!silent.text.contains("Model calls wait"), "{}", silent.text);
 }
 
 /// A `diverged` to a resend is supervision's `rejected` only when no push
