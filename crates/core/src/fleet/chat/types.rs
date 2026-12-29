@@ -68,11 +68,7 @@ impl RoomId {
     ///
     /// [`RoomRefused::InvalidSlug`] when [`RoomId::is_valid`] is false.
     pub fn parse(slug: &str) -> Result<Self, RoomRefused> {
-        if Self::is_valid(slug) {
-            Ok(Self(slug.to_owned()))
-        } else {
-            Err(RoomRefused::InvalidSlug)
-        }
+        if Self::is_valid(slug) { Ok(Self(slug.to_owned())) } else { Err(RoomRefused::InvalidSlug) }
     }
 
     /// The slug.

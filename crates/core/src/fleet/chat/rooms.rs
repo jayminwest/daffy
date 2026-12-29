@@ -166,11 +166,7 @@ fn agents(members: &[String]) -> Result<Vec<AgentName>, RoomRefused> {
 /// # Errors
 ///
 /// SQLite failures.
-fn insert_members(
-    db: &Connection,
-    room: &RoomId,
-    agents: &[AgentName],
-) -> Result<(), FleetError> {
+fn insert_members(db: &Connection, room: &RoomId, agents: &[AgentName]) -> Result<(), FleetError> {
     let mut stmt =
         db.prepare_cached("INSERT OR IGNORE INTO chat_members (room, agent) VALUES (?1, ?2)")?;
     for agent in agents {

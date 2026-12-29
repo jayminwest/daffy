@@ -2,9 +2,12 @@
 
 use super::{agent, body, db, idem, names, now, operator, queued, reader, room, text, with_room};
 use crate::fleet::chat::{
-    ChatCaller, Conversation, MAX_TEXT_BYTES, MessageBody, MessageId, Place, RoomError, RoomRefused,
-    SendError, SendRefused, Sender, StoredBody, create_room, get_message, list_messages, list_rooms,
-    post, room_members, set_room_members, verify,
+    ChatCaller, Conversation, MAX_TEXT_BYTES, MessageBody, MessageId, Place, RoomError,
+    RoomRefused, SendError, SendRefused, Sender, StoredBody,
+};
+use crate::fleet::chat::{
+    create_room, get_message, list_messages, list_rooms, post, room_members, set_room_members,
+    verify,
 };
 
 fn ops() -> Conversation {

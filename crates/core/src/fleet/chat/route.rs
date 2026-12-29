@@ -162,11 +162,7 @@ pub fn route(place: &Place, sender: &Sender, room_members: &[RoomContext<'_>]) -
             if matches!(sender, Sender::Agent(a) if a == agent) {
                 Vec::new()
             } else {
-                vec![Delivery {
-                    agent: agent.clone(),
-                    addressed: Addressed::Dm,
-                    wake: Wake::Now,
-                }]
+                vec![Delivery { agent: agent.clone(), addressed: Addressed::Dm, wake: Wake::Now }]
             }
         }
         Conversation::Room(_) => room_members

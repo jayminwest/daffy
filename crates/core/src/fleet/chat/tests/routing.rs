@@ -67,7 +67,7 @@ fn a_mention_beats_a_broadcast() {
 fn a_room_never_delivers_to_its_sender() {
     let (pm, ops) = (pm(), ops());
     let contexts = [ctx(&pm, true, true, false), ctx(&ops, false, true, false)];
-    let got = route(&top(room()), &Sender::Agent(pm), &contexts);
+    let got = route(&top(room()), &Sender::Agent(pm.clone()), &contexts);
     assert_eq!(got, vec![delivery(ops, Addressed::Broadcast, Wake::Now)]);
 }
 

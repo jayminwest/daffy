@@ -204,10 +204,14 @@ fn plan(
     text: &str,
 ) -> Result<Option<Vec<Delivery>>, FleetError> {
     let room = place.conversation.room_id();
-    if let Some(room) = room && !rooms::room_exists(db, room)? {
+    if let Some(room) = room
+        && !rooms::room_exists(db, room)?
+    {
         return Ok(None);
     }
-    if let Some(root) = place.thread && !is_thread_root(db, place, root)? {
+    if let Some(root) = place.thread
+        && !is_thread_root(db, place, root)?
+    {
         return Ok(None);
     }
     let Some(room) = room else { return Ok(Some(route(place, sender, &[]))) };
@@ -246,9 +250,8 @@ fn participated(
     agent: &AgentName,
 ) -> Result<bool, FleetError> {
     let key = place.conversation.key();
-    let found: Option<i64> = db
-        .query_row(IN_THREAD, params![key, root.0, agent.as_str()], |r| r.get(0))
-        .optional()?;
+    let found: Option<i64> =
+        db.query_row(IN_THREAD, params![key, root.0, agent.as_str()], |r| r.get(0)).optional()?;
     Ok(found.is_some())
 }
 

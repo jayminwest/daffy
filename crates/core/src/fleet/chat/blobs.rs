@@ -108,12 +108,8 @@ pub fn fetch_blob(
         .query_row(BLOB, [hash.as_str()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .optional()?;
     let Some((name, mime, bytes, data)) = row else { return Ok(None) };
-    let meta = AttachmentMeta {
-        hash: hash.clone(),
-        name,
-        mime,
-        bytes: u64::try_from(bytes).unwrap_or(0),
-    };
+    let bytes = u64::try_from(bytes).unwrap_or(0);
+    let meta = AttachmentMeta { hash: hash.clone(), name, mime, bytes };
     Ok(Some((meta, data)))
 }
 
@@ -122,10 +118,7 @@ pub fn fetch_blob(
 /// # Errors
 ///
 /// `fleet.db` failures.
-pub(super) fn meta(
-    db: &Connection,
-    hash: &BlobHash,
-) -> Result<Option<AttachmentMeta>, FleetError> {
+pub(super) fn meta(db: &Connection, hash: &BlobHash) -> Result<Option<AttachmentMeta>, FleetError> {
     let row: Option<(String, String, i64)> = db
         .query_row(META, [hash.as_str()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .optional()?;
