@@ -13,7 +13,7 @@ enum CompactionReason {
     Init,          // agentd init: the first prefix. No fork.
     Threshold,     // context::size() >= compaction.compact_at (see should_compact)
     Idle,          // the loop goes idle with a large tail
-    ModelSwitch,   // the definition changed model, thinking or cache_ttl (R17)
+    ModelSwitch,   // the definition changed model, thinking, reasoning or cache_ttl (R17)
     Operator,      // daffy compact, or the dashboard (M4)
     Emergency,     // daffy compact --emergency. No fork.
 }
@@ -47,6 +47,7 @@ struct Prefix {
                                // a model switch pins it (R17). None in older logs
                                // and in a seed: the definition's upstream_for(model)
     thinking: Option<Json>,
+    reasoning: Option<Reasoning>, // how hard the model reasons (core/context.md)
     cache_ttl: String,
     identity: String,          // rendered identity text
     tools: String,             // the tools array, canonical JSON (core/tools.md)

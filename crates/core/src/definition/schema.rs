@@ -16,6 +16,7 @@ const FIELDS: &[&str] = &[
     "identity",
     "model",
     "thinking",
+    "reasoning",
     "max_tokens",
     "cache_ttl",
     "timezone",
@@ -301,5 +302,6 @@ mod tests {
         assert_eq!(lookup(&["channels", "irc"]), Lookup::Unknown(None));
         assert_eq!(lookup(&["tools", "bash"]), Lookup::Table);
         assert_eq!(lookup(&["thinking"]), Lookup::Leaf);
+        assert_eq!(lookup(&["reasoning"]), Lookup::Leaf);
     }
 }

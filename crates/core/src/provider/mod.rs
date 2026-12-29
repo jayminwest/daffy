@@ -24,6 +24,7 @@ use serde_json::Value as Json;
 use serde_json::value::RawValue;
 
 use crate::Seq;
+use crate::definition::Reasoning;
 
 pub use config::{ApiKey, CacheTtl, KEY_VAR, ProviderConfig, takes_key, upstream_matches};
 pub use error::{ErrorClass, ProviderError, TimeoutPhase};
@@ -57,6 +58,10 @@ pub struct Request {
     pub max_tokens: u32,
     /// `prefix.thinking`, sent as given. `null` leaves the key out.
     pub thinking: Json,
+    /// `prefix.reasoning`, sent as the request's effort level
+    /// (`core/provider.md`, "Request"). `None`: no level, and the bytes as
+    /// they were before the field existed.
+    pub reasoning: Option<Reasoning>,
     /// The three system blocks.
     pub system: System,
     /// `prefix.tools`: the canonical tools array, as bytes. Sent verbatim.

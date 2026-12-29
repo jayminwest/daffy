@@ -162,19 +162,24 @@ pub fn due(db: &Connection, before: Timestamp) -> Result<Vec<String>> {
 
 /// [`catalog::refresh_failed`], and whether this failure starts an
 /// outage: the backend had no error before (its last refresh was good, or
-/// it has had none). A backend that does not exist starts none.
+/// it has had none). A backend that does not exist, or that has been
+/// removed (`removed_at`; `fleetd/gateway.md`, "Tables"), starts none: it
+/// keeps the `error` its row had.
 ///
 /// # Errors
 ///
 /// SQLite failures.
 pub fn failed(db: &Connection, backend: &str, error: &str) -> Result<bool> {
     let before: Option<Option<String>> = db
-        .query_row("SELECT error FROM tool_backends WHERE name = ?1", params![backend], |r| {
-            r.get(0)
-        })
+        .query_row(
+            "SELECT error FROM tool_backends WHERE name = ?1 AND removed_at IS NULL",
+            params![backend],
+            |r| r.get(0),
+        )
         .optional()?;
+    let Some(before) = before else { return Ok(false) };
     catalog::refresh_failed(db, backend, error)?;
-    Ok(matches!(before, Some(None)))
+    Ok(before.is_none())
 }
 
 #[cfg(test)]
@@ -183,7 +188,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::fleet::gateway::{SCHEMA, ToolBackendSet};
+    use crate::fleet::gateway::{SCHEMA, ToolBackendSet, admin};
     use crate::fleet::{Actor, BASE, FleetDb};
     use crate::{Clock, FakeClock, Seq};
 
@@ -264,6 +269,35 @@ mod tests {
         db.transaction(|tx| catalog::refreshed(tx, "a", &[], &Actor::Fleetd)).unwrap();
         assert!(failed(db.db(), "a", "down again").unwrap());
         assert!(!failed(db.db(), "nope", "x").unwrap());
+    }
+
+    #[test]
+    fn failed_leaves_a_removed_backends_row_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Arc::new(FakeClock::default());
+        let mut db = FleetDb::open(&dir.path().join("fleet.db"), clock).unwrap();
+        db.migrate(&[BASE, SCHEMA]).unwrap();
+        let add = |db: &mut FleetDb, name: &str| {
+            let url = format!("https://{name}.int.exe.xyz/");
+            db.transaction(|tx| catalog::add_backend(tx, name, &url, &Actor::Operator))
+        };
+        add(&mut db, "gone").unwrap();
+        db.transaction(|tx| catalog::refreshed(tx, "gone", &[], &Actor::Fleetd)).unwrap();
+        assert!(failed(db.db(), "gone", "down").unwrap(), "the first failure starts an outage");
+        assert!(!failed(db.db(), "gone", "still down").unwrap(), "a second failure does not");
+        add(&mut db, "never").unwrap();
+        for name in ["gone", "never"] {
+            admin::remove(&mut db, name, &Actor::Operator).unwrap();
+        }
+        assert!(!failed(db.db(), "gone", "down after removal").unwrap(), "a removed backend");
+        assert!(!failed(db.db(), "never", "down").unwrap(), "a removed backend with no error");
+        let error = |name: &str| -> Option<String> {
+            db.db()
+                .query_row("SELECT error FROM tool_backends WHERE name = ?1", [name], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(error("gone").as_deref(), Some("still down"), "the row keeps its error");
+        assert_eq!(error("never"), None, "no error is written to a removed row");
     }
 
     #[test]

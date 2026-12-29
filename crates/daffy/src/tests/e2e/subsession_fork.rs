@@ -42,6 +42,7 @@ fn a_forked_subsession_s_first_request_is_the_parent_s_last_request_then_the_rol
         task: &seeded.task,
         context: ChildContext::Fork,
         model: &child.started.model.0,
+        reasoning: None,
     };
     assert_eq!(role.role, Role::User);
     assert_eq!(role.content[0]["text"], role_block(&spawn, p.def.children.result_max));

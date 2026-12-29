@@ -2,13 +2,15 @@
 //! replica alerts, probes the unit of each silent agent, raises
 //! `agent_down` once per episode, and every `supervision.vm_poll` asks
 //! exe.dev for the VMs. [`view`] is one agent's [`View`], for
-//! `fleet_status`, the tick and the dashboard.
+//! `fleet_status`, the tick and the dashboard. Every watched agent down at
+//! once is one `fleet_silent` alert, and no agent's `agent_down` is raised
+//! while a fleet outage alert is open (daffy-3666cd).
 
 use std::time::Duration;
 
 use daffy_core::fleet::definitions as defs;
 use daffy_core::fleet::supervision::status::{self, ReplicaView, Usage};
-use daffy_core::fleet::supervision::{self as sup, Inputs, Status, Unit, alerts};
+use daffy_core::fleet::supervision::{self as sup, Inputs, Status, Unit, acks, alerts};
 use daffy_core::fleet::{AgentName, FleetDb};
 use daffy_core::{Seq, Timestamp, replica};
 use serde::{Serialize, Serializer};
@@ -22,7 +24,7 @@ use crate::fleet::error_body;
 /// How often the watch looks.
 const TICK: Duration = Duration::from_secs(1);
 /// The code of an outage of `daffy-exe-api` (`fleetd/supervision.md`, "Failures").
-pub(super) const EXE_API_DOWN: &str = "exe_api_down";
+pub(super) const EXE_API_DOWN: &str = alerts::OUTAGE;
 const AGENT_DOWN: &str = "agent_down";
 
 pub(super) async fn run(s: Sup) {
@@ -41,37 +43,95 @@ pub(super) async fn run(s: Sup) {
         })
         .await
         .unwrap_or_default();
+        let mut looks = Vec::with_capacity(agents.len());
         for agent in agents {
-            if let Ok(name) = AgentName::parse(&agent) {
-                look(&s, &name).await;
+            let Ok(name) = AgentName::parse(&agent) else { continue };
+            if let Some(look) = observe(&s, &name).await {
+                looks.push(look);
             }
+        }
+        // Every agent down at once is one fleet alert, and it is raised
+        // before the agents' own (daffy-3666cd).
+        fleet_silent(&s, &looks).await;
+        let outage = outage_open(&s).await;
+        for look in &looks {
+            announce(&s, look, outage).await;
         }
     }
 }
 
-/// One agent: its replica alerts, a probe if silent, and `agent_down`.
-async fn look(s: &Sup, agent: &AgentName) {
+/// One agent's look: its replica alerts, a probe if silent, and its
+/// `agent_down` episode, which [`announce`] raises.
+async fn observe(s: &Sup, agent: &AgentName) -> Option<Look> {
     let (f, a) = (s.fleet.clone(), agent.clone());
     let _ = blocking(move || {
         let path = replica::file(f.data(), a.as_str());
         f.write(|db| alerts::scan(db, &a, &path)).map_err(|e| error_body(&e))
     })
     .await;
-    let Some((mut now, mut down)) = status_of(s, agent).await else { return };
+    let (mut now, mut down) = status_of(s, agent).await?;
     if now == Status::Silent && probe_due(s, agent.as_str()) {
         probe(s, agent.as_str()).await;
         (now, down) = status_of(s, agent).await.unwrap_or((now, down));
     }
     let name = agent.as_str();
-    if !down {
-        s.seen().down.remove(name);
-        return;
+    let mut seen = s.seen();
+    let episode = if down {
+        if seen.down.insert(name.to_owned()) {
+            Episode::Fresh
+        } else if seen.folded.contains(name) {
+            Episode::Folded
+        } else {
+            Episode::Announced
+        }
+    } else {
+        seen.down.remove(name);
+        seen.folded.remove(name);
+        Episode::Up
+    };
+    let unit = seen.probes.get(name).map(|p| p.unit.clone());
+    drop(seen);
+    Some(Look { agent: agent.clone(), status: now, episode, unit })
+}
+
+/// One agent's look, before its alert: where its `agent_down` episode
+/// stands.
+struct Look {
+    agent: AgentName,
+    status: Status,
+    episode: Episode,
+    unit: Option<Unit>,
+}
+
+/// Where one agent's `agent_down` episode stands.
+#[derive(Clone, Copy)]
+enum Episode {
+    /// Up: no episode.
+    Up,
+    /// This look started it: an `agent_down` to raise.
+    Fresh,
+    /// Raised already.
+    Announced,
+    /// Folded under an open fleet outage alert: raised when the operator
+    /// acks that (daffy-3666cd).
+    Folded,
+}
+
+/// The agent's `agent_down`, once: a new episode, or one folded under a
+/// fleet outage alert that the operator has acked since (daffy-3666cd).
+/// While `outage`, an episode waits folded under that alert instead.
+async fn announce(s: &Sup, look: &Look, outage: bool) {
+    let name = look.agent.as_str();
+    match look.episode {
+        Episode::Up | Episode::Announced => return,
+        Episode::Fresh | Episode::Folded if outage => {
+            s.seen().folded.insert(name.to_owned());
+            return;
+        }
+        Episode::Fresh | Episode::Folded => {}
     }
-    if !s.seen().down.insert(name.to_owned()) {
-        return;
-    }
-    let unit = s.seen().probes.get(name).map(|p| p.unit.clone());
-    let journal = if matches!(now, Status::Failed | Status::CrashLoop) {
+    s.seen().folded.remove(name);
+    let journal = if matches!(look.status, Status::Failed | Status::CrashLoop) {
         s.exe
             .exec(&format!("ssh {name} {SW}/journalctl -u agentd -n 20 -o cat"))
             .await
@@ -79,8 +139,33 @@ async fn look(s: &Sup, agent: &AgentName) {
     } else {
         String::new()
     };
-    let text = status::agent_down(name, &now, unit.as_ref(), &journal);
+    let text = status::agent_down(name, &look.status, look.unit.as_ref(), &journal);
     super::raise(&s.fleet, name, AGENT_DOWN, text).await;
+}
+
+/// Every watched agent down at once is one fleet alert, not one per agent:
+/// the fleetd integration or the fleet's network is down, and no agent's
+/// own agentd is at fault (daffy-3666cd).
+async fn fleet_silent(s: &Sup, looks: &[Look]) {
+    if looks.len() < 2 || looks.iter().any(|l| matches!(l.episode, Episode::Up)) {
+        return;
+    }
+    let names: Vec<&str> = looks.iter().map(|l| l.agent.as_str()).collect();
+    let text = status::fleet_silent(&names);
+    let quiet = s.fleet.settings().alert_quiet;
+    super::raise_every(&s.fleet, None, alerts::FLEET_SILENT, text, quiet).await;
+}
+
+/// Whether a fleet outage alert is open: what a per-agent outage folds
+/// under (daffy-3666cd).
+async fn outage_open(s: &Sup) -> bool {
+    let f = s.fleet.clone();
+    blocking(move || {
+        let db = f.reader().map_err(|e| error_body(&e))?;
+        acks::outage_open(db.db()).map_err(|e| error_body(&e))
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// The agent's status, and whether it raises `agent_down`.

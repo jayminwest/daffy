@@ -30,7 +30,7 @@ use super::protocol::{Answer, Call, Done, FromChild, Log, ProcIn, Start, Stream}
 /// A replay with another runtime does not run (`core/codemode.md`,
 /// "Replay"). Bump `sandbox-<n>` with any change to `prelude.js` or to this
 /// file's order of answers; the rquickjs version follows `Cargo.lock`.
-pub const RUNTIME: &str = "rquickjs-0.15.0/sandbox-2";
+pub const RUNTIME: &str = "rquickjs-0.15.0/sandbox-3";
 
 const PRELUDE: &str = include_str!("prelude.js");
 /// What a plug-in runs after the prelude (`core/harness.md`, "Sandbox").
@@ -188,8 +188,10 @@ pub(super) struct Sandbox {
     pub(super) shared: Rc<Shared>,
     budget: Rc<Budget>,
     memory_max: u64,
-    // Drop order: the saved function before its context, which holds the runtime.
+    // Drop order: the saved functions before their context, which holds the runtime.
     settle: Option<Persistent<Function<'static>>>,
+    /// The prelude's `end`: the calls whose rejection nothing took.
+    end: Option<Persistent<Function<'static>>>,
     ctx: Context,
 }
 
@@ -211,13 +213,20 @@ impl Sandbox {
             b.over() || s.broken.try_borrow().is_ok_and(|e| e.is_some())
         })));
         let shared = Rc::clone(shared);
-        let mut sandbox = Self { shared, budget, memory_max: start.memory_max, settle: None, ctx };
-        sandbox.settle = sandbox.slice(|ctx, shared| {
+        let mut sandbox =
+            Self { shared, budget, memory_max: start.memory_max, settle: None, end: None, ctx };
+        let hooks = sandbox.slice(|ctx, shared| {
             let prelude: Function = ctx.eval(PRELUDE)?;
-            let settle: Function =
+            let api: Object =
                 prelude.call((host(ctx, shared)?, start.script.as_str(), start.now_ms))?;
-            Ok(Persistent::save(ctx, settle))
+            let settle: Function = api.get("settle")?;
+            let end: Function = api.get("end")?;
+            Ok((Persistent::save(ctx, settle), Persistent::save(ctx, end)))
         })?;
+        if let Some((settle, end)) = hooks {
+            sandbox.settle = Some(settle);
+            sandbox.end = Some(end);
+        }
         if let Some(plugin) = &start.plugin {
             // It finishes first, before the job of the prelude's empty script.
             let input = plugin.input.to_string();
@@ -242,7 +251,8 @@ impl Sandbox {
             self.drain();
             let made = self.shared.calls.get();
             if self.settle.is_none() || self.budget.stopped() || settled == made {
-                return self.ended();
+                let done = self.ended()?;
+                return Ok(self.unhandled(done));
             }
             let n = settled + 1;
             let answer = loop {
@@ -266,6 +276,23 @@ impl Sandbox {
                 ))?;
                 Ok(settle)
             })?;
+        }
+    }
+
+    /// `done`, unless the script returned while an `execute` it made failed
+    /// and nothing took the rejection: then the script fails, naming each
+    /// one (`core/codemode.md`, "Output"). The prelude is asked once the
+    /// body settled and every call is answered, so a handler the script
+    /// attached in between has run.
+    fn unhandled(&mut self, done: Done) -> Done {
+        if done.error.is_some() || self.budget.stopped() {
+            return done;
+        }
+        let Some(end) = self.end.clone() else { return done };
+        let text = self.slice(|ctx, _| end.restore(ctx)?.call::<_, String>(()));
+        match text {
+            Ok(Some(text)) if !text.is_empty() => Done::error(text),
+            _ => done,
         }
     }
 

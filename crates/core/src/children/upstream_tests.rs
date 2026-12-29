@@ -48,8 +48,14 @@ fn a_wrong_children_upstreams_is_refused_with_the_valid_values() {
 #[test]
 fn a_fresh_subsession_runs_on_its_models_pin_and_a_fork_on_the_parents() {
     let tools = vec!["read".to_owned()];
-    let spawn =
-        |context, model| Spawn { parent: "pm", step_id: Seq(12), task: "t", context, model };
+    let spawn = |context, model| Spawn {
+        parent: "pm",
+        step_id: Seq(12),
+        task: "t",
+        context,
+        model,
+        reasoning: None,
+    };
     let fresh =
         subsession::definition(&parent_text(), &spawn(ChildContext::Fresh, "cheap"), &tools, None)
             .unwrap_or_else(|e| panic!("{e:?}"));

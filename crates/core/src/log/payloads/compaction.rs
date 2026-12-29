@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{ChangeCause, ModelId};
+use crate::definition::Reasoning;
 use crate::plugin::PluginRun;
 use crate::{Hash, Seq, Timestamp};
 
@@ -18,7 +19,7 @@ pub enum CompactionReason {
     Threshold,
     /// The loop goes idle with a large tail.
     Idle,
-    /// The definition changed model, thinking or `cache_ttl`.
+    /// The definition changed model, thinking, reasoning or `cache_ttl`.
     ModelSwitch,
     /// `daffy compact`, or the dashboard.
     Operator,
@@ -78,6 +79,10 @@ pub struct Prefix {
     pub upstream: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<Value>,
+    /// How hard the model reasons on the requests from this prefix. `None`:
+    /// no level, which is every log from before it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<Reasoning>,
     pub cache_ttl: String,
     /// Rendered identity text.
     pub identity: String,

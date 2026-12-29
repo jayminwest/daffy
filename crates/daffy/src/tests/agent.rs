@@ -96,6 +96,7 @@ impl Agent {
             upstream: None,
             thinking: None,
             cache_ttl: "1h".into(),
+            reasoning: None,
             identity: "pm".into(),
             tools: "[]".into(),
             system: None,

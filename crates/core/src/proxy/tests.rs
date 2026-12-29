@@ -86,6 +86,7 @@ impl Fx {
     fn attempt(&mut self, bytes: &[u8], attempt: u32, link: StepLink) -> Seq {
         let input = ModelInput {
             model: ModelId("m4".into()),
+            reasoning: None,
             request_hash: Hash::of(bytes),
             bytes: bytes.len() as u64,
         };
@@ -298,6 +299,7 @@ fn a_model_switch_fork_runs_on_the_old_model_and_upstream_and_the_next_step_on_t
         upstream: Some("amazon-bedrock".into()),
         thinking: None,
         cache_ttl: "1h".into(),
+        reasoning: None,
         identity: "x".into(),
         tools: "[]".into(),
         system: None,

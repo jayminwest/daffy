@@ -25,6 +25,7 @@ use crate::{Fleetd, features};
 
 mod actions;
 mod backlog;
+mod fold;
 mod notify;
 mod stops;
 
@@ -469,6 +470,28 @@ async fn a_flapping_exe_api_raises_exe_api_down_once_per_alert_quiet() {
     assert_eq!(rows().await, 1, "within alert_quiet");
     w.clock.advance(Duration::from_mins(11));
     outage().await;
+    until("the second row", async || rows().await == 2).await;
+}
+
+/// Another feature's call of `daffy-exe-api` (the files page's) goes
+/// through the watch's own `exe_api`: one row per outage, an answer ends
+/// it, and the next failure after `alert_quiet` is a new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_another_feature_notes_raises_exe_api_down_once_per_outage() {
+    let w = World::new().await;
+    let fleet = w.fleetd().fleet().clone();
+    let rows =
+        async || w.alerts().await.into_iter().filter(|a| a["code"] == "exe_api_down").count();
+    features::supervision::note_exe_api(&fleet, false).await;
+    assert_eq!(rows().await, 1, "the first failure of an outage");
+    features::supervision::note_exe_api(&fleet, false).await;
+    assert_eq!(rows().await, 1, "one outage is one row");
+    features::supervision::note_exe_api(&fleet, true).await;
+    features::supervision::note_exe_api(&fleet, false).await;
+    assert_eq!(rows().await, 1, "within alert_quiet");
+    w.clock.advance(Duration::from_mins(11));
+    features::supervision::note_exe_api(&fleet, true).await;
+    features::supervision::note_exe_api(&fleet, false).await;
     until("the second row", async || rows().await == 2).await;
 }
 

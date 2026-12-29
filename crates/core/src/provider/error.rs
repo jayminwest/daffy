@@ -17,6 +17,13 @@ const THINKING_HINT: &str = "The provider refused the request over `thinking`: t
                              the provider's and depends on the model, so check the definition's \
                              `thinking` field (core/context.md)";
 
+/// The hint on the pause of a request that the provider rejected over its
+/// effort level: the model may not take that level, so the definition's
+/// field is the one to check (`core/context.md`).
+const REASONING_HINT: &str = "The provider refused the request over its effort level: that \
+                              model may not take that `reasoning` level, so check the \
+                              definition's `reasoning` field (core/context.md)";
+
 /// A failed model call.
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
@@ -191,13 +198,20 @@ impl ProviderError {
     }
 
     /// A hint for the pause of a request that the provider rejected over its
-    /// `thinking` object: that object is the provider's and depends on the
-    /// model. `None` for every other error, and for a rejection whose body
-    /// does not name the field.
+    /// `thinking` object, that object is the provider's and depends on the
+    /// model, or over its effort level. `None` for every other error, and for
+    /// a rejection whose body does not name one of them.
     #[must_use]
     pub fn pause_hint(&self) -> Option<&'static str> {
         let Self::Rejected { body, .. } = self else { return None };
-        body.to_lowercase().contains("thinking").then_some(THINKING_HINT)
+        let body = body.to_lowercase();
+        if body.contains("thinking") {
+            Some(THINKING_HINT)
+        } else if body.contains("output_config") || body.contains("effort") {
+            Some(REASONING_HINT)
+        } else {
+            None
+        }
     }
 
     /// The error for a response with `x-daffy-refused: 1`, whatever its
@@ -385,6 +399,17 @@ mod tests {
         assert_eq!(wrong_key.pause_hint(), Some(THINKING_HINT));
         assert_eq!(ProviderError::from_status(503, None, "thinking").pause_hint(), None);
         assert_eq!(ProviderError::Transport("thinking".into()).pause_hint(), None);
+    }
+
+    #[test]
+    fn a_rejection_that_names_the_effort_level_points_the_pause_at_reasoning() {
+        let body = "output_config.effort: Input tag 'extreme' not in enum";
+        let rejected = ProviderError::from_status(400, None, body);
+        assert_eq!(rejected.pause_hint(), Some(REASONING_HINT));
+        assert!(rejected.pause_hint().is_some_and(|h| h.contains("`reasoning` field")));
+        // `thinking` wins when the body names both.
+        let both = ProviderError::from_status(400, None, "thinking: no effort level here");
+        assert_eq!(both.pause_hint(), Some(THINKING_HINT));
     }
 
     #[test]

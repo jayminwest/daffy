@@ -61,7 +61,7 @@ completes at once, and the result comes later as an inbox item (A7).
 
 | tool | input | output | policy |
 |---|---|---|---|
-| `spawn_subsession` | `task`, `context` (`fork` \| `fresh`), `tools?`, `model?`, `worktree?` (default `true`) | `started subsession <step_id>` | Verify |
+| `spawn_subsession` | `task`, `context` (`fork` \| `fresh`), `tools?`, `model?`, `reasoning?`, `worktree?` (default `true`) | `started subsession <step_id>` | Verify |
 | `spawn_subagent` | `name`, `definition` (TOML), `state` (the first `state.md`), `prompt` (why it starts and its first task; required for a new name, optional on a running one), `worktree?` (default `true`) | `started subagent <name>` | Verify |
 | `end_child` | `child` (a step_id or a name), `reason` | `ended <child>` | Rerun |
 | `list_children` | none | one line per child: id or name, kind, status, start time, cost | Rerun |
@@ -77,6 +77,10 @@ completes at once, and the result comes later as an inbox item (A7).
   (A23). The child runs on the parent's upstream for that model: its
   `children.upstreams` entry, or `provider.upstream` (A25,
   `Definition::upstream_for`). A fork keeps the parent's upstream.
+- **`reasoning`.** `fresh` uses the input's level, or the parent
+  definition's; `fork` keeps the parent's, since its context and its cache
+  are the parent's (R17), and a `reasoning` with `fork` is an error. A
+  subagent's own definition sets its level (`agentd/definition.md`).
 - **`worktree`.** `true`: agentd runs, as the tool user, `git worktree add
   <tools.workdir>/.daffy/worktrees/<id> -b agent/<parent>/<id>` and sets
   the child's `tools.workdir` to that path (A12). First it makes

@@ -11,7 +11,7 @@ use serde_json::Value as Json;
 use super::model::head_prefix;
 use super::{ViewError, count};
 use crate::context::{self, FORK_SOURCE, Start};
-use crate::definition::Definition;
+use crate::definition::{Definition, Reasoning};
 use crate::files;
 use crate::log::payloads::{CompactionTokens, Outcome, StepKind, StepOutput};
 use crate::log::{Event, EventKind, Store, read_on};
@@ -94,7 +94,7 @@ pub struct Part {
 /// head's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextChange {
-    /// `model`, `thinking` or `identity`.
+    /// `model`, `thinking`, `reasoning` or `identity`.
     pub input: &'static str,
     pub head: String,
     pub next: String,
@@ -283,6 +283,11 @@ fn next_changes(prefix: &crate::log::payloads::Prefix, def: &Definition) -> Vec<
     if prefix.thinking != def.thinking {
         let (head, next) = (shown(prefix.thinking.as_ref()), shown(def.thinking.as_ref()));
         out.push(NextChange { input: "thinking", head, next });
+    }
+    if prefix.reasoning != def.reasoning {
+        let level = |r: Option<Reasoning>| r.map_or_else(|| "(none)".to_owned(), |l| l.to_string());
+        let (head, next) = (level(prefix.reasoning), level(def.reasoning));
+        out.push(NextChange { input: "reasoning", head, next });
     }
     if prefix.identity != identity {
         let (head, next) = first_difference(&prefix.identity, &identity);
