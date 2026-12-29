@@ -26,7 +26,7 @@ use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
 
 pub use client::{GitHub, MintError, sole};
 pub use record::{App, GithubMintFailed, GithubTokenMinted, NO_KEY, Recorded, down_text};
-pub use tokens::{Mint, Scope, Token, Tokens, Use, perms};
+pub use tokens::{FAIL_TTL, Mint, Scope, Token, Tokens, Use, perms};
 
 /// The key's name in `$CREDENTIALS_DIRECTORY` (`LoadCredential=`).
 pub const CREDENTIAL: &str = "github-app.pem";

@@ -15,6 +15,7 @@ use ring::signature::{RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey};
 use serde_json::Value;
 
 use super::check::{self, first_ref};
+use super::tokens::FAIL_TTL;
 use super::{Config, Key, KeyError, Mint, MintError, Scope, Token, Tokens, Use, jwt, perms};
 use crate::feature::BoxFuture;
 use crate::{Feature, features};
@@ -187,13 +188,43 @@ async fn ten_requests_make_one_mint_and_a_stale_token_is_not_used() {
     // Another scope has its own token.
     let write = Scope::git("o/r", true).unwrap();
     assert_eq!(tokens.get(Use::Git, &write).await.unwrap().secret(), "ghs_3");
-    // A failed mint is not cached: the next request mints again.
+    // A failed mint is remembered for its scope: the next request is the
+    // same error, with no second call; after FAIL_TTL the mint runs again.
     clock.advance(Duration::from_mins(51));
     fail.store(true, Ordering::SeqCst);
-    assert_eq!(tokens.get(Use::Git, &scope).await.unwrap_err().status, Some(500));
+    let error = tokens.get(Use::Git, &scope).await.unwrap_err();
+    assert_eq!(error.status, Some(500));
+    assert_eq!(tokens.get(Use::Git, &scope).await.unwrap_err(), error, "cached");
+    assert_eq!(tokens.source().calls.load(Ordering::SeqCst), 4, "one mint for the failure");
     fail.store(false, Ordering::SeqCst);
+    clock.advance(FAIL_TTL);
     assert_eq!(tokens.get(Use::Git, &scope).await.unwrap().secret(), "ghs_5");
     assert_eq!(tokens.source().calls.load(Ordering::SeqCst), 5);
+}
+
+#[tokio::test]
+async fn a_failed_mint_is_remembered_per_scope_until_the_ttl() {
+    let clock = Arc::new(FakeClock::new(Timestamp(1_000_000)));
+    let (calls, fail) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicBool::new(true)));
+    let mint = Counting { calls: calls.clone(), fail: fail.clone(), clock: clock.clone() };
+    let tokens = Tokens::new(mint, clock.clone(), Duration::from_mins(10));
+    let scope = Scope::git("o/r", false).unwrap();
+    let error = tokens.get(Use::Git, &scope).await.unwrap_err();
+    assert_eq!(error.status, Some(500));
+    for _ in 0..3 {
+        assert_eq!(tokens.get(Use::Git, &scope).await.unwrap_err(), error, "the cached failure");
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "one mint for the scope");
+    // Another scope has its own failure.
+    assert!(tokens.get(Use::Git, &Scope::git("o/s", false).unwrap()).await.is_err());
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    // The TTL elapses on the clock: the mint runs again, and its success
+    // replaces the failure.
+    clock.advance(FAIL_TTL);
+    fail.store(false, Ordering::SeqCst);
+    assert_eq!(tokens.get(Use::Git, &scope).await.unwrap().secret(), "ghs_3");
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    assert_eq!(tokens.get(Use::Git, &scope).await.unwrap().secret(), "ghs_3", "the token");
 }
 
 #[test]
@@ -321,7 +352,8 @@ async fn each_mint_is_a_row_and_an_outage_one_alert() {
     let url = fake::serve(fake.clone()).await;
     let (data, creds) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     std::fs::write(creds.path().join("github-app.pem"), TEST_KEY).unwrap();
-    let mut o = crate::tests::options(data.path(), &Arc::default(), FEATURES);
+    let clock = Arc::new(FakeClock::default());
+    let mut o = crate::tests::options(data.path(), &clock, FEATURES);
     o.settings.github = Some(config(&url, Some(creds.path())));
     let fleetd = crate::start(o).await.unwrap();
     let mut app = None;
@@ -341,9 +373,10 @@ async fn each_mint_is_a_row_and_an_outage_one_alert() {
     assert_eq!(found, [("o".to_owned(), 42), ("someone-else".to_owned(), 7)]);
     fake.fail.store(true, Ordering::SeqCst);
     let scope = Scope::git("o/r", true).unwrap();
-    for _ in 0..2 {
-        assert_eq!(app.mint(Use::Git, &scope).await.unwrap_err().status, Some(500));
-    }
+    assert_eq!(app.mint(Use::Git, &scope).await.unwrap_err().status, Some(500));
+    let cached = app.mint(Use::Git, &scope).await.unwrap_err();
+    assert_eq!(cached.status, Some(500), "the failure is remembered, with no new row");
+    clock.advance(FAIL_TTL);
     fake.fail.store(false, Ordering::SeqCst);
     assert!(app.mint(Use::Git, &scope).await.is_ok(), "the outage ends");
     fake.fail.store(true, Ordering::SeqCst);
@@ -352,7 +385,7 @@ async fn each_mint_is_a_row_and_an_outage_one_alert() {
     let db = fleetd.fleet().reader().unwrap();
     let kind =
         |k: &str| count(&db, &format!("SELECT COUNT(*) FROM fleet_events WHERE kind = '{k}'"));
-    assert_eq!((kind("github_token_minted"), kind("github_mint_failed")), (2, 3));
+    assert_eq!((kind("github_token_minted"), kind("github_mint_failed")), (2, 2));
     let alerts = "SELECT COUNT(*) FROM fleet_events WHERE kind = 'alert' \
                   AND json_extract(payload, '$.code') = 'github_app_down'";
     assert_eq!(count(&db, alerts), 2, "one alert per outage");

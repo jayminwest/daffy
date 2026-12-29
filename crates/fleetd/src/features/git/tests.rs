@@ -6,12 +6,13 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use daffy_core::FakeClock;
 use daffy_core::fleet::{FleetDb, SOURCE_VM};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use crate::github_app::tests::{TEST_KEY, fake, fake_github};
-use crate::github_app::{Config, perms};
+use crate::github_app::{Config, FAIL_TTL, perms};
 use crate::tests::socket::ask;
 use crate::{Feature, Fleetd, features};
 
@@ -30,6 +31,7 @@ struct World {
     fake: Arc<fake::Fake>,
     fleetd: Fleetd,
     http: reqwest::Client,
+    clock: Arc<FakeClock>,
 }
 
 /// fleetd with the App's key, its git and API on the fake, and agent `pm`.
@@ -38,7 +40,8 @@ async fn world() -> World {
     let url = fake::serve(fake.clone()).await;
     let (data, creds) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     std::fs::write(creds.path().join("github-app.pem"), TEST_KEY).unwrap();
-    let mut o = crate::tests::options(data.path(), &Arc::default(), FEATURES);
+    let clock = Arc::new(FakeClock::default());
+    let mut o = crate::tests::options(data.path(), &clock, FEATURES);
     o.settings.github = Some(Config {
         app_id: 6_003_610,
         api_url: url.clone(),
@@ -59,7 +62,7 @@ async fn world() -> World {
     let text = "name = \"pm\"\nidentity = \"i\"\nmodel = \"m\"\nprovider.upstream = \"x\"\n";
     let add = json!({"op": "def_add", "agent": "pm", "text": text}).to_string();
     assert_eq!(ask(fleetd.socket(), &[&add]).await[0]["added"], true);
-    World { _dirs: (data, creds), fake, fleetd, http: reqwest::Client::new() }
+    World { _dirs: (data, creds), fake, fleetd, http: reqwest::Client::new(), clock }
 }
 
 /// One `daffy git` op's answer.
@@ -205,6 +208,9 @@ async fn a_failed_mint_is_503_and_a_bad_request_never_reaches_github() {
     assert!(text(&body).contains("cannot get a GitHub token for o/r"), "{}", text(&body));
     assert!(!text(&body).contains("ghs_") && !text(&body).contains("eyJ"), "{}", text(&body));
     w.fake.fail.store(false, Ordering::SeqCst);
+    // The failed mint is remembered for FAIL_TTL: let it elapse so the
+    // next request mints again.
+    w.clock.advance(FAIL_TTL);
     assert_eq!(git(&w, "GET", REFS, Vec::new()).await.0, 200, "a later good mint ends it");
 
     for (method, path) in [("GET", "/api/v3/user"), ("GET", "/o/r.git/HEAD"), ("PUT", REFS)] {

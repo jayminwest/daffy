@@ -53,8 +53,10 @@ Mint: a JWT (RS256, `iss` = the App ID, `iat` = now - 60 s, `exp` = now
 
 fleetd keeps tokens in memory, keyed by (repositories, permissions). A
 token with less than `github.refresh_before` (10 min) left is not used:
-the request mints a new one. Mints of one key are single-flight. A
-restart drops every token.
+the request mints a new one. Mints of one key are single-flight. A failed
+mint is remembered for 30 s for its scope: requests in that time get its
+error with no GitHub call and no `github_mint_failed` row. A restart drops
+every token and every remembered failure.
 
 | use | repositories | permissions |
 |---|---|---|
@@ -250,7 +252,7 @@ the agent.
 | Failure | Behavior |
 |---|---|
 | Key missing or unreadable at start | fleetd starts. Git 503, `github` calls `backend_failed`. Alert `github_app_no_key`: `no GitHub App key at /etc/daffy/github-app.pem. Copy it there (root, 0600) and restart fleetd.` |
-| Mint fails (401: wrong key or App id; 404: not installed; 5xx) | 503 / `backend_failed`, a `github_mint_failed` row, alert `github_app_down` once per outage with GitHub's status and message. |
+| Mint fails (401: wrong key or App id; 404: not installed; 5xx) | 503 / `backend_failed`, a `github_mint_failed` row per 30 s while it fails, alert `github_app_down` once per outage with GitHub's status and message. |
 | JWT refused for clock skew | As above; the alert adds `check the fleet VM's clock`. |
 | Repo not granted | 403: `daffy: <agent> has no git grant for <owner>/<repo>. On the fleet VM: daffy git grant <agent> <owner>/<repo>`. The relay's hint names the same command. |
 | Push to `main` | GitHub's `GH013` passes through; git prints its `remote:` lines. |
@@ -285,7 +287,7 @@ push, revoke, a failing mint (503, one alert) and the leak grep; the
   go through.
 - Given `refresh_before` = 2 min, then a request 1 min after a mint
   uses a new token. Ten requests at once make one mint. A mint that
-  gets 500 gives git 503 and one alert; a later good mint ends it.
+  gets 500 gives git 503 and one alert; a good mint 30 s later ends it.
 - Given a `github-app` backend, then MCP calls reach the fake with the
   bearer, and G1 records as before. After the tests, no journal line,
   `fleet.db` row or alert holds the test key or a token (grep).

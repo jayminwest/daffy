@@ -93,6 +93,16 @@ fn anything_but_ref_updates_is_invalid() {
     }
 }
 
+#[test]
+fn a_pkt_line_length_is_four_hex_digits_with_no_sign() {
+    // `usize::from_str_radix` alone reads `+000` as 0: a flush, not an
+    // error. The length is exactly four hex digits.
+    for bad in [&b"+000"[..], &b"+004"[..], &b"-004"[..]] {
+        let got = receive_pack_commands(bad);
+        assert!(matches!(got, Err(PackError::Invalid(_))), "{bad:?}: {got:?}");
+    }
+}
+
 fn grant_row(access: Access, revoked: bool) -> GrantRow {
     GrantRow {
         agent: "pm".into(),
