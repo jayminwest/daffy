@@ -85,6 +85,7 @@ shows the value and an example with a unit.
 | `compaction.idle_min_tokens` | integer | no | `core/compaction.md` |
 | `compaction.max_steps` | integer | no | `core/compaction.md` |
 | `compaction.max_failures` | integer | no | `core/compaction.md` |
+| `compaction.models` | table of integers | no | `core/compaction.md` |
 | `compaction.prompt` | string | no | `core/compaction.md` |
 | `limits.tool_output_lines` | integer | no | `core/log.md` |
 | `limits.tool_output_bytes` | size | no | `core/log.md` |
@@ -155,11 +156,15 @@ provider that serves it.
   `children.max_subsessions` and `children.max_subagents` cannot raise
   the parent's: the caps are per VM (A21). A limit or cap it leaves out
   takes its default capped at the parent's value (`core/children.md`,
-  "Subset").
+  "Subset"). The parent's `compaction.models` windows of the models it
+  may use are written into its text, so its thresholds scale under its own
+  model's window (`core/compaction.md`, "Model windows").
 - **Subsession.** No definition file. It runs on its parent's
-  definition at the start step, with the spawn's `tools` and `model`, and
+  definition at the start step, with the spawn's `tools` and `model`,
   `provider.upstream` set to the parent's upstream for that model
-  (`core/children.md`, "Tools" and "Model").
+  (`core/children.md`, "Tools" and "Model"), and the `compaction.models`
+  windows of the models it runs on, so it compacts under its own model's
+  window (`core/compaction.md`, "Model windows").
 - **`children.models`.** Unset means the agent's own `model` only (A23).
   `subset` and the spawn tools read it.
 - **`children.upstreams`.** `<model> = <upstream>` for a child model that

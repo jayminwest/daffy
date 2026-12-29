@@ -240,3 +240,37 @@ fn a_subsession_runs_on_the_parents_definition_with_the_spawns_tools_and_model()
     let err = definition("name = 3", &s, &tools, None).unwrap_err();
     assert_eq!(err[0].field, "name", "{err:?}");
 }
+
+#[test]
+fn a_subsession_on_a_smaller_window_model_compacts_before_its_window() {
+    // core/compaction.md, "Model windows": the parent's thresholds are not
+    // the child's when the child's model has a smaller window.
+    let parent = def_text(
+        "[compaction.models]\n\"cheap\" = 200000\n\
+         [children]\nmodels = [\"cheap\"]\nresult_max = 900",
+    );
+    let s = spawn(Seq(12), ChildContext::Fresh);
+    let text = definition(&parent, &s, &["read".to_owned()], None).unwrap();
+    let d = parse(&text);
+    assert_eq!((d.compaction.max_tokens, d.compaction.compact_at), (60_000, 53_400));
+    assert_eq!(d.compaction.keep_tokens, 4_000);
+    assert!(d.compaction.compact_at < 200_000, "it compacts before the model's window");
+    let p = parse(&parent);
+    assert_eq!((p.compaction.max_tokens, p.compaction.compact_at), (300_000, 267_000));
+}
+
+#[test]
+fn a_subsession_drops_the_windows_of_models_it_does_not_run_on() {
+    // The parent's own model is not the child's, and a window for a model
+    // the child cannot name is not valid in its definition.
+    let parent = def_text(
+        "[compaction.models]\n\"m\" = 1000000\n\"cheap\" = 200000\n\
+         [children]\nmodels = [\"cheap\"]",
+    );
+    let s = spawn(Seq(12), ChildContext::Fresh);
+    let text = definition(&parent, &s, &["read".to_owned()], None).unwrap();
+    let d = parse(&text);
+    assert_eq!(d.compaction.models.len(), 1);
+    assert!(d.compaction.models.contains_key("cheap"), "{:?}", d.compaction.models);
+    assert_eq!((d.compaction.max_tokens, d.compaction.compact_at), (60_000, 53_400));
+}

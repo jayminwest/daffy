@@ -67,6 +67,7 @@ const FIELDS: &[&str] = &[
     "compaction.idle_min_tokens",
     "compaction.max_steps",
     "compaction.max_failures",
+    "compaction.models",
     "compaction.prompt",
     "limits.tool_output_lines",
     "limits.tool_output_bytes",

@@ -388,6 +388,28 @@ fn should_compact_checks_model_switch_then_operator_then_threshold() {
 }
 
 #[test]
+fn a_declared_window_compacts_the_context_before_the_model_rejects_it() {
+    // core/compaction.md, "Model windows": a window scales the thresholds
+    // under it, so Threshold fires before the provider rejects a request
+    // that the parent's 267000 would have let through.
+    let mut fx = Fx::new();
+    let narrow = parse(&def_text("[compaction.models]\n\"m\" = 200000"));
+    assert_eq!((narrow.compaction.max_tokens, narrow.compaction.compact_at), (60_000, 53_400));
+    let same = now_prefix(&fx);
+    turn(&mut fx, 1);
+    fx.model_used(Outcome::Ok, said("big"), Usage { input_tokens: 120_000, ..Usage::default() });
+    assert_eq!(
+        should_compact(&fx.store, &narrow, &same, false).unwrap(),
+        Some(CompactionReason::Threshold)
+    );
+    assert_eq!(
+        should_compact(&fx.store, &fx.def, &same, false).unwrap(),
+        None,
+        "a model with no declared window keeps the parent's threshold"
+    );
+}
+
+#[test]
 fn a_model_switch_moves_the_head_to_compaction_started() {
     let mut fx = Fx::new();
     turn(&mut fx, 1);

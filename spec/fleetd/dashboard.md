@@ -260,6 +260,7 @@ part of the loop the field changes, not the file that owns it.
 | `compaction.idle_min_tokens` | Context |
 | `compaction.max_steps` | Context |
 | `compaction.max_failures` | Context |
+| `compaction.models` | Context |
 | `compaction.prompt` | Context |
 | `limits.tool_output_lines` | Tools |
 | `limits.tool_output_bytes` | Tools |
