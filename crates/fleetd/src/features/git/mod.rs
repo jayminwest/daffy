@@ -12,6 +12,8 @@
 //!   the agent's git is refused.
 
 mod body;
+#[cfg(test)]
+mod idle_tests;
 mod proxy;
 #[cfg(test)]
 mod tests;

@@ -151,6 +151,7 @@ bullet with the area in bold.
 - **agentd**: an operator pause or `daffy kill` ends a model call's retry wait during an upstream outage at once, so no try starts after the pause and the agent reruns the step, with the same step and attempt, when it resumes. (daffy-da8542)
 - **Dashboard**: the Inbox page's "Received per day" and the Trigger page's "Inbox items per day" have a `show table` again: a row a day with its total and its sources, largest first, so it fits a phone. A chart table of more than four series takes this form everywhere (Events per day, by actor, too). (daffy-f7bdae)
 - **Procedures**: a run resumed (or cancelled and resumed) while fleetd was still making the VM of its previous pass no longer sticks in `starting` with no VM; it stays queued and gets its next pass. (daffy-3992a7)
+- **fleetd**: a push whose upload takes longer than 10 minutes while its bytes keep moving no longer fails with a 502 (`GitHub unreachable`): the 10-minute bound is on a stream that goes silent, not on the whole upload, so a large push over a slow link goes on. A peer that stops is still cut, with the same 502 and its line in the journal, and `agentd git-relay` keeps the same bound. (daffy-e0659f)
 - NixOS fleet role: fleetd starts when the GitHub App key file or the
   procedures' registry credential file (`daffy.fleet.proc.registryAuth`) is
   missing. It used to fail at systemd's credentials step and restart without

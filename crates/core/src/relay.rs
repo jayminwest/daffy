@@ -6,7 +6,14 @@
 //! below; each owns its IO: the listener, the upstream request and the
 //! headers.
 
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
+
+use tokio::time::{Instant, Sleep, sleep};
 
 /// Request headers that go upstream, lowercase. The rest are dropped,
 /// `Host`, `Authorization`, `Cookie` and `Proxy-*` with them.
@@ -25,6 +32,97 @@ pub const UPLOAD: u64 = 2 << 30;
 /// How long a connection may wait with no byte either way before it is
 /// closed. Generous: the upstream may think a while over a large push.
 pub const IDLE: Duration = Duration::from_secs(600);
+
+/// A streamed body's progress, for [`silent`]: each frame the body passes
+/// marks it, and the waiter starts its clock again on a new mark.
+#[derive(Clone, Debug, Default)]
+pub struct Progress(Arc<AtomicU64>);
+
+impl Progress {
+    /// A frame passed.
+    pub fn frame(&self) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// How many frames have passed.
+    #[must_use]
+    pub fn count(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+/// `fut`'s output, or the [`IDLE`] error once `idle` passed with no new
+/// frame of `progress` and no output: the bound on a request whose body
+/// streams, over the body and the wait for the answer alike
+/// (daffy-e0659f).
+///
+/// reqwest's `read_timeout` cannot serve: it is one deadline for the whole
+/// request body and the wait for the response headers together, so it cuts
+/// a slow push while its bytes still move. [`IDLE`] is a bound on silence,
+/// never on a total.
+///
+/// # Errors
+///
+/// The [`IDLE`] line, once `idle` passed with no new frame of `progress` and
+/// no output.
+pub async fn silent<F: Future>(
+    fut: F,
+    progress: &Progress,
+    idle: Duration,
+) -> Result<F::Output, String> {
+    let mut fut = std::pin::pin!(fut);
+    let mut timer = Box::pin(sleep(idle));
+    let mut seen = progress.count();
+    std::future::poll_fn(|cx| {
+        if let Poll::Ready(out) = fut.as_mut().poll(cx) {
+            return Poll::Ready(Ok(out));
+        }
+        let count = progress.count();
+        if count != seen {
+            seen = count;
+            timer.as_mut().reset(Instant::now() + idle);
+        }
+        if timer.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(Err(format!("no byte either way for {idle:?}")));
+        }
+        Poll::Pending
+    })
+    .await
+}
+
+/// The [`IDLE`] bound of one streamed body: the timer a body resets each
+/// time a frame passes, and the poll that ends the body once none has
+/// (daffy-e0659f).
+pub struct Silence {
+    limit: Duration,
+    timer: Option<Pin<Box<Sleep>>>,
+}
+
+impl Silence {
+    /// A bound of `limit` with no byte either way.
+    #[must_use]
+    pub const fn new(limit: Duration) -> Self {
+        Self { limit, timer: None }
+    }
+
+    /// `Some(error)` once `limit` passed with no frame; a frame resets it
+    /// ([`Silence::moved`]).
+    pub fn expired(&mut self, cx: &mut Context<'_>) -> Option<String> {
+        let limit = self.limit;
+        let timer = self.timer.get_or_insert_with(|| Box::pin(sleep(limit)));
+        if timer.as_mut().poll(cx).is_ready() {
+            return Some(format!("no byte either way for {limit:?}"));
+        }
+        None
+    }
+
+    /// A frame passed: the next `limit` starts now.
+    pub fn moved(&mut self) {
+        if let Some(timer) = self.timer.as_mut() {
+            timer.as_mut().reset(Instant::now() + self.limit);
+        }
+    }
+}
 
 /// How long a TCP and TLS connection to the upstream may take.
 pub const CONNECT: Duration = Duration::from_secs(10);

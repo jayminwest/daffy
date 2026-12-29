@@ -358,3 +358,123 @@ fn git_relay_refuses_a_listen_address_off_loopback_and_a_bad_upstream() {
     assert_eq!(code, crate::exit::USAGE, "{err}");
     assert!(err.starts_with("agentd: git-relay: --upstream https://h/x: "), "{err}");
 }
+
+/// The idle the tests below lower the relay to: long enough that a frame
+/// every [`EVERY`] is never silence, short enough to end a test fast.
+const SHORT: Duration = Duration::from_millis(200);
+
+/// How often a slow peer passes a frame.
+const EVERY: Duration = Duration::from_millis(50);
+
+/// An upstream that never answers, answers with one frame and no end, or
+/// sends eight frames 50 ms apart, by its path.
+async fn slowly(req: Request) -> Response {
+    let path = req.uri().path().to_owned();
+    let _ = axum::body::to_bytes(req.into_body(), usize::MAX).await;
+    if path.starts_with("/o/silent.git/") {
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        return (StatusCode::OK, "late").into_response();
+    }
+    let (tx, rx) = mpsc::channel(1);
+    let (frames, hold) = if path.starts_with("/o/stall.git/") {
+        (1, Duration::from_secs(30))
+    } else {
+        (8, Duration::ZERO)
+    };
+    tokio::spawn(async move {
+        for _ in 0..frames {
+            let _ = tx.send(Bytes::from_static(b"pack")).await;
+            tokio::time::sleep(EVERY).await;
+        }
+        tokio::time::sleep(hold).await;
+    });
+    (StatusCode::OK, Body::new(Chunks(rx))).into_response()
+}
+
+/// [`slowly`] on a free loopback port.
+async fn slow_upstream() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, Router::new().fallback(slowly)).await });
+    format!("http://{addr}")
+}
+
+/// A relay to `upstream` with [`SHORT`] bounds, for a direct `handle`.
+fn short_relay(upstream: &str) -> Arc<Relay> {
+    let sink: Sink = Arc::new(|_: &str| {});
+    let mut relay = Relay::new(upstream, AGENT, sink).unwrap();
+    relay.idle = SHORT;
+    Arc::new(relay)
+}
+
+/// One `POST` of `path` to `relay`, as git sends it.
+async fn push(relay: &Arc<Relay>, path: &str) -> Response {
+    let req = Request::builder()
+        .method("POST")
+        .uri(path)
+        .body(Body::from("0000"))
+        .expect("a request");
+    super::handle(State(relay.clone()), req).await
+}
+
+/// A push whose body takes longer than `IDLE` in all, a frame every
+/// [`EVERY`], still reaches the upstream: the bound is on silence, never
+/// on a total (daffy-e0659f).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_slower_than_idle_still_reaches_the_upstream() {
+    let fake = Fake::default();
+    let (relay, lines) = relay_with(&fake.serve().await, |r| r.idle = SHORT).await;
+    let (up, chunks) = mpsc::channel::<Bytes>(1);
+    let feed = tokio::spawn(async move {
+        for _ in 0..8 {
+            up.send(Bytes::from_static(b"pack")).await.unwrap();
+            tokio::time::sleep(EVERY).await;
+        }
+    });
+    let resp = reqwest::Client::new()
+        .post(format!("{relay}/o/r.git/git-receive-pack"))
+        .body(reqwest::Body::wrap(Chunks(chunks)))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK, "400 ms of upload over a 200 ms idle");
+    assert_eq!(resp.bytes().await.unwrap().len(), 32, "the echo of the whole body");
+    feed.await.unwrap();
+    let line = line(&lines, "POST o/r git-receive-pack").await;
+    assert!(line.starts_with("git-relay POST o/r git-receive-pack 200 32 32 "), "{line}");
+}
+
+/// A silent upstream is cut at `IDLE`, before its headers and in its body,
+/// while one that keeps sending goes on (daffy-e0659f). `handle` is called
+/// directly: the connection bound is the same short one here, and it would
+/// close git's side before the answer lands.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_silent_upstream_is_cut_at_idle_before_and_in_its_answer() {
+    let relay = short_relay(&slow_upstream().await);
+
+    let resp = push(&relay, "/o/silent.git/git-receive-pack").await;
+    assert_eq!(resp.status(), StatusCode::BAD_GATEWAY);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let body = String::from_utf8_lossy(&body).into_owned();
+    assert!(body.contains("no byte either way"), "{body}");
+
+    let resp = push(&relay, "/o/stall.git/git-receive-pack").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let mut body = resp.into_body();
+    let first = std::future::poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await;
+    assert!(first.is_some(), "the first frame came");
+    let cut = std::future::poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await;
+    let e = cut.expect("the body ends at the idle bound").expect_err("with an error");
+    assert!(e.to_string().contains("no byte either way"), "{e}");
+}
+
+/// An answer whose frames take longer than `IDLE` in all still comes
+/// through (daffy-e0659f).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_slower_than_idle_still_reaches_git() {
+    let relay = short_relay(&slow_upstream().await);
+    let resp = push(&relay, "/o/slow.git/git-receive-pack").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(body.len(), 32, "every frame came back");
+}
