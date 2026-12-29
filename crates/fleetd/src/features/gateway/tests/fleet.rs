@@ -3,6 +3,7 @@
 //! tools"): its row and catalog, the gateway's checks on its calls, and
 //! each tool's answer.
 
+use daffy_core::Clock;
 use daffy_core::children::ChildContext;
 use daffy_core::codemode::CallOutcome;
 use daffy_core::log::payloads::{ModelId, SubsessionStarted};

@@ -12,7 +12,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use base64::Engine as _;
-use daffy_core::FakeClock;
+use daffy_core::{Clock, FakeClock};
 use daffy_core::fleet::SOURCE_VM;
 use daffy_core::log::payloads::{AlertCode, AlertRaised};
 use daffy_core::log::{EventKind, NewEvent, Store};
