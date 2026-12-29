@@ -409,11 +409,8 @@ fn short_relay(upstream: &str) -> Arc<Relay> {
 
 /// One `POST` of `path` to `relay`, as git sends it.
 async fn push(relay: &Arc<Relay>, path: &str) -> Response {
-    let req = Request::builder()
-        .method("POST")
-        .uri(path)
-        .body(Body::from("0000"))
-        .expect("a request");
+    let req =
+        Request::builder().method("POST").uri(path).body(Body::from("0000")).expect("a request");
     super::handle(State(relay.clone()), req).await
 }
 
