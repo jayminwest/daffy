@@ -6,11 +6,8 @@
 use daffy_core::Clock;
 use daffy_core::children::ChildContext;
 use daffy_core::codemode::CallOutcome;
-<<<<<<< HEAD
-use daffy_core::log::payloads::{ModelId, SubsessionStarted};
-=======
 use daffy_core::fleet::auth::LoginRefused;
->>>>>>> a40a9b9 (feat(fleetd): add fleet.alerts and fleet.events built-in tools (daffy-42b09b))
+use daffy_core::log::payloads::{ModelId, SubsessionStarted};
 use daffy_core::procedure::journal::{Call, CallKind};
 
 use super::children::Child;
@@ -266,7 +263,6 @@ async fn a_run_s_script_reads_through_execute_and_never_edits_a_procedure() {
     w.fleetd.stop().await;
 }
 
-<<<<<<< HEAD
 /// A call of `agent` that `upstream` served, at `at`.
 fn served(w: &World, agent: &str, upstream: &str, at: i64) {
     w.fleetd
