@@ -578,7 +578,11 @@ Every core module builds on these. Reuse them; do not add parallel types.
   request bytes and cache breakpoints; the SSE join, the status-to-class
   map (`ProviderError::class`) and the upstream pin live here and nowhere
   else. Timeouts use tokio's timer, so tests run them on tokio's paused
-  clock. `ApiKey::take_from_env` reads and removes `OPENROUTER_API_KEY`.
+  clock: no event for `provider.idle_timeout` is `Transport`, and a call
+  still open at `provider.total_timeout` is `TotalTimeout`, whose phase says
+  whether its stream had started; that class is upstream fails, so
+  `limits.model_retries` bounds it. `ApiKey::take_from_env` reads and
+  removes `OPENROUTER_API_KEY`.
   `OpenRouter::new(cfg, None)` is the path through fleetd (M3): no
   `Authorization`, `x-daffy-step: <step_id>`, `x-daffy-attempt:
   <attempt>` (`Provider::call(req, step_id, attempt)`), and
