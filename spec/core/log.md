@@ -460,9 +460,11 @@ Two limits, by design:
 | `limits.tool_output_lines` | 2000 | line cap on one tool result, and on one inbox item body |
 | `limits.tool_output_bytes` | `50KB` | byte cap on one tool result, and on one inbox item body |
 | `limits.blob_threshold` | `4KB` | output over this size goes in `blobs` |
-| `limits.app_event_bytes` | `64KB` | byte cap on one `app_event` payload; a bigger one is refused, not cut |
-| `limits.app_event_index_bytes` | `8KB` | byte cap on one `app_event`'s text in the search index |
 | `limits.disk_alert` | 10% | free space on the `<data>` filesystem under which agentd raises `disk_low` |
+
+App-replica bounds (`limits.app_event_bytes` = `64KB`,
+`limits.app_event_index_bytes` = `8KB`) are fleetd/core settings rather
+than per-agent definition fields (`plans/self-hosted`, "The app bus").
 
 ## Not in scope
 
