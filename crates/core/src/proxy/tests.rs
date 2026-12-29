@@ -15,7 +15,9 @@ use tempfile::TempDir;
 
 use super::calls::{self, Call, End};
 use super::*;
-use crate::fleet::{Actor, AgentName, BASE, CommandQueued, FleetDb, definitions, procedures};
+use crate::fleet::{
+    Actor, AgentName, BASE, CommandQueued, FleetDb, definitions, procedures, supervision,
+};
 use crate::log::payloads::{
     AgentPaused, AgentResumed, CompactionCompleted, DefinitionLoaded, EffectPolicy, ModelId,
     ModelInput, Outcome, PauseBy, Prefix, StepCompleted, StepKind, StepOutput, StepStarted,
@@ -48,7 +50,7 @@ fn fx() -> Fx {
     std::fs::create_dir_all(dir.path().join(replica::DIR)).unwrap();
     let replica = Replica::create(&replica::file(dir.path(), "pm"), 1, clock.clone()).unwrap();
     let mut fleet = FleetDb::open(&dir.path().join("fleet.db"), clock.clone()).unwrap();
-    fleet.migrate(&[BASE, definitions::SCHEMA, SCHEMA]).unwrap();
+    fleet.migrate(&[BASE, definitions::SCHEMA, supervision::SCHEMA, SCHEMA]).unwrap();
     // A run's checks read its row and its procedure's caps.
     let procs = [procedures::SCHEMA, runs::SCHEMA, procedures::caps::SCHEMA];
     fleet.migrate(&procs).unwrap();
