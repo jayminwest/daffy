@@ -3,7 +3,7 @@
 //! parent's.
 
 use super::*;
-use crate::definition::{self, Definition};
+use crate::definition::{self, Definition, Reasoning};
 
 fn parse(text: &str) -> Definition {
     definition::parse(text).unwrap_or_else(|e| panic!("{}", definition::render(&e)))
@@ -179,6 +179,25 @@ fn a_subsession_gets_the_parents_tools_without_those_it_cannot_use() {
     assert_eq!(tools_for(&p, Some(&picked)).unwrap(), picked);
     let err = tools_for(&p, Some(&["read".into(), "edit".into()])).unwrap_err();
     assert!(err.starts_with("tools edit are not in your tools.enabled. Pick from: read,"), "{err}");
+}
+
+#[test]
+fn a_fork_keeps_the_parents_reasoning_level_and_fresh_takes_the_inputs_or_the_parents() {
+    let mut p = parent();
+    assert_eq!(reasoning_for(&p, ChildContext::Fork, None).unwrap(), None);
+    assert_eq!(reasoning_for(&p, ChildContext::Fresh, None).unwrap(), None);
+    let max = reasoning_for(&p, ChildContext::Fresh, Some(Reasoning::Max)).unwrap();
+    assert_eq!(max, Some(Reasoning::Max));
+    p.reasoning = Some(Reasoning::Low);
+    assert_eq!(reasoning_for(&p, ChildContext::Fork, None).unwrap(), None);
+    assert_eq!(reasoning_for(&p, ChildContext::Fresh, None).unwrap(), Some(Reasoning::Low));
+    assert_eq!(
+        reasoning_for(&p, ChildContext::Fresh, Some(Reasoning::High)).unwrap(),
+        Some(Reasoning::High)
+    );
+    let err = reasoning_for(&p, ChildContext::Fork, Some(Reasoning::High)).unwrap_err();
+    assert!(err.starts_with("a forked subsession keeps your reasoning level (low)"), "{err}");
+    assert!(err.contains("use context fresh"), "{err}");
 }
 
 #[test]

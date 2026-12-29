@@ -4,12 +4,16 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use daffy_core::fleet::SOURCE_VM;
-use daffy_core::log::payloads::{AgentResumed, PauseBy, SubagentStarted};
-use daffy_core::log::{EventKind, NewEvent, Store};
+use daffy_core::log::payloads::{
+    AgentResumed, DefinitionLoaded, EffectPolicy, ModelId, ModelInput, PauseBy, StepKind,
+    StepStarted, SubagentStarted,
+};
+use daffy_core::log::{EventKind, NewEvent, StepLink, Store};
 use daffy_core::replica::{After, batch};
-use daffy_core::{Clock, FakeClock};
+use daffy_core::{Clock, FakeClock, Hash, Seq};
 use serde_json::{Value, json};
 
 use super::options;
@@ -36,7 +40,14 @@ fn lead(tools: &str) -> String {
 
 /// A fleetd whose `agents` holds `pm` and `qa`.
 async fn fleetd(dir: &Path) -> crate::Fleetd {
-    let fleetd = crate::start(options(dir, &Arc::default(), features::FEATURES)).await.unwrap();
+    let clock: Arc<FakeClock> = Arc::default();
+    fleetd_at(dir, &clock).await
+}
+
+/// [`fleetd`] on `clock`: the clock a test advances to leave the 24 h
+/// budget window.
+async fn fleetd_at(dir: &Path, clock: &Arc<FakeClock>) -> crate::Fleetd {
+    let fleetd = crate::start(options(dir, clock, features::FEATURES)).await.unwrap();
     let add =
         |name: &str| json!({"op": "def_add", "agent": name, "text": parent(name)}).to_string();
     let added = ask(fleetd.socket(), &[&add("pm"), &add("qa")]).await;
@@ -260,5 +271,135 @@ async fn an_operators_command_to_a_subagent_reaches_only_its_poll() {
         assert_eq!(command(&fleetd, path, "pause").await["code"], code, "{path}");
     }
     assert_eq!(command(&fleetd, "pm/lead", "stop").await["code"], "invalid");
+    fleetd.stop().await;
+}
+
+/// The definition of `pm/lead`: its own $1 budget, and fleetd resumes it
+/// when that budget has room.
+fn lead_auto() -> &'static str {
+    "name = \"pm/lead\"\nidentity = \"You lead.\"\nmodel = \"m\"\nprovider.upstream = \"x\"\n\
+     operator.address = \"parent\"\nchannels.enabled = [\"parent\"]\n\
+     tools.enabled = [\"read\"]\nlimits.daily_cost = \"1\"\n\
+     limits.budget_resume = \"auto\"\nchildren.models = [\"m\"]\n"
+}
+
+/// A model call body that the definitions of `pm` and `pm/lead` admit.
+fn model_body() -> Vec<u8> {
+    json!({
+        "model": "m",
+        "max_tokens": 1000,
+        "stream": true,
+        "provider": {"order": ["x"], "allow_fallbacks": false},
+    })
+    .to_string()
+    .into_bytes()
+}
+
+/// The log of subagent `pm/lead`: its definition loaded, a model step for
+/// `bytes`, and a resume. The step's seq.
+fn child_log(dir: &Path, text: &str, bytes: &[u8], clock: &Arc<FakeClock>) -> (Store, Seq) {
+    let file = dir.join("pm-lead.agent.db");
+    let c: Arc<dyn Clock> = clock.clone();
+    let mut store = Store::create_child(&file, "pm/lead", "pm", c).unwrap();
+    let loaded = DefinitionLoaded { version: "v1".into(), text: text.to_owned() };
+    store.append(NewEvent::new(EventKind::DefinitionLoaded(loaded))).unwrap();
+    let input = ModelInput {
+        model: ModelId("m".into()),
+        reasoning: None,
+        request_hash: Hash::of(bytes),
+        bytes: bytes.len() as u64,
+    };
+    let started = StepStarted {
+        kind: StepKind::Model,
+        input: serde_json::to_value(input).unwrap(),
+        policy: EffectPolicy::Rerun,
+        attempt: 1,
+    };
+    let event = NewEvent::new(EventKind::StepStarted(started)).step(StepLink::This);
+    let step = store.append(event).unwrap();
+    let resumed = EventKind::AgentResumed(AgentResumed { by: PauseBy::Operator });
+    store.append(NewEvent::new(resumed)).unwrap();
+    (store, step)
+}
+
+/// Records a finished model call of `path` that cost `micros`, as the
+/// proxy's `model_calls` row does.
+fn spend(fleetd: &crate::Fleetd, path: &str, micros: i64) {
+    let now = fleetd.fleet().clock().now().as_millis();
+    let insert = |db: &mut daffy_core::fleet::FleetDb| {
+        db.db().execute(
+            "INSERT INTO model_calls (agent, step_id, started_at, duration_ms, model,
+             request_hash, bytes, status, cost_micros)
+             VALUES (?1, 1, ?2, 0, 'm', 'h', 1, 200, ?3)",
+            rusqlite::params![path, now, micros],
+        )?;
+        Ok(())
+    };
+    fleetd.fleet().write(insert).unwrap();
+}
+
+/// How many budget waits `path` has in `fleet.db`.
+fn waiting(fleetd: &crate::Fleetd, path: &str) -> i64 {
+    let db = fleetd.fleet().reader().unwrap();
+    db.db()
+        .query_row("SELECT COUNT(*) FROM budget_waits WHERE agent = ?1", [path], |r| r.get(0))
+        .unwrap()
+}
+
+/// `POST /v1/messages` as VM `pm` for `path`, model step `step`.
+async fn call(fleetd: &crate::Fleetd, path: &str, step: Seq, bytes: &[u8]) -> (u16, Value) {
+    let url = format!("http://{}/v1/messages", fleetd.agent_addr());
+    let req = reqwest::Client::new()
+        .post(url)
+        .header(SOURCE_VM, "pm")
+        .header(AGENT, path)
+        .header("x-daffy-step", step.get())
+        .header("content-type", "application/json");
+    answer(req.body(bytes.to_vec())).await
+}
+
+/// `GET /v1/control?wait=<seconds>` of VM pm with `x-daffy-agent: path`:
+/// 200 the commands queued for it, 204 when none came.
+async fn poll(fleetd: &crate::Fleetd, path: &str, wait: u64) -> (u16, Value) {
+    let url = format!("http://{}/v1/control?after=0&wait={wait}", fleetd.agent_addr());
+    answer(reqwest::Client::new().get(url).header(SOURCE_VM, "pm").header(AGENT, path)).await
+}
+
+// fleetd/model-proxy.md, "Budget waits", through the subagent's command
+// long-poll (daffy-b9ceed): a refused call waits under pm/lead, the 24 h
+// window gives it room, and the resume reaches pm/lead's poll, not pm's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_budget_resume_reaches_the_waiting_subagents_poll_and_not_its_parents() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock: Arc<FakeClock> = Arc::default();
+    let fleetd = fleetd_at(dir.path(), &clock).await;
+    let text = lead_auto();
+    let (status, body) = put(&fleetd, "pm", "pm", "lead", text).await;
+    assert_eq!((status, body["version"].as_u64()), (200, Some(1)), "{body}");
+    let mut pm = log(dir.path(), "pm", None, &clock);
+    let started = SubagentStarted { name: "lead".into(), definition: "1".into() };
+    pm.append(NewEvent::new(EventKind::SubagentStarted(started))).unwrap();
+    assert_eq!(push(&fleetd, "pm", &pm).await.0, 200);
+    let bytes = model_body();
+    let (lead_log, step) = child_log(dir.path(), text, &bytes, &clock);
+    assert_eq!(push(&fleetd, "pm/lead", &lead_log).await.0, 200);
+
+    spend(&fleetd, "pm/lead", 2_000_000);
+    let (status, body) = call(&fleetd, "pm/lead", step, &bytes).await;
+    assert_eq!((status, body["error"]["code"].as_str()), (403, Some("budget")), "{body}");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(message.contains("agent pm/lead spent $2.00"), "{message}");
+    assert!(message.contains("budget_resume = \"auto\""), "{message}");
+    assert_eq!(waiting(&fleetd, "pm/lead"), 1, "pm/lead waits for room");
+
+    clock.advance(Duration::from_hours(24));
+    // The budget task looks every 500 ms; a loaded host can take seconds.
+    let (status, cmds) = poll(&fleetd, "pm/lead", 30).await;
+    assert_eq!(status, 200, "{cmds}");
+    let got = (cmds[0]["agent"].as_str(), cmds[0]["op"].as_str(), cmds[0]["reason"].as_str());
+    assert_eq!(got, (Some("pm/lead"), Some("resume"), Some("budget has room")));
+    assert_eq!(cmds[0]["by"], "fleetd");
+    assert_eq!(waiting(&fleetd, "pm/lead"), 0, "the wait is over");
+    assert_eq!(control(&fleetd, "pm").await.0, 204, "not the parent's");
     fleetd.stop().await;
 }

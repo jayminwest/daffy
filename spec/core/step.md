@@ -92,7 +92,7 @@ class is in `core/provider.md`, "Errors".
 | upstream down | The provider is overloaded or failing (`decisions.md`, O26). The step stays in flight. agentd retries with the same backoff and no limit; a `retry-after` sets the next wait, up to the ceiling. After `limits.upstream_wait`, agentd raises `upstream_down` once per outage. No pause: the first `Ok` answer completes the step, and the agent goes on. |
 | refused | No retry. The step completes as `Blocked` with fleetd's reason. agentd pauses the agent with by `Fleetd` until fleetd sends resume. |
 | upstream fails | An answer that waiting does not fix: a response from an upstream other than the pin, a status that no other class names, or a call that ran past `provider.total_timeout` (`core/provider.md`, "Streaming"). Retry with the same backoff, at most `limits.model_retries` times. Then the step completes as `Error`, and agentd pauses the agent with by `Agentd`. For a total timeout, the error and the `paused` alert name `provider.total_timeout`, so the operator raises it or looks at the model's speed. |
-| rejected | No retry. The step completes as `Error`, and agentd pauses the agent with by `Agentd`. A rejected request is a bug in agentd, a context that the provider refuses (`core/compaction.md`, "Emergency"), or a definition field that the model does not take: when the refusal names `thinking`, the `paused` alert points at the definition's `thinking` field, which is the provider's and depends on the model (`core/context.md`). |
+| rejected | No retry. The step completes as `Error`, and agentd pauses the agent with by `Agentd`. A rejected request is a bug in agentd, a context that the provider refuses (`core/compaction.md`, "Emergency"), or a definition field that the model does not take: when the refusal names `thinking`, the `paused` alert points at the definition's `thinking` field, which is the provider's and depends on the model (`core/context.md`); when it names `output_config` or `effort`, at the definition's `reasoning` field. |
 
 An outage of a class runs from its first failed call to the next call
 that ends in another way. So a call of another class ends it, and a
@@ -271,6 +271,8 @@ Updates use the crash path. Background jobs thus survive a deploy.
 - Given a poisoned model step, then the agent is paused.
 - Given a rejected model call whose refusal names `thinking`, then the
   `paused` alert points at the definition's `thinking` field.
+- Given a rejected model call whose refusal names `output_config`, then the
+  `paused` alert points at the definition's `reasoning` field.
 - Given a poisoned `codemode` step with calls 2 and 3 started and not
   completed, then each gets `gateway_call_completed{unknown}` before the
   step's `step_poisoned` and `step_completed`.

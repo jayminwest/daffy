@@ -9,7 +9,7 @@ use serde_json::{Value as Json, json};
 
 use super::ChildContext;
 use crate::context::{self, ContextError, ContextFn, EMPTY_HANDOFF, EMPTY_STATE, Parts, Render};
-use crate::definition::Definition;
+use crate::definition::{Definition, Reasoning};
 use crate::log::payloads::{AlertRaised, ModelId, Prefix, StepKind};
 use crate::log::{EventKind, LogError, Store};
 use crate::plugin::PluginRun;
@@ -28,6 +28,9 @@ pub struct Spawn<'a> {
     /// The model of a `fresh` subsession ([`model_for`](super::model_for));
     /// a fork has the parent's.
     pub model: &'a str,
+    /// The reasoning level of a `fresh` subsession
+    /// ([`reasoning_for`](super::reasoning_for)); a fork has the parent's.
+    pub reasoning: Option<Reasoning>,
 }
 
 /// The request prefix a subsession starts from: its first request is
@@ -37,6 +40,9 @@ pub struct Seed {
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<Json>,
+    /// How hard the model reasons (`core/context.md`). `None`: no level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<Reasoning>,
     /// `5m` or `1h`.
     pub cache_ttl: String,
     /// The three system blocks, as sent.
@@ -137,6 +143,7 @@ pub fn seed(
             let seed = Seed {
                 model: req.model,
                 thinking: Some(req.thinking).filter(|t| !t.is_null()),
+                reasoning: req.reasoning,
                 cache_ttl: req.cache_ttl.as_str().to_owned(),
                 identity: req.system.identity().to_owned(),
                 state: req.system.state().to_owned(),
@@ -155,6 +162,7 @@ pub fn seed(
             let mut seed = Seed {
                 model: spawn.model.to_owned(),
                 thinking: def.thinking.clone(),
+                reasoning: spawn.reasoning,
                 cache_ttl: ttl.as_str().to_owned(),
                 identity: compaction::identity(def, None),
                 state: EMPTY_STATE.to_owned(),
@@ -209,6 +217,7 @@ impl Seed {
             model: ModelId(self.model.clone()),
             upstream: None,
             thinking: self.thinking.clone(),
+            reasoning: self.reasoning,
             cache_ttl: self.cache_ttl.clone(),
             identity: self.identity.clone(),
             tools: self.tools.clone(),
@@ -251,6 +260,7 @@ impl Seed {
             model: self.model.clone(),
             max_tokens,
             thinking: self.thinking.clone().unwrap_or(Json::Null),
+            reasoning: self.reasoning,
             system: match &self.system {
                 Some(blocks) => System { blocks: blocks.clone() },
                 None => {

@@ -9,7 +9,7 @@ use daffy_core::children::subagent::{self, Subagent};
 use daffy_core::children::subsession::Summary;
 use daffy_core::children::{self, ChildContext, Spawn, subsession};
 use daffy_core::context::ContextFn;
-use daffy_core::definition::{self, Definition};
+use daffy_core::definition::{self, Definition, Reasoning};
 use daffy_core::log::payloads::{ModelId, SubagentEnded, SubsessionStarted};
 use daffy_core::log::{EventKind, NewEvent, StepLink, Store};
 use daffy_core::timefmt::{Zone, both};
@@ -98,6 +98,7 @@ struct SpawnInput {
     context: ChildContext,
     tools: Option<Vec<String>>,
     model: Option<String>,
+    reasoning: Option<Reasoning>,
     worktree: Option<bool>,
 }
 
@@ -122,6 +123,7 @@ impl Tool for SpawnSubsession {
                     "context": {"type": "string", "enum": ["fork", "fresh"], "description": "fork: it starts from your context and your model (cheap: the cache serves it). fresh: it starts from your definition only."},
                     "tools": {"type": "array", "items": {"type": "string"}, "description": "Its tools: some of yours. Default: yours, without the ones a subsession cannot use."},
                     "model": {"type": "string", "description": "With fresh only: one of your children.models (default: the first)."},
+                    "reasoning": {"type": "string", "enum": ["low", "medium", "high", "max"], "description": "With fresh only: how hard the model reasons, one of low, medium, high or max (default: your definition's). A fork keeps yours."},
                     "worktree": {"type": "boolean", "description": "true: it works in its own git worktree of tools.workdir on a new branch. false: it shares your tools.workdir. Default: children.worktree."}
                 },
                 "required": ["task", "context"],
@@ -139,6 +141,8 @@ impl Tool for SpawnSubsession {
         let tools = children::tools_for(&kit.def, input.tools.as_deref()).map_err(ToolError)?;
         let model = children::model_for(&kit.def, input.context, input.model.as_deref())
             .map_err(ToolError)?;
+        let reasoning =
+            children::reasoning_for(&kit.def, input.context, input.reasoning).map_err(ToolError)?;
         let parent = kit.parent()?;
         let path = path_of(&parent, ctx.step_id).map_err(ToolError)?;
         let unit = path.unit().ok_or_else(|| ToolError(format!("{path} has no unit")))?;
@@ -158,6 +162,7 @@ impl Tool for SpawnSubsession {
             task: &input.task,
             context: input.context,
             model: &model,
+            reasoning,
         };
         let (seed, alert) =
             children::seed(&lock(&kit.store), &kit.def, &spawn, kit.context.as_ref())

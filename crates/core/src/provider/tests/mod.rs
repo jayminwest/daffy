@@ -9,6 +9,7 @@ use serde_json::{Value as Json, json};
 
 use super::*;
 use crate::Seq;
+use crate::definition::Reasoning;
 use std::time::Duration;
 
 pub(super) fn cfg() -> ProviderConfig {
@@ -29,6 +30,7 @@ pub(super) fn request(messages: Vec<Message>) -> Request {
         upstream: None,
         max_tokens: 1024,
         thinking: json!({"type": "enabled", "budget_tokens": 512}),
+        reasoning: None,
         system: System::new(
             "You are pm.".into(),
             "(state.md is empty)".into(),
@@ -96,6 +98,48 @@ fn cache_control_is_only_on_the_three_breakpoints() {
     assert_eq!(b["system"][2]["cache_control"], want);
     assert_eq!(b["messages"][2]["content"][0]["cache_control"], want);
     assert_eq!(b.get("cache_control"), None);
+}
+
+#[test]
+fn a_reasoning_level_is_the_requests_effort_level() {
+    let mut req = request(vec![user("hi")]);
+    assert_eq!(body(&req).get("output_config"), None);
+    req.reasoning = Some(Reasoning::High);
+    let b = body(&req);
+    assert_eq!(b["output_config"], json!({"effort": "high"}));
+    // In wire order, after `thinking` and before `system`.
+    let bytes = String::from_utf8(serialize(&req, &cfg())).unwrap();
+    let at = |k: &str| bytes.find(&format!("\"{k}\":")).unwrap();
+    assert!(at("thinking") < at("output_config") && at("output_config") < at("system"), "{bytes}");
+    // Every level goes out as its own name.
+    for level in Reasoning::LEVELS {
+        req.reasoning = Some(level);
+        assert_eq!(body(&req)["output_config"]["effort"], json!(level.as_str()));
+    }
+}
+
+#[test]
+fn no_reasoning_level_leaves_the_bytes_as_they_were() {
+    let req = request(vec![user("hi")]);
+    let bytes = String::from_utf8(serialize(&req, &cfg())).unwrap();
+    assert!(!bytes.contains("output_config"), "{bytes}");
+    let keys = [
+        "model",
+        "max_tokens",
+        "thinking",
+        "system",
+        "tools",
+        "messages",
+        "stream",
+        "provider",
+        "session_id",
+    ];
+    let mut after = None;
+    for key in keys {
+        let at = bytes.find(&format!("\"{key}\":")).unwrap();
+        assert!(after.is_none_or(|a| a < at), "{key}: {bytes}");
+        after = Some(at);
+    }
 }
 
 #[test]

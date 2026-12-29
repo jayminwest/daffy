@@ -19,11 +19,8 @@ use serde_json::{Value, json};
 
 use super::{Sup, watch};
 use crate::blocking;
-use crate::exe_api::{ExecError, SW};
+use crate::exe_api::{ExecError, SUDO, SW};
 use crate::fleet::error_body;
-
-/// sudo on the agent VM: exe.dev's exec shell has no NixOS `PATH`.
-const SUDO: &str = "/run/wrappers/bin/sudo";
 
 /// The units of `agent`'s children (`agentd/vm.md`, "Units"): a kill stops
 /// them with agentd (A13). A start starts agentd only, which starts its

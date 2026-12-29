@@ -16,6 +16,7 @@ use crate::{Clock, FakeClock, Timestamp};
 mod agent_scope;
 mod backlog;
 mod children;
+mod fold;
 mod folding;
 mod listing;
 mod operator;

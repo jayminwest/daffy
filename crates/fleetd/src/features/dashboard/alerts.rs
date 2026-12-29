@@ -5,7 +5,9 @@
 //!   by path and code ([`fold`]), newest first, with a descendant's budget
 //!   alert folded into its ancestor's row (daffy-aaf7d5) and an Ack button
 //!   each (`forms::ack_ids`); on a phone (`phone`) the codes' counts
-//!   ([`by_code`]).
+//!   ([`by_code`]). While a fleet outage alert is open, each agent's
+//!   `agent_down`, `replication_lag` and `channel_down` fold under it
+//!   (daffy-3666cd).
 //! - Alerts page (`lists`): its rows take [`agent_cell`] and [`cell_text`].
 //!
 //! Both tables write a row alike: red (`bad`) while open, its time as
@@ -13,15 +15,14 @@
 //! - Agent page (`agent`): [`boxes`], one compact box per open alert; a
 //!   poisoned step's has "Clear poisoned step".
 
-use daffy_core::Timestamp;
+use std::cmp::Reverse;
+
 use daffy_core::fleet::supervision::acks::Open;
+use daffy_core::fleet::supervision::alerts::{FLEET_SILENT, FOLDED, OUTAGE};
 use daffy_core::fleet::supervision::folding;
 use daffy_core::fleet::supervision::poisoned::PoisonedStep;
 use daffy_core::timefmt::{self, Zone};
-
-use std::cmp::Reverse;
-
-use daffy_core::Seq;
+use daffy_core::{Seq, Timestamp};
 
 use super::forms;
 use super::lists::when_html;
@@ -55,13 +56,34 @@ pub(super) struct Fold<'a> {
     /// row's id.
     pub newest: &'a Open,
     /// Every one folded in, the path's own first: what its Ack
-    /// acknowledges.
+    /// acknowledges, and the alerts folded under it (its `folded`) too.
     pub seqs: Vec<Seq>,
+    /// How many have this agent and code; the alerts folded under it are
+    /// counted in `folded`, not here.
+    pub count: usize,
+    /// The agent alerts folded under it, by code and count, the most first
+    /// (daffy-3666cd).
+    pub folded: Vec<(&'a str, usize)>,
+}
+
+impl<'a> Fold<'a> {
+    /// One alert's fold.
+    fn of(o: &'a Open) -> Self {
+        Self { newest: o, seqs: vec![o.seq], count: 1, folded: Vec::new() }
+    }
+
+    /// How many alerts are folded under it.
+    #[must_use]
+    pub fn folded_count(&self) -> usize {
+        self.folded.iter().map(|(_, n)| n).sum()
+    }
 }
 
 /// `open` folded by path and code, the newest fold first; a descendant
 /// path's budget alert folds into its ancestor's fold of the same code
-/// ([`merge`]; daffy-aaf7d5).
+/// ([`merge`]; daffy-aaf7d5), and while a fleet outage alert is open, each
+/// agent's `agent_down`, `replication_lag` and `channel_down` fold under it
+/// ([`under_outage`]; daffy-3666cd).
 pub(super) fn fold(open: &[Open]) -> Vec<Fold<'_>> {
     let mut by: Vec<&Open> = open.iter().collect();
     by.sort_by_key(|o| Reverse((o.ts, o.seq)));
@@ -71,10 +93,14 @@ pub(super) fn fold(open: &[Open]) -> Vec<Fold<'_>> {
             |f: &&mut Fold<'_>| f.newest.agent == o.agent && f.newest.alert.code == o.alert.code;
         match folds.iter_mut().find(same) {
             Some(f) => f.seqs.push(o.seq),
-            None => folds.push(Fold { newest: o, seqs: vec![o.seq] }),
+            None => folds.push(Fold::of(o)),
         }
     }
-    merge(folds)
+    let mut folds = merge(folds);
+    for f in &mut folds {
+        f.count = f.seqs.len();
+    }
+    under_outage(folds)
 }
 
 /// One fold per path and code in `folds`, with each descendant path's
@@ -120,6 +146,35 @@ fn root(keys: &[(&str, &str)], i: usize) -> usize {
         .unwrap_or(i)
 }
 
+/// Folds each agent's outage codes under an open fleet outage alert: one
+/// row for one outage, its Ack acknowledging them all (daffy-3666cd).
+fn under_outage(mut folds: Vec<Fold<'_>>) -> Vec<Fold<'_>> {
+    let Some(at) = folds.iter().position(is_outage) else { return folds };
+    let mut gone = vec![false; folds.len()];
+    let (mut seqs, mut beneath) = (Vec::new(), Vec::new());
+    for (i, f) in folds.iter().enumerate() {
+        let code = f.newest.alert.code.as_str();
+        if i == at || f.newest.agent.is_none() || !FOLDED.contains(&code) {
+            continue;
+        }
+        gone[i] = true;
+        seqs.extend(f.seqs.iter().copied());
+        match beneath.iter_mut().find(|(c, _)| *c == code) {
+            Some((_, n)) => *n += f.count,
+            None => beneath.push((code, f.count)),
+        }
+    }
+    if beneath.is_empty() {
+        return folds;
+    }
+    beneath.sort_by_key(|(_, n)| Reverse(*n));
+    let fleet = &mut folds[at];
+    fleet.seqs.extend(seqs);
+    fleet.seqs.sort_by_key(|s| Reverse(*s));
+    fleet.folded = beneath;
+    folds.into_iter().zip(gone).filter(|(_, gone)| !gone).map(|(f, _)| f).collect()
+}
+
 /// The codes of `open` with how many of each are open, the most first
 /// (then the first raised).
 pub(super) fn by_code(open: &[Open]) -> Vec<(&str, usize)> {
@@ -132,6 +187,24 @@ pub(super) fn by_code(open: &[Open]) -> Vec<(&str, usize)> {
     }
     by.sort_by_key(|(_, n)| Reverse(*n));
     by
+}
+
+/// Whether `f` is an open fleet outage alert: `exe_api_down`, or
+/// `fleet_silent` (daffy-3666cd).
+fn is_outage(f: &Fold<'_>) -> bool {
+    f.newest.agent.is_none()
+        && (f.newest.alert.code == OUTAGE || f.newest.alert.code == FLEET_SILENT)
+}
+
+/// `16 folded: agent_down ×4, replication_lag ×8, channel_down ×4.` under a
+/// fleet outage alert's text.
+fn folded_note(f: &Fold<'_>) -> String {
+    let codes: Vec<String> = f
+        .folded
+        .iter()
+        .map(|(code, n)| if *n > 1 { format!("{code} \u{d7}{n}") } else { (*code).to_owned() })
+        .collect();
+    format!("{} folded: {}.", f.folded_count(), codes.join(", "))
 }
 
 /// The agent an alert is about, linked to its page; `fleet` for none. A
@@ -156,15 +229,21 @@ fn raised(ts: Timestamp, now: Timestamp) -> Html {
 
 /// The Fleet page's open alerts (`open-alerts`), folded ([`fold`]),
 /// newest first: a table of Raised (the newest's), Agent, Code (`×3` for
-/// three), Text (the newest's) and an Ack button for them all that comes
-/// `back`; `None.` with none. A read-only operator has no Ack column
-/// (`fleetd/auth.md`, "Writes").
+/// three, `+16` for sixteen folded under it), Text (the newest's) and an
+/// Ack button for them all that comes `back`; `None.` with none. A
+/// read-only operator has no Ack column (`fleetd/auth.md`, "Writes").
 pub(super) fn open_table(open: &[Open], now: Timestamp, back: &str) -> Html {
     let rows = fold(open).into_iter().map(|f| {
         let o = f.newest;
+        let more = f.folded_count();
         let mut code = code_cell(&o.alert.code, true);
-        if f.seqs.len() > 1 {
-            code.push(&inline::tone(&format!(" \u{d7}{}", f.seqs.len()), Tone::Gray));
+        if f.count > 1 {
+            code.push(&inline::tone(&format!(" \u{d7}{}", f.count), Tone::Gray));
+        }
+        let mut text = cell_text(&o.alert.text);
+        if more > 0 {
+            code.push(&inline::tone(&format!(" +{more}"), Tone::Gray));
+            text.push(&inline::tone(&format!(" {}", folded_note(&f)), Tone::Gray));
         }
         Row::new()
             .id(format!("alert-{}", o.seq))
@@ -172,7 +251,7 @@ pub(super) fn open_table(open: &[Open], now: Timestamp, back: &str) -> Html {
             .cell(when_html(o.ts, now))
             .cell(agent_cell(o.agent.as_deref()))
             .cell(code)
-            .cell(cell_text(&o.alert.text))
+            .cell(text)
             .cell(forms::ack_ids(&f.seqs, back))
     });
     let mut table = Table::new(Some("open-alerts"))
@@ -398,5 +477,53 @@ mod tests {
         let child = [open(8, Some("pm/lead"), "poisoned", "x", Some(12))];
         let b = boxes("pm", &child, &[step(None)], Timestamp(60_000), "/agents/pm");
         assert!(b.contains("id=\"alert-8\"") && !b.contains("/clear"), "{b}");
+    }
+
+    /// The audit's group A: one exe.dev outage, one `exe_api_down`, and an
+    /// `agent_down`, a `replication_lag` and a `channel_down` per agent.
+    fn outage() -> Vec<Open> {
+        let at = |seq, ts, agent: Option<&str>, code: &str, text: &str| Open {
+            ts: Timestamp(ts),
+            ..open(seq, agent, code, text, None)
+        };
+        vec![
+            at(1, 1_000, None, "exe_api_down", "fleetd cannot reach daffy-exe-api"),
+            at(2, 2_000, Some("pm"), "agent_down", "ssh pm systemctl status agentd"),
+            at(3, 3_000, Some("ci"), "replication_lag", "no contact with fleetd"),
+            at(4, 4_000, Some("ci"), "channel_down", "channel slack is down"),
+            at(5, 5_000, Some("pm"), "budget", "over"),
+        ]
+    }
+
+    #[test]
+    fn a_fleet_outage_alert_folds_its_agents_own_under_it() {
+        let alerts = outage();
+        let folds = fold(&alerts);
+        let shape: Vec<(u64, usize, usize)> =
+            folds.iter().map(|f| (f.newest.seq.get(), f.count, f.folded_count())).collect();
+        assert_eq!(shape, [(5, 1, 0), (1, 1, 3)], "the budget stays its own row");
+        let fleet = &folds[1];
+        assert_eq!(fleet.seqs.len(), 4, "its Ack acknowledges the folded rows too");
+        let note = folded_note(fleet);
+        assert!(note.starts_with("3 folded: "), "{note}");
+        for code in ["agent_down", "replication_lag", "channel_down"] {
+            assert!(note.contains(code), "{note}");
+        }
+        let t = open_table(&alerts, Timestamp(6_000), "/").into_string();
+        assert_eq!(t.matches("<tr id=").count(), 2, "{t}");
+        assert!(t.contains(" +3</span>"), "{t}");
+        assert!(t.contains(">Ack 4</button>"), "{t}");
+        assert!(!t.contains("systemctl status agentd"), "the wrong step is folded: {t}");
+    }
+
+    #[test]
+    fn without_a_fleet_outage_alert_each_agents_alert_keeps_its_row() {
+        let alerts: Vec<Open> = outage().into_iter().filter(|o| o.seq != Seq(1)).collect();
+        let folds = fold(&alerts);
+        assert_eq!(folds.len(), 4);
+        assert!(folds.iter().all(|f| f.folded.is_empty()));
+        let t = open_table(&alerts, Timestamp(6_000), "/").into_string();
+        assert_eq!(t.matches("<tr id=").count(), 4, "{t}");
+        assert!(t.contains("systemctl status agentd"), "{t}");
     }
 }

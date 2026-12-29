@@ -32,6 +32,10 @@
 //!   burst ([`SUMMARY_MAX`] rows a summary, daffy-fd3dbb).
 //! - [`cursor`] is the push cursor and its lag: the rows past it that the
 //!   pusher has not handled, for `daffy fleet status` (daffy-21a89e).
+//! - While a fleet outage alert is open ([`OUTAGE`], [`FLEET_SILENT`]), an
+//!   agent's [`FOLDED`] code is recorded but not pushed: one outage is one
+//!   push, and `agent_down`'s `ssh … systemctl status agentd` is the wrong
+//!   step then (daffy-3666cd).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -42,6 +46,7 @@ use serde::Serialize;
 
 use super::super::procedures::notify::{PROC_FAILED, ProcPush};
 use super::super::{Actor, AgentName, Alert, FleetDb, FleetError, FleetKind, Result};
+pub use super::acks::{FLEET_SILENT, FOLDED, OUTAGE};
 use crate::units::format_duration;
 use crate::{Seq, Timestamp};
 
@@ -74,7 +79,8 @@ pub struct Due {
     /// A run's push title, in place of [`Due::title`]'s.
     pub heading: Option<String>,
     /// `false`: the same agent and code was pushed within `alert_quiet`,
-    /// the row is acked, or it is a procedure's failure.
+    /// the row is acked, it is a procedure's failure, or an open fleet
+    /// outage alert folds it under itself (daffy-3666cd).
     pub push: bool,
     /// The operator acked the row (`alert_acks`) before the pusher got to
     /// it: never pushed (daffy-fd3dbb).
@@ -381,6 +387,11 @@ fn row_after(db: &Connection, after: i64, quiet: Duration, now: Timestamp) -> Re
         )
         .optional()?;
     due.push &= pushed.is_none_or(|at| ts - at >= ms(quiet));
+    // One outage, one push: an open fleet outage alert covers its agents'
+    // own `agent_down` and the like, whose `ssh … systemctl status agentd`
+    // is the wrong step then. The rows stay open in `daffy fleet alerts`
+    // and the dashboard, folded under the fleet alert (daffy-3666cd).
+    due.push = due.push && !super::acks::folded_by_outage(db, due.agent.as_deref(), &due.code)?;
     Ok(Some(due))
 }
 
@@ -595,7 +606,8 @@ pub enum State {
     Rejected,
     /// notify took it.
     Pushed,
-    /// Coalesced by `supervision.alert_quiet`: not pushed, on purpose.
+    /// Not pushed, on purpose: coalesced by `supervision.alert_quiet`, or
+    /// folded under an open fleet outage alert (daffy-3666cd).
     Quiet,
     /// The operator acked it before the pusher got to it: never pushed
     /// (daffy-fd3dbb).

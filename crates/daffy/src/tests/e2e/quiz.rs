@@ -40,7 +40,7 @@ impl Identity {
         match self {
             // Fewer as the tools grow: the prefix keeps the size the fixtures
             // were recorded at, so their compactions fall where they did.
-            Self::Cached => 82,
+            Self::Cached => 80,
             Self::Short => 0,
         }
     }

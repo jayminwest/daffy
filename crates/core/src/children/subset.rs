@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use super::{ChildContext, ChildPath, Kind, permit_child};
-use crate::definition::{Definition, FieldError};
+use crate::definition::{Definition, FieldError, Reasoning};
 use crate::units::{Percent, Size, Usd, format_duration};
 
 /// A limit's value as `definition.toml` writes it.
@@ -263,6 +263,31 @@ pub fn tools_for(parent: &Definition, tools: Option<&[String]>) -> Result<Vec<St
             extra.join(", "),
             enabled.join(", ")
         ))
+    }
+}
+
+/// A subsession's reasoning level from the spawn input (A9): `fresh` uses
+/// the input's level, or the parent definition's; a `fork` keeps the
+/// parent's, since its context and its cache are the parent's.
+///
+/// # Errors
+///
+/// A `reasoning` with `fork`.
+pub fn reasoning_for(
+    parent: &Definition,
+    context: ChildContext,
+    reasoning: Option<Reasoning>,
+) -> Result<Option<Reasoning>, String> {
+    match (context, reasoning) {
+        (ChildContext::Fork, None) => Ok(None),
+        (ChildContext::Fork, Some(_)) => {
+            let level = parent.reasoning.map_or_else(|| "none".to_owned(), |r| r.to_string());
+            Err(format!(
+                "a forked subsession keeps your reasoning level ({level}): its context and \
+                 its cache belong to it. Leave reasoning out, or use context fresh."
+            ))
+        }
+        (ChildContext::Fresh, level) => Ok(level.or(parent.reasoning)),
     }
 }
 
