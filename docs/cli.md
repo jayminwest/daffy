@@ -31,11 +31,18 @@ Each agent command is one request on agentd's control socket.
 | `daffy pause [reason]...` | pauses the agent | `{seq}` |
 | `daffy resume` | resumes the agent | `{seq}` |
 | `daffy status` | prints the status, one `name: value` line per field | the status fields |
-| `daffy log [--since <seq>] [--kinds <k,...>] [--follow]` | prints events, one per line: `<HH:MM:SS>  <seq>  <kind>  <detail>`, in aligned columns (seq 7 wide, kind 22), the time in the definition's `timezone`. A date line `-- <YYYY-MM-DD> <weekday> --` goes before the first event and before the first event of each new day. `<detail>` is a one-line summary of the payload, at most 160 characters; `--json` has the whole event | `{events}`; a stream with `--follow` |
+| `daffy log [--since <seq>] [--kinds <k,...>] [--groups <g,...>] [--follow]` | prints events, one per line: `<HH:MM:SS>  <seq>  <kind>  <detail>`, in aligned columns (seq 7 wide, kind 22), the time in the definition's `timezone`. A date line `-- <YYYY-MM-DD> <weekday> --` goes before the first event and before the first event of each new day. `<detail>` is a one-line summary of the payload, at most 160 characters; `--json` has the whole event | `{events}`; a stream with `--follow` |
 | `daffy compact [--emergency] [reason]...` | asks for a compaction: at the next step boundary, or with `--emergency` now (the agent must be paused) | `{seq}` |
 | `daffy purge --reason <text>` | reads the text from stdin (one line; at a terminal it is not shown), then removes it from every event before the head and from the search index; the replica applies it. Prints `purged <n> events (events_purged at seq <seq>)` | `{seq, events}` |
 
 `send`, `pause`, `resume` and `compact` print nothing on success.
+
+`daffy log --kinds` and `--groups` keep only those events. A group is one of
+the groups of kinds the dashboard's log filter offers (`lifecycle`, `steps`,
+`gateway`, `trigger`, `context`, `children`, `app`, `other`); `--groups`
+takes several, comma-separated or repeated (`--group` is the same flag).
+Given both, the kinds are the union, each once. An unknown kind or group
+exits 5, and its hint lists the valid names.
 
 `daffy purge` never prints or logs the match text. A text that only the
 tail holds (the model's cached context) exits 4 with a hint to run `daffy

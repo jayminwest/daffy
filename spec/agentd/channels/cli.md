@@ -134,7 +134,7 @@ one socket request.
 | `daffy pause [reason]` | pauses the agent | `{seq}` |
 | `daffy resume` | resumes the agent | `{seq}` |
 | `daffy status` | prints the status | the status fields |
-| `daffy log [--since <seq>] [--follow] [--kinds <k,...>]` | prints events | events; a stream with `--follow` |
+| `daffy log [--since <seq>] [--follow] [--kinds <k,...>] [--groups <g,...>]` | prints events | events; a stream with `--follow` |
 | `daffy compact [--emergency] [reason]` | asks for a compaction | `{seq}` |
 | `daffy purge --reason <text>` | purges the text on stdin (one line, not echoed at a terminal) before the head (M3) | `{seq, events}` |
 
@@ -155,6 +155,11 @@ one socket request.
   and before the first event of each new day in that zone.
 - `follow` and `daffy log --json` lines are `{seq, ts, kind, v, source,
   step_id, payload}`, with the wire encoding of `core/log.md`.
+- `daffy log --groups` keeps the kinds of the groups the dashboard's log
+  filter bar offers (`core/log.md`, "each kind names its group":
+  `KindGroup`), several names comma-separated or repeated, `--group` the
+  same flag. Given `--kinds` too, the request's `kinds` are the union, each
+  once. An unknown group exits 5 and its hint lists the valid names.
 - `daffy compact --emergency` needs a paused agent. Else it exits with 4
   and a hint to run `daffy pause` first.
 - Error codes map from the socket's `code` field. `already paused` and `not

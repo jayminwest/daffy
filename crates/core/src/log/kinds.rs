@@ -168,6 +168,11 @@ impl KindGroup {
         }
     }
 
+    /// Every group's name, in [`Self::ALL`]'s order.
+    pub fn names() -> impl Iterator<Item = &'static str> {
+        Self::ALL.into_iter().map(Self::name)
+    }
+
     /// The group named `name` (as [`Self::name`] gives it).
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
@@ -339,6 +344,18 @@ mod tests {
             assert_eq!(KindGroup::parse(g.name()), Some(g));
         }
         assert_eq!(KindGroup::parse("Steps"), None);
+    }
+
+    #[test]
+    fn the_group_names_are_all_of_them_in_order_and_parse_back() {
+        let names: Vec<&str> = KindGroup::names().collect();
+        assert_eq!(
+            names,
+            ["lifecycle", "steps", "gateway", "trigger", "context", "children", "app", "other"]
+        );
+        for (name, group) in names.into_iter().zip(KindGroup::ALL) {
+            assert_eq!(KindGroup::parse(name), Some(group), "{name}");
+        }
     }
 
     #[test]
