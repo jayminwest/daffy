@@ -107,7 +107,7 @@ fn inbox(i: usize, at: Timestamp) -> NewEvent {
         "cli",
         "tool",
         "timer",
-        "slack:C0123456/1742.10",
+        "chat:dm/pm",
         "dashboard",
         "subsession:1001",
         "subagent:reviewer",
@@ -133,7 +133,7 @@ fn body(i: usize) -> String {
         return text;
     }
     format!(
-        "Reply in slack:C0EXAMPLE01/1796791710.768749 about \
+        "Reply in chat:daffy-ops-room/1796791710.768749 about \
          https://github.com/example/daffy/pull/{i}/files#diff-a1b2c3d4\n{text}"
     )
 }

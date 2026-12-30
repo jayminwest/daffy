@@ -6,7 +6,6 @@ use crate::fleet::{Actor, AgentName, BASE, DB, FleetDb, definitions};
 use crate::procedure::Target;
 use crate::procedure::journal::{Call as Reported, CallKind, Outcome, RunId};
 use crate::procedure::runs::{self, NewRun};
-use crate::slack::tables::{self as slack, App, AppState};
 use crate::{Clock, FakeClock, Seq, Timestamp};
 
 const PM_DEF: &str =
@@ -22,7 +21,7 @@ fn text(name: &str, extra: &str) -> String {
 fn db(dir: &std::path::Path) -> FleetDb {
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::default());
     let mut db = FleetDb::open(&dir.join(DB), clock).unwrap();
-    db.migrate(&[BASE, definitions::SCHEMA, SCHEMA, runs::SCHEMA, slack::SCHEMA]).unwrap();
+    db.migrate(&[BASE, definitions::SCHEMA, SCHEMA, runs::SCHEMA]).unwrap();
     definitions::add(&mut db, AgentName::parse("pm").unwrap(), PM_DEF, "operator", "").unwrap();
     db
 }
@@ -176,19 +175,14 @@ fn the_fleet_rules_and_its_agents_are_checked_together() {
     };
     let t = text(
         "a",
-        "vm: { size: \"huge\" }, limits: { timeout: \"1h\" }, trigger: { agents: [\"pm\", \"ghost\"], \
-         slack: [{ agent: \"nobody\", channel: \"C1\" }] }, notify: { succeeded: [\"agent:pm\", \"agent:gone\"] }",
+        "vm: { size: \"huge\" }, limits: { timeout: \"1h\" }, \
+         trigger: { agents: [\"pm\", \"ghost\"] }, \
+         notify: { succeeded: [\"agent:pm\", \"agent:gone\"] }",
     );
     let e = add(&mut db, "a", &t, &Actor::Operator, "", &rules).unwrap_err();
     assert_eq!(
         fields(&e),
-        [
-            "vm.size",
-            "limits.timeout",
-            "trigger.agents[1]",
-            "trigger.slack[0].agent",
-            "notify.succeeded[1]"
-        ]
+        ["vm.size", "limits.timeout", "trigger.agents[1]", "notify.succeeded[1]"]
     );
     let msg = e.to_string();
     assert!(msg.contains("Valid: default, large."), "{msg}");
@@ -324,33 +318,6 @@ fn enable_and_disable_append_an_event_only_on_a_change() {
     assert!(set_enabled(&mut db, "a", true, &op).unwrap());
     assert_eq!(events_of(&db), ["procedure_saved", "procedure_disabled", "procedure_enabled"]);
     assert_eq!(set_enabled(&mut db, "b", true, &op).unwrap_err().code(), "not_found");
-}
-
-#[test]
-fn a_slack_trigger_needs_the_agent_s_registered_app() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut db = db(dir.path());
-    let t = text("a", "trigger: { slack: [{ agent: \"pm\", channel: \"C1\" }] }");
-    let e = add(&mut db, "a", &t, &Actor::Operator, "", &Rules::default()).unwrap_err();
-    assert_eq!(fields(&e), ["trigger.slack[0].agent"]);
-    assert!(e.to_string().contains("\"pm\" has no registered Slack app"), "{e}");
-    let app = App {
-        agent: "pm".into(),
-        app_id: "A1".into(),
-        client_id: "c".into(),
-        client_secret: "s".into(),
-        signing_secret: "g".into(),
-        bot_user_id: None,
-        installed_by: None,
-        state: AppState::Created,
-    };
-    slack::insert_app(db.db(), &app).unwrap();
-    assert_eq!(
-        add(&mut db, "a", &t, &Actor::Operator, "", &Rules::default()).unwrap_err().code(),
-        "invalid"
-    );
-    slack::set_registered(db.db(), "pm").unwrap();
-    add(&mut db, "a", &t, &Actor::Operator, "", &Rules::default()).unwrap();
 }
 
 #[test]

@@ -20,7 +20,7 @@ pub struct Address {
 /// An address that does not parse.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "{given:?} is not an address. Use <family>, <family>:<detail> or <family>:<detail>/<thread>, for example cli, slack:#daffy, agent:pm/412, or operator"
+    "{given:?} is not an address. Use <family>, <family>:<detail> or <family>:<detail>/<thread>, for example cli, chat:#room, agent:pm/412, or operator"
 )]
 pub struct AddressError {
     pub given: String,
@@ -74,13 +74,13 @@ impl Address {
         self.family == Self::OPERATOR
     }
 
-    /// The channel family, for example `slack`.
+    /// The channel family, for example `chat`.
     #[must_use]
     pub fn family(&self) -> &str {
         &self.family
     }
 
-    /// The part between `:` and `/`, for example `#daffy`.
+    /// The part between `:` and `/`, for example `#room`.
     #[must_use]
     pub fn detail(&self) -> Option<&str> {
         self.detail.as_deref()
@@ -142,9 +142,9 @@ mod tests {
             ("cli", "cli", None, None),
             ("agent:pm", "agent", Some("pm"), None),
             ("agent:pm/412", "agent", Some("pm"), Some("412")),
-            ("slack:#daffy", "slack", Some("#daffy"), None),
-            ("slack:#daffy/1712.33", "slack", Some("#daffy"), Some("1712.33")),
-            ("slack:@me", "slack", Some("@me"), None),
+            ("web", "web", None, None),
+            ("dashboard:#ops/7", "dashboard", Some("#ops"), Some("7")),
+            ("dashboard:#ops", "dashboard", Some("#ops"), None),
             ("dashboard", "dashboard", None, None),
             ("operator", "operator", None, None),
             ("chat:dm/pm", "chat", Some("dm/pm"), None),
@@ -165,15 +165,15 @@ mod tests {
     fn rejects_malformed_addresses_with_the_valid_forms() {
         for bad in [
             "",
-            "Slack:#x",
-            "slack:",
-            "slack:/1",
-            "slack:#x/",
+            "Chat:#x",
+            "chat:",
+            "chat:/1",
+            "chat:#x/",
             "cli/1",
-            "slack:a b",
+            "web:a b",
             ":x",
             "operator:x",
-            "sl4ck",
+            "w3b",
         ] {
             let e = Address::parse(bad).unwrap_err();
             assert!(e.to_string().contains("<family>:<detail>/<thread>"), "{bad}: {e}");
@@ -182,8 +182,8 @@ mod tests {
 
     #[test]
     fn a_thread_is_in_the_conversation_without_it() {
-        let t = Address::parse("slack:#daffy/1712.33").unwrap();
-        assert_eq!(t.without_thread().to_string(), "slack:#daffy");
+        let t = Address::parse("chat:#room/1712.33").unwrap();
+        assert_eq!(t.without_thread().to_string(), "chat:#room");
         let s = Source::new("agent:pm/412");
         assert_eq!(Address::of_source(&s).unwrap(), Address::parse("agent:pm/412").unwrap());
         assert_eq!(Address::of_source(&Source::new("tool:")), None);

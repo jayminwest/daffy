@@ -15,9 +15,8 @@ use super::dashboard_reads::{World, item};
 
 const PM: &str = "version = 1\nname = \"pm\"\nidentity = \"You are pm.\"\nmodel = \"m\"\n\
                   provider.upstream = \"x\"\ntools.workdir = \"/w\"\n\
-                  operator.slack = \"U1\"\n\
-                  [channels]\nenabled = [\"cli\", \"slack\"]\nsend_to = [\"cli\", \"slack:#ops\"]\n\
-                  [channels.slack]\nallow_from = [\"U1\", \"U2\"]\n";
+                  [channels]\nenabled = [\"cli\", \"web\"]\nsend_to = [\"cli\", \"web\"]\n\
+                  [channels.web]\nallow_from = [\"U1\", \"U2\"]\n";
 
 /// pm: its definition, `state.md`, a compaction whose prefix has a context
 /// function's two blocks, an item delivered (seq 5, 6), one that waits
@@ -177,9 +176,7 @@ async fn an_empty_state_md_has_no_box_and_a_seeded_prefix_names_no_version() {
 async fn the_trigger_page_says_what_woke_the_agent_and_shows_its_channels_and_fields() {
     let w = pm().await;
     let fleet = w.fleetd.fleet();
-    fleet
-        .write(|db| alerts::raise(db, Some("pm"), "channel_down", "channel slack is down"))
-        .unwrap();
+    fleet.write(|db| alerts::raise(db, Some("pm"), "channel_down", "channel web is down")).unwrap();
     let (status, page) = w.get("/agents/pm/trigger").await;
     assert_eq!(status, 200, "{page}");
     // Design test 17: the status line is the first block under the tabs.
@@ -193,9 +190,9 @@ async fn the_trigger_page_says_what_woke_the_agent_and_shows_its_channels_and_fi
         "<tr><td class=\"id\">cli</td><td class=\"st\" data-head=\"State\"><span class=\"grn\">up</span>\
          </td><td class=\"code\" data-head=\"Allowed senders\"><span class=\"gray\">-</span></td>\
          <td class=\"code\" data-head=\"Sends to\">cli</td></tr>",
-        "<tr><td class=\"id\">slack</td><td class=\"st\" data-head=\"State\"><span class=\"red\">down \
+        "<tr><td class=\"id\">web</td><td class=\"st\" data-head=\"State\"><span class=\"red\">down \
          since 2026-01-01 00:00 +00:00</span></td><td class=\"code\" data-head=\"Allowed senders\">U1, U2\
-         </td><td class=\"code\" data-head=\"Sends to\">slack:#ops</td></tr>",
+         </td><td class=\"code\" data-head=\"Sends to\">web</td></tr>",
         "<dl class=\"kv\" id=\"fields\" data-label=",
         "<dt>channels.enabled</dt>",
         // The M4 inbox page is still there.

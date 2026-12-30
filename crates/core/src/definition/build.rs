@@ -99,11 +99,10 @@ pub(super) fn build(root: &toml::Table, errors: &mut Vec<FieldError>) -> Definit
     let version = r.opt_int::<u64>("version");
     let provider = provider(&mut r, &name);
     let tools = tools(&mut r);
-    let mut channels = channels(&mut r);
+    let channels = channels(&mut r);
     let address = r.opt_string("operator.address", "\"cli\"");
     let address = address.filter(|a| address_ok(&mut r, "operator.address", a));
-    let operator = Operator { address, slack: operator_slack(&mut r, &channels) };
-    slack_allow_from(&mut channels, &operator);
+    let operator = Operator { address };
     let hooks = hook_config(&mut r);
     let state = State { path: path(&mut r, "state.path", "~/state.md") };
     // agentd/files.md
@@ -319,7 +318,7 @@ fn address_ok(r: &mut Reader<'_>, name: &str, a: &str) -> bool {
     let ok = Address::parse(a).is_ok_and(|p| !(name == "operator.address" && p.is_operator()));
     if !ok {
         let v = Value::String(a.to_owned());
-        r.fail(name, Some(&v), "is not an address", "\"cli\", \"slack:#daffy\", \"agent:pm\"");
+        r.fail(name, Some(&v), "is not an address", "\"cli\", \"chat:#room\", \"agent:pm\"");
     }
     ok
 }
@@ -378,15 +377,17 @@ fn tools(r: &mut Reader<'_>) -> Tools {
 
 /// core/channels.md, agentd/channels/cli.md, core/inbox.md
 fn channels(r: &mut Reader<'_>) -> Channels {
-    let send_to = r.list("channels.send_to", &[], "[\"slack:#daffy\"]");
+    let send_to = r.list("channels.send_to", &[], "[\"chat:#room\"]");
     let send_to = send_to.into_iter().filter(|a| address_ok(r, "channels.send_to", a)).collect();
+    let enabled = r.list("channels.enabled", &["cli"], "[\"cli\"]");
+    let enabled = enabled.into_iter().filter(|f| family_ok(r, f)).collect();
     let mut families = BTreeMap::new();
     for fam in super::CHANNEL_FAMILIES.into_iter().filter(|f| !matches!(*f, "cli" | "web")) {
         let Some(t) = r.get(&format!("channels.{fam}")).and_then(Value::as_table).cloned() else {
             continue;
         };
         let name = format!("channels.{fam}.allow_from");
-        let allow_from = t.get("allow_from").and_then(|v| r.list_in(&name, v, "[\"U0123\"]"));
+        let allow_from = t.get("allow_from").and_then(|v| r.list_in(&name, v, "[\"operator\"]"));
         let settings = t
             .iter()
             .filter(|(k, _)| *k != "allow_from")
@@ -395,7 +396,7 @@ fn channels(r: &mut Reader<'_>) -> Channels {
         families.insert(fam.to_owned(), Family { allow_from, settings });
     }
     Channels {
-        enabled: r.list("channels.enabled", &["cli"], "[\"cli\"]"),
+        enabled,
         send_to,
         down_alert: r.duration("channels.down_alert", secs(300)),
         ambient_wake: r.opt_duration("channels.ambient_wake"),
@@ -408,6 +409,19 @@ fn channels(r: &mut Reader<'_>) -> Channels {
     }
 }
 
+/// Whether `f` may be in `channels.enabled`: a family of
+/// [`CHANNEL_FAMILIES`](super::CHANNEL_FAMILIES), or `parent` for a child's
+/// link to its parent (`core/children.md`).
+fn family_ok(r: &mut Reader<'_>, f: &str) -> bool {
+    const VALID: &str = "\"agent\", \"cli\", \"dashboard\", \"web\", \"parent\"";
+    if f == "parent" || super::CHANNEL_FAMILIES.contains(&f) {
+        return true;
+    }
+    let v = Value::String(f.to_owned());
+    r.fail("channels.enabled", Some(&v), "is not a channel family", VALID);
+    false
+}
+
 /// agentd/channels/web.md: `max_text` is 64 KiB by default, the fleet's
 /// `chat.max_text`, and `allow_from` the operator and every fleet agent.
 fn web(r: &mut Reader<'_>) -> WebChannel {
@@ -416,39 +430,6 @@ fn web(r: &mut Reader<'_>) -> WebChannel {
         max_text: r.size("channels.web.max_text", Size(64 * KB)),
         allow_from: r.list("channels.web.allow_from", &DEFAULT, "[\"operator\", \"agents\"]"),
     }
-}
-
-/// agentd/channels/slack.md: the operator's Slack user id, required when
-/// `slack` is enabled.
-fn operator_slack(r: &mut Reader<'_>, channels: &Channels) -> Option<String> {
-    const NAME: &str = "operator.slack";
-    const VALID: &str = "a Slack user id like \"U0123\"";
-    let id = r.opt_string(NAME, "\"U0123\"");
-    let is_id = |s: &str| {
-        s.len() > 1
-            && s.starts_with(['U', 'W'])
-            && s.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-    };
-    match id {
-        Some(s) if !is_id(&s) => {
-            let v = r.get(NAME).cloned();
-            r.fail(NAME, v.as_ref(), "is not a Slack user id", VALID);
-            None
-        }
-        None if channels.enabled.iter().any(|f| f == "slack") => {
-            r.fail(NAME, None, "is required when slack is enabled", VALID);
-            None
-        }
-        id => id,
-    }
-}
-
-/// `agentd/channels/slack.md`, "`allow_from`": not set, `slack` takes the
-/// operator and every fleet agent.
-fn slack_allow_from(channels: &mut Channels, operator: &Operator) {
-    let Some(id) = &operator.slack else { return };
-    let slack = channels.families.entry("slack".to_owned()).or_default();
-    slack.allow_from.get_or_insert_with(|| vec![id.clone(), crate::inbox::AGENTS.to_owned()]);
 }
 
 /// core/log.md, core/inbox.md, core/compaction.md, core/state.md, core/step.md, agentd/loop.md

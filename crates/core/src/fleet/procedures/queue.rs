@@ -28,7 +28,7 @@ type Result<T> = std::result::Result<T, ProcedureError>;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Start<'a> {
     pub procedure: &'a str,
-    /// `manual`, `schedule`, `agent`, `url`, `fleet` or `slack`.
+    /// `manual`, `schedule`, `agent`, `url`, `fleet` or `fork`.
     pub trigger: &'a str,
     /// Who or what started it.
     pub actor: &'a Actor,
@@ -88,7 +88,7 @@ pub fn queue(db: &mut FleetDb, start: &Start<'_>, max_depth: u32) -> Result<RunI
 
 /// [`queue`], but a refusal writes its `run_refused` row only when none of
 /// the same procedure and code is younger than `quiet`
-/// (`supervision.alert_quiet`): the url, fleet and slack triggers, which
+/// (`supervision.alert_quiet`): the url and fleet triggers, which
 /// strangers or a busy fleet can repeat at will.
 ///
 /// # Errors
@@ -104,10 +104,9 @@ pub fn queue_quiet(
 }
 
 /// [`queue`] inside the caller's transaction, so a trigger can queue in the
-/// transaction that records its cause (a Slack event's `slack_seen`, the
-/// fleet events cursor). The outer error is a failed write; the inner one
-/// the refusal, whose row is written (unless `quiet` drops it) and must be
-/// committed.
+/// transaction that records its cause (the fleet events cursor). The outer
+/// error is a failed write; the inner one the refusal, whose row is written
+/// (unless `quiet` drops it) and must be committed.
 ///
 /// # Errors
 ///

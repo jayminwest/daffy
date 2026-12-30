@@ -14,7 +14,7 @@ gateway's `github` backend and for every agent's git fetch and push.
 exe.dev's `github` integration acts only as exe.dev's own App
 (`exe-dev-github-integration[bot]`) or as the user, and no exe.dev
 integration signs App JWTs. So this breaks R1 and gateway invariant 6
-("fleetd holds no tool credential") for one credential, as P11 does for
+("fleetd holds no tool credential") for one credential, as P11 did for
 the Slack secrets. Decided: I1 (`decisions.md`).
 
 ## Data
@@ -28,7 +28,7 @@ the Slack secrets. Decided: I1 (`decisions.md`).
   cannot overwrite or move it.
 - Not in `/var/lib/fleetd`: the key is not in `fleet.db`, a replica, a
   copy of fleetd's data, a `fleet_events` row, a journal line, an
-  alert, a Slack message, the repo, the Nix store or any agent VM.
+  alert, a chat message, the repo, the Nix store or any agent VM.
 - Install and rotation: one command on the operator's machine,
   `daffy github key install <file.pem>`. It checks the file is an RSA
   private key in PEM, streams it over ssh's stdin to

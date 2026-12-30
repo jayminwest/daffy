@@ -44,7 +44,6 @@ pub struct Trigger {
     /// Whether the trigger URL starts runs.
     pub url: bool,
     pub fleet: Vec<FleetTrigger>,
-    pub slack: Vec<SlackTrigger>,
 }
 
 /// One entry of `trigger.schedule`.
@@ -85,18 +84,6 @@ pub struct FleetTrigger {
     /// A `run_ended`'s procedure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub procedure: Option<String>,
-}
-
-/// One entry of `trigger.slack`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SlackTrigger {
-    /// The agent whose Slack app gets the message.
-    pub agent: AgentName,
-    /// A Slack conversation id (`C…`).
-    pub channel: String,
-    /// A regex the text must match; none matches every message.
-    #[serde(rename = "match", default, skip_serializing_if = "Option::is_none")]
-    pub pattern: Option<String>,
 }
 
 /// `limits`: they only narrow what the fleet allows (K8).

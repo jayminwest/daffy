@@ -490,7 +490,7 @@ mod tests {
             at(1, 1_000, None, "exe_api_down", "fleetd cannot reach daffy-exe-api"),
             at(2, 2_000, Some("pm"), "agent_down", "ssh pm systemctl status agentd"),
             at(3, 3_000, Some("ci"), "replication_lag", "no contact with fleetd"),
-            at(4, 4_000, Some("ci"), "channel_down", "channel slack is down"),
+            at(4, 4_000, Some("ci"), "channel_down", "channel web is down"),
             at(5, 5_000, Some("pm"), "budget", "over"),
         ]
     }

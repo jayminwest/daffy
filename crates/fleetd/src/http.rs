@@ -8,7 +8,7 @@
 //!   401, an agent on a dashboard path is 403, and a person needs a login
 //!   among the operators. So no path, known or not, answers the wrong
 //!   caller with data.
-//! - 8001, public: only the routes features mount as public (Slack). Every
+//! - 8001, public: only the routes features mount as public (`POST /proc/<name>`). Every
 //!   other path is 404; `/v1/` is not there at all.
 
 use axum::Json;

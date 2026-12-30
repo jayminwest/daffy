@@ -17,7 +17,7 @@ fn given_an_item_with_a_dedupe_key_when_receive_gets_it_twice_then_one_inbox_rec
     assert_eq!(fx.count("inbox_received"), 1);
     assert_eq!(fx.count("wake_decided"), 1);
     // The same key from another source is another item.
-    assert_ne!(fx.receive(item("slack:#daffy", "k1", "x")).unwrap(), first);
+    assert_ne!(fx.receive(item("dashboard:ops", "k1", "x")).unwrap(), first);
 }
 
 #[test]
@@ -52,11 +52,11 @@ fn given_a_definition_loaded_that_disables_a_tool_then_a_system_item_names_the_t
 
 #[test]
 fn a_changed_identity_and_channel_are_announced_and_only_identity_waits_for_compaction() {
-    let old = definition("[channels.slack]\nallow_from = [\"U0123\"]");
-    let mut new = definition("[channels.slack]\nallow_from = [\"U0999\"]");
+    let old = definition("[channels.dashboard]\nallow_from = [\"U0123\"]");
+    let mut new = definition("[channels.dashboard]\nallow_from = [\"U0999\"]");
     new.identity = "i2".into();
     let body = text::definition_loaded("v2", &old, &new).unwrap();
-    assert!(body.contains("channels.slack.allow_from"), "{body}");
+    assert!(body.contains("channels.dashboard.allow_from"), "{body}");
     assert!(body.ends_with(" identity take effect at the next compaction."), "{body}");
     assert!(!body.contains("Tools enabled"), "{body}");
 }
@@ -64,16 +64,16 @@ fn a_changed_identity_and_channel_are_announced_and_only_identity_waits_for_comp
 #[test]
 fn given_allow_from_u0123_and_an_item_from_u0999_then_the_item_and_drop_are_logged_and_never_delivered()
  {
-    let mut fx = Fx::with("[channels.slack]\nallow_from = [\"U0123\"]");
-    let mut bad = item("slack:#daffy", "s1", "hi");
+    let mut fx = Fx::with("[channels.dashboard]\nallow_from = [\"U0123\"]");
+    let mut bad = item("dashboard:ops", "s1", "hi");
     bad.sender = Some("U0999".into());
     let seq = fx.receive(bad).unwrap();
     let w = fx.verdict(seq);
     assert_eq!(w.verdict, WakeVerdict::Drop);
-    assert_eq!(w.reason, "sender U0999 is not in channels.slack.allow_from");
+    assert_eq!(w.reason, "sender U0999 is not in channels.dashboard.allow_from");
     assert_eq!(fx.deliver(), None);
     assert!(!should_wake(&fx.store, None, crate::Timestamp(0)).unwrap());
-    let mut good = item("slack:#daffy", "s2", "hi");
+    let mut good = item("dashboard:ops", "s2", "hi");
     good.sender = Some("U0123".into());
     let ok = fx.receive(good).unwrap();
     assert_eq!(fx.deliver_commit().unwrap().items, vec![ok]);
@@ -83,9 +83,9 @@ fn given_allow_from_u0123_and_an_item_from_u0999_then_the_item_and_drop_are_logg
 
 #[test]
 fn allow_from_matches_the_id_part_of_a_sender_and_agents_matches_items_from_fleet_agents() {
-    let mut fx = Fx::with("[channels.slack]\nallow_from = [\"U0123\", \"agents\"]");
+    let mut fx = Fx::with("[channels.dashboard]\nallow_from = [\"U0123\", \"agents\"]");
     let from = |key: &str, sender: &str, meta: serde_json::Value| {
-        let mut it = item("slack:C1/1.1", key, "hi");
+        let mut it = item("dashboard:ops/1.1", key, "hi");
         it.sender = Some(sender.into());
         it.meta = meta;
         it
@@ -95,7 +95,7 @@ fn allow_from_matches_the_id_part_of_a_sender_and_agents_matches_items_from_flee
         fx.verdict(seq).verdict
     };
     let none = serde_json::json!({});
-    assert_eq!(verdict(&mut fx, from("k1", "U0123 (Jaymin)", none.clone())), WakeVerdict::Wake);
+    assert_eq!(verdict(&mut fx, from("k1", "U0123 (Ada)", none.clone())), WakeVerdict::Wake);
     assert_eq!(verdict(&mut fx, from("k2", "U01 (U0123)", none.clone())), WakeVerdict::Drop);
     let agent = serde_json::json!({"agent": "agent-1"});
     assert_eq!(verdict(&mut fx, from("k3", "UA1 (agent-1)", agent)), WakeVerdict::Wake);
@@ -237,8 +237,8 @@ fn an_item_that_allow_from_drops_skips_the_hooks() {
     let mut fx = Fx::new();
     let cmd = script(&fx, "wake", r#"echo '{"verdict": "wake"}'"#);
     let hooks = on_receive("wake", &cmd);
-    fx.redefine(&format!("[channels.slack]\nallow_from = [\"U1\"]\n{hooks}"));
-    let seq = fx.receive(item("slack:#x", "d1", "x")).unwrap();
+    fx.redefine(&format!("[channels.dashboard]\nallow_from = [\"U1\"]\n{hooks}"));
+    let seq = fx.receive(item("dashboard:x", "d1", "x")).unwrap();
     assert_eq!(fx.verdict(seq).verdict, WakeVerdict::Drop);
     assert_eq!(fx.count("hook_verdict"), 0);
 }
@@ -262,7 +262,8 @@ fn the_system_item_texts_follow_the_table() {
 fn an_ambient_item_defers_and_ambient_wake_wakes_once_after_the_burst() {
     use crate::inbox::ambient_wake;
     let mut fx = Fx::new();
-    let ambient = |key: &str| InboxItem { ambient: true, ..item("slack:C1/1.1", key, "update") };
+    let ambient =
+        |key: &str| InboxItem { ambient: true, ..item("dashboard:ops/1.1", key, "update") };
     let start = fx.clock.now();
     let first = fx.receive(ambient("a1")).unwrap();
     assert_eq!(fx.verdict(first).verdict, WakeVerdict::Defer);

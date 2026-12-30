@@ -4,7 +4,7 @@ Status: **PROPOSED** (draft 2026-12-09, seed daffy-e31115, related
 daffy-db597a). Nothing here is built. The operator decided on 2026-12-08
 that every agent VM carries a headless browser (PR #76) and that an agent
 may use it only through a granted catalog tool. One point is open: where
-the binary lives. The operator chose **(a)** on 2026-12-08 21:15 (Slack):
+the binary lives. The operator chose **(a)** on 2026-12-08 21:15 (in chat):
 the binary stays in /nix/store, off PATH, and the tool runs it as the
 tool user.
 
@@ -127,7 +127,7 @@ relay's git paths — what `curl` from `bash` fetches today.
 The delta is the uid, not the tool. Run as `daffy`, the same browser
 reaches `169.254.169.254:443`, where exe.dev routes by `Host` (D2): it
 would reach fleetd's `/v1/…` as the agent (model calls, gateway calls,
-messages), the agent's Slack bot, and the agent's GitHub integration — the
+messages), the agent's chat channel, and the agent's GitHub integration — the
 last past the relay's allowlist. That must never happen, so under either
 option the tool runs the browser as the tool user through
 `daffy-tool-exec`.

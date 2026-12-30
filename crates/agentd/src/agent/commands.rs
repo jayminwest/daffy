@@ -29,7 +29,7 @@ use super::Shared;
 use crate::channels::cli::Control as _;
 
 /// Time a request may take past its `wait` before it counts as failed.
-const SLACK: Duration = Duration::from_secs(30);
+const POLL_MARGIN: Duration = Duration::from_secs(30);
 
 /// Starts the task; it ends when the agent stops or is dropped. `child`
 /// is a subagent's path, which it sends as `x-daffy-agent`.
@@ -103,7 +103,7 @@ impl Task {
 
     async fn get(&self, wait: Duration) -> Result<Vec<Command>, String> {
         let url = format!("{}?after={}&wait={}", self.poll, self.after, wait.as_secs());
-        let req = self.named(self.http.get(url).timeout(wait + SLACK));
+        let req = self.named(self.http.get(url).timeout(wait + POLL_MARGIN));
         let res = req.send().await.map_err(|e| e.to_string())?;
         let status = res.status().as_u16();
         let body = res.text().await.map_err(|e| e.to_string())?;
@@ -152,7 +152,7 @@ impl Task {
             .post(&self.ack)
             .header("content-type", "application/json")
             .body(json!({ "id": id, "seq": seq }).to_string())
-            .timeout(SLACK);
+            .timeout(POLL_MARGIN);
         let res = self.named(req).send().await.map_err(|e| e.to_string())?;
         match res.status().as_u16() {
             // 404: fleetd forgot the command (a rebuilt fleet.db); nothing to ack.

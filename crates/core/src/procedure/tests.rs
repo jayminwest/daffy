@@ -61,14 +61,13 @@ fn every_literal_form_and_every_field() {
     assert!(m.trigger.schedule[0].catch_up);
     assert_eq!(m.trigger.fleet[0].code.as_deref(), Some("agent_down"));
     assert_eq!(m.trigger.fleet[1].procedure.as_deref(), Some("nightly-review"));
-    assert_eq!(m.trigger.slack[0].pattern.as_deref(), Some("deploy (failed|broke)"));
     assert_eq!(m.limits.timeout, Duration::from_mins(90));
     assert_eq!((m.limits.parallel, m.limits.queue_max, m.limits.concurrency), (16, 0, 2));
     assert_eq!(m.on_lost, OnLost::Restart);
     assert_eq!(m.notify.failed, vec![Target::Operator, Target::Agent(agent("pm"))]);
     // No semicolon: the script starts just past the literal's close.
     assert!(EVERY[p.script..].starts_with(" // no semicolon"));
-    assert_eq!(p.pos("vm.size").line, 19);
+    assert_eq!(p.pos("vm.size").line, 18);
 }
 
 #[test]
@@ -89,7 +88,6 @@ fn the_meta_json_reads_back_equal() {
     let m = parse(EVERY).unwrap().meta;
     let json = serde_json::to_string(&m).unwrap();
     assert!(json.contains("\"timeout\":\"1h30m\""), "{json}");
-    assert!(json.contains("\"match\":\"deploy"), "{json}");
     assert_eq!(serde_json::from_str::<Meta>(&json).unwrap(), m);
 }
 
@@ -197,13 +195,13 @@ fn every_bad_field_is_one_error() {
         [
             "name",
             "description",
+            "trigger.slack",
             "trigger.url",
             "trigger.agents[0]",
             "trigger.schedule[0].cron",
             "trigger.schedule[0].tz",
             "trigger.schedule[1].cron",
             "trigger.fleet[0].kind",
-            "trigger.slack[0].channel",
             "limits.timeout",
             "limits.cost",
             "limits.parallel",

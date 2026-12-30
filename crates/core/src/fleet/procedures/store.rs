@@ -10,7 +10,6 @@ use crate::Timestamp;
 use crate::fleet::definitions::{DefError, is_agent};
 use crate::fleet::{Actor, AgentName, FleetDb, FleetError, FleetTx};
 use crate::procedure::{self, Meta, MetaError, Procedure, Target, literal::Pos};
-use crate::slack::tables::{self as slack, AppState};
 use crate::units::format_duration;
 
 type Result<T> = std::result::Result<T, ProcedureError>;
@@ -116,13 +115,10 @@ pub fn list(db: &Connection, name: &str) -> Result<Vec<VersionHead>> {
 /// `rules`, and each agent it names in `agents`. The text's meta, or
 /// every error.
 ///
-/// Each `trigger.slack` agent must have a `registered` Slack app, read
-/// from the `slack` feature's `slack_apps` (only when the meta has a
-/// `trigger.slack`). Then check 3: the file compiles as a module with a
-/// default export ([`procedure::check_script`]), in `QuickJS`, running
-/// none of it. The trigger checks are [`super::triggers::check`]: each
-/// `trigger.slack[].match` is a regex, and no procedure follows its own
-/// `run_ended`.
+/// Then check 3: the file compiles as a module with a default export
+/// ([`procedure::check_script`]), in `QuickJS`, running none of it. The
+/// trigger checks are [`super::triggers::check`]: no procedure follows its
+/// own `run_ended`.
 ///
 /// # Errors
 ///
@@ -165,18 +161,6 @@ pub fn check(db: &Connection, name: &str, text: &str, rules: &Rules) -> Result<M
             errors.push(p.error(&field, problem, Some("an agent in 'daffy def ls'".into())));
         }
     }
-    for (i, s) in p.meta.trigger.slack.iter().enumerate() {
-        let field = format!("trigger.slack[{i}].agent");
-        if errors.iter().any(|e| e.field == field) {
-            continue; // not an agent: said above
-        }
-        let app = slack::app(db, s.agent.as_str())?;
-        if app.is_none_or(|a| a.state != AppState::Registered) {
-            let problem = format!("{:?} has no registered Slack app", s.agent.as_str());
-            let valid = "an agent whose 'daffy slack status' is registered".to_owned();
-            errors.push(p.error(&field, problem, Some(valid)));
-        }
-    }
     errors.extend(super::triggers::check(&p, name));
     errors.extend(procedure::check_script(text).err());
     if errors.is_empty() { Ok(p.meta) } else { Err(invalid(errors)) }
@@ -191,12 +175,6 @@ fn agents(p: &Procedure) -> Vec<(String, AgentName)> {
         .enumerate()
         .map(|(i, a)| (format!("trigger.agents[{i}]"), a.clone()))
         .collect();
-    out.extend(
-        t.slack
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (format!("trigger.slack[{i}].agent"), s.agent.clone())),
-    );
     let notify = &p.meta.notify;
     for (status, targets) in [
         ("succeeded", &notify.succeeded),

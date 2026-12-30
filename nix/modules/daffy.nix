@@ -130,9 +130,8 @@ in
         type = url;
         default = "https://${cfg.fleetVm}.exe.xyz";
         defaultText = lib.literalExpression ''"https://''${config.daffy.fleetVm}.exe.xyz"'';
-        description = "The public port as Slack reaches it (fleetd --public-url).";
+        description = "The public port for POST /proc/<name> (fleetd --public-url).";
       };
-      slackUrl = fleetOption url "https://slack.com" "Slack's web API and install pages (fleetd --slack-url).";
       exeApiUrl = fleetOption url "https://daffy-exe-api.int.exe.xyz"
         "The `daffy-exe-api` integration (fleetd --exe-api-url).";
       notifyUrl = fleetOption url "https://notify.int.exe.xyz/"
@@ -592,7 +591,6 @@ in
             + " --public-listen ${fleet.listenAddress}:8001 --operator ${cfg.operatorUser} "
             + utils.escapeSystemdExecArgs ([
               "--public-url" fleet.publicUrl
-              "--slack-url" fleet.slackUrl
               "--exe-api-url" fleet.exeApiUrl
               "--upstream" fleet.upstream
               "--replica-wait" fleet.replicaWait

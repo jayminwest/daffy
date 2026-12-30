@@ -204,7 +204,7 @@ is open when a field's saved value differs (the amber line below).
   latest saved version differs shows `v<M>: <value>` under it, amber:
   saved, not yet loaded.
 - A pattern row (`channels.<family>.*`, `hooks.<point>`) shows one item
-  per table the definition has (`channels.slack.allow_from`,
+  per table the definition has (`channels.web.allow_from`,
   `hooks.pre_step`); none: the pattern, its value `-` in gray.
 - A long value (`identity`, `compaction.prompt`, a hook list) is
   clamped (`fleetd/dashboard-design.md`, "Clamp").
@@ -262,7 +262,6 @@ part of the loop the field changes, not the file that owns it.
 | `channels.web.max_text` | Trigger |
 | `channels.web.allow_from` | Trigger |
 | `operator.address` | Trigger |
-| `operator.slack` | Trigger |
 | `hooks.<point>` | Harness |
 | `hooks.timeout` | Harness |
 | `hooks.idle_max_continues` | Harness |
@@ -924,7 +923,7 @@ Inbound:
    | `body` | `text` |
    | `meta` | `{user}` |
 
-4. `inbox::receive`, then ack, as for Slack. A second post of one form
+4. `inbox::receive`, then ack, as for chat. A second post of one form
    has the same `msg_id`, and the dedupe key drops it.
 
 fleetd refuses a send, with no row, when:
@@ -1102,8 +1101,8 @@ call is a refusal or a status not 2xx), `fleet_events` by `ts` (an
 index of its own), and a replica's `inbox` projection by its receipt
 time, so no read walks a whole log, also for `all`. `all` starts on the
 day of the fleet's first event, at most ten years back. A series by
-source or actor is by family: the part before `:` (`slack:C1` is
-`slack`, `dashboard:<email>` is `dashboard`). A per-step series (request
+source or actor is by family: the part before `:` (`chat:daffy` is
+`chat`, `dashboard:<email>` is `dashboard`). A per-step series (request
 bytes, seconds against output tokens) holds the last 500 steps of the
 range. Time to ack buckets the acked alerts raised in the range: under
 1 minute, 10 minutes, 1 hour, 6 hours, 1 day, and longer; Waiting by age
@@ -1598,7 +1597,7 @@ No definition fields. The options of the fleet VM are in "Data", "NixOS options"
 - Charts of one agent against another by hue, and a chart the operator
   builds or saves.
 - Resolved alerts: an alert is open or acknowledged.
-- Adding or removing an agent, Slack install, deploy: `daffy` on the
+- Adding or removing an agent, deploy: `daffy` on the
   fleet VM.
 - Web chat's data, routing, attachments and redaction: `fleetd/chat.md`.
 - Making the exe.dev integration of a backend: the exe.dev CLI holds the

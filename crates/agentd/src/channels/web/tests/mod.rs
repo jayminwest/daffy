@@ -25,7 +25,7 @@ use tempfile::TempDir;
 
 use self::fake::FakeChat;
 use super::WebChatChannel;
-use crate::channels::slack::{Config as SlackConfig, SlackChannel};
+use crate::channels::inbound::Inbound as QueueInbound;
 
 /// `pm`'s definition with `channels.enabled = ["web"]`.
 fn definition(extra: &str) -> Definition {
@@ -65,7 +65,7 @@ struct WebFx {
     fake: FakeChat,
     url: String,
     alerts: Arc<Mutex<Vec<AlertRaised>>>,
-    slack: Arc<SlackChannel>,
+    inbound: Arc<QueueInbound>,
     channel: Arc<WebChatChannel>,
     /// Each inbound id's `message_id`.
     ids: BTreeMap<String, i64>,
@@ -94,7 +94,7 @@ impl WebFx {
         let (fake, url) = FakeChat::start(&rt);
         fake.0.lock().unwrap().missing = missing;
         let alerts: Arc<Mutex<Vec<AlertRaised>>> = Arc::default();
-        let (slack, channel) = Self::adapters(&rt, &def, &clock, &url, &alerts, dir.path());
+        let (inbound, channel) = Self::adapters(&rt, &def, &clock, &url, &alerts, dir.path());
         let store = Arc::new(Mutex::new(store));
         let fx = Self {
             rt,
@@ -105,12 +105,12 @@ impl WebFx {
             fake,
             url,
             alerts,
-            slack,
+            inbound,
             channel,
             ids: BTreeMap::new(),
             next_id: 411,
         };
-        assert!(fx.slack.inbound(fx.handle()));
+        assert!(fx.inbound.start(fx.handle()));
         fx
     }
 
@@ -121,15 +121,19 @@ impl WebFx {
         url: &str,
         alerts: &Arc<Mutex<Vec<AlertRaised>>>,
         data: &Path,
-    ) -> (Arc<SlackChannel>, Arc<WebChatChannel>) {
+    ) -> (Arc<QueueInbound>, Arc<WebChatChannel>) {
         let alerts = alerts.clone();
         let alert = Arc::new(move |a: &AlertRaised| alerts.lock().unwrap().push(a.clone()));
-        let mut config = SlackConfig::of("pm", Some(url), alert);
-        config.slack_url = format!("http://127.0.0.1:{}", daffy_core::testing::unused_port());
-        let slack = Arc::new(SlackChannel::new(config, def, clock.clone(), rt.handle().clone()));
         let handle = rt.handle().clone();
-        let web = Arc::new(WebChatChannel::new("pm", data, slack.dispatcher(), def, handle));
-        (slack, web)
+        let inbound = Arc::new(QueueInbound::new(
+            Some(url.to_owned()),
+            alert,
+            clock.clone(),
+            handle.clone(),
+            def,
+        ));
+        let web = Arc::new(WebChatChannel::new("pm", data, inbound.clone(), def, handle));
+        (inbound, web)
     }
 
     fn handle(&self) -> Arc<dyn InboxHandle> {
@@ -254,7 +258,7 @@ impl WebFx {
     }
 
     fn restart_adapters(&mut self) {
-        let (slack, channel) = Self::adapters(
+        let (inbound, channel) = Self::adapters(
             &self.rt,
             &self.def,
             &self.clock,
@@ -262,10 +266,10 @@ impl WebFx {
             &self.alerts,
             self.dir.path(),
         );
-        self.slack = slack;
+        self.inbound = inbound;
         self.channel = channel;
         self.fake.0.lock().unwrap().lose_acks = false;
-        assert!(self.slack.inbound(self.handle()));
+        assert!(self.inbound.start(self.handle()));
         until("fleetd's queue is empty", 10, || self.fake.0.lock().unwrap().items.is_empty())
             .unwrap();
     }

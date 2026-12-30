@@ -21,7 +21,7 @@ exe.dev edge ──GitHub App token──▶ github.com
   and routes a request by its HTTP `Host` header, not by TLS SNI. Checked
   live (2026-10-28): a request with SNI `github.int.exe.xyz` and `Host:
   fleetd.int.exe.xyz` reached fleetd. So no nftables rule (by IP, port or
-  SNI) can let the tool user reach GitHub and not fleetd, Slack or `llm`.
+  SNI) can let the tool user reach GitHub and not fleetd, `llm` or another integration.
   The `agentd/vm.md` rule stays: uid `agent` reaches no integration host.
 - The relay runs as `daffy`, which the rule lets reach integrations. It
   makes its own request to `daffy.git.upstream` and sets `Host` itself.

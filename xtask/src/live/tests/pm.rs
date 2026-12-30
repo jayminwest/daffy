@@ -9,8 +9,8 @@ use super::super::pm;
 use super::super::{Status, parse, run, selected};
 use super::{Fake, Output, ctx, env, ok, opts};
 
-const STAMPED: &str = "name = \"daffy-pm\"\nversion = 4\nrole = \"pm\"\nidentity = \"\"\"\nversion = 9 is a line of the identity\n\"\"\"\noperator.slack = \"U0123\"   # the operator\n\n[limits]\ndaily_cost = \"20\"\n";
-const FILE: &str = "name = \"daffy-pm\"\nrole = \"pm\"\nidentity = \"\"\"\nversion = 9 is a line of the identity\n\"\"\"\noperator.slack = \"U0123\"   # the operator\n\n[limits]\ndaily_cost = \"20\"\n";
+const STAMPED: &str = "name = \"daffy-pm\"\nversion = 4\nrole = \"pm\"\nidentity = \"\"\"\nversion = 9 is a line of the identity\n\"\"\"\noperator.address = \"chat:dm/daffy-pm\"\n\n[limits]\ndaily_cost = \"20\"\n";
+const FILE: &str = "name = \"daffy-pm\"\nrole = \"pm\"\nidentity = \"\"\"\nversion = 9 is a line of the identity\n\"\"\"\noperator.address = \"chat:dm/daffy-pm\"\n\n[limits]\ndaily_cost = \"20\"\n";
 
 #[test]
 fn unversioned_drops_only_the_top_level_version_line() {
@@ -26,13 +26,13 @@ fn unversioned_drops_only_the_top_level_version_line() {
 }
 
 #[test]
-fn operator_slack_reads_a_dotted_key_or_a_table() {
-    assert_eq!(pm::operator_slack(FILE).as_deref(), Some("U0123"));
-    let table = "name = \"x\"\n[operator]\naddress = \"slack:@U7\"\nslack = \"U7\"\n";
-    assert_eq!(pm::operator_slack(table).as_deref(), Some("U7"));
-    let hidden = "identity = '''\noperator.slack = \"U1\"\n'''\n";
-    assert_eq!(pm::operator_slack(hidden), None);
-    assert_eq!(pm::operator_slack("operator.slack = \"\"\n"), None);
+fn operator_address_reads_a_dotted_key_or_a_table() {
+    assert_eq!(pm::operator_address(FILE).as_deref(), Some("chat:dm/daffy-pm"));
+    let table = "name = \"x\"\n[operator]\naddress = \"chat:dm/x\"\n";
+    assert_eq!(pm::operator_address(table).as_deref(), Some("chat:dm/x"));
+    let hidden = "identity = '''\noperator.address = \"cli\"\n'''\n";
+    assert_eq!(pm::operator_address(hidden), None);
+    assert_eq!(pm::operator_address("operator.address = \"\"\n"), None);
 }
 
 const STATE: &str = "# daffy-pm\n\n## Work\n| id | what | from | status | updated | link |\n|----|------|------|--------|---------|------|\n| w1 | notes | operator | open | 2026-11-02 | |\n\n## Notes\n| w9 | not a work row |\n";
@@ -96,12 +96,15 @@ fn state(seq: u64, hash: &str, text: Option<&str>) -> Value {
     ev(seq, "state_changed", None, json!({"hash": hash, "text": text, "cause": "step"}))
 }
 
-fn dm(seq: u64, user: &str) -> Value {
+/// An item from the agent's web-chat DM, from the operator (`operator`) or
+/// another sender.
+fn dm(seq: u64, sender_kind: &str) -> Value {
     ev(
         seq,
         "inbox_received",
         None,
-        json!({"source": "slack:D01/1.2", "body": "track: notes", "meta": {"user": user, "channel_type": "im", "addressed": "dm"}}),
+        json!({"source": "chat:dm/pm", "body": "track: notes",
+               "meta": {"sender_kind": sender_kind, "sender": sender_kind, "addressed": "dm"}}),
     )
 }
 
@@ -114,7 +117,7 @@ fn more() -> String {
 fn assigned_wants_a_new_row_and_a_report_in_the_items_turn() {
     let more = more();
     let seen =
-        events(vec![state(3, "h1", Some(STATE)), dm(10, "U0123"), state(15, "h2", Some(&more))]);
+        events(vec![state(3, "h1", Some(STATE)), dm(10, "operator"), state(15, "h2", Some(&more))]);
     let steps = events(turn(10, Some("operator")));
     let got = pm::assigned(&seen, &steps, 10, OPERATOR).unwrap();
     assert_eq!(got, "w2 added to ## Work and an ok send to operator in one turn (seqs 11-17)");
@@ -144,32 +147,32 @@ fn assigned_wants_a_new_row_and_a_report_in_the_items_turn() {
 }
 
 const OPERATOR: &[&str] = &["operator"];
-const DEF: &str =
-    "name = \"daffy-pm\"\noperator.address = \"slack:@U0123\"\noperator.slack = \"U0123\"\n";
+const DEF: &str = "name = \"daffy-pm\"\noperator.address = \"chat:dm/pm\"\n";
 
 #[test]
 fn a_report_reaches_operator_by_name_address_or_the_items_own_dm() {
     let more = more();
     let seen =
-        events(vec![state(3, "h1", Some(STATE)), dm(10, "U0123"), state(15, "h2", Some(&more))]);
+        events(vec![state(3, "h1", Some(STATE)), dm(10, "operator"), state(15, "h2", Some(&more))]);
     let to = pm::operator_addresses(DEF, &seen[1]);
-    assert_eq!(to, ["operator", "slack:@U0123", "slack:D01/1.2"]);
+    assert_eq!(to, ["operator", "chat:dm/pm"]);
     let to: Vec<&str> = to.iter().map(String::as_str).collect();
-    for sent in ["operator", "slack:@U0123", "slack:D01/1.2"] {
+    for sent in ["operator", "chat:dm/pm"] {
         assert!(pm::assigned(&seen, &events(turn(10, Some(sent))), 10, &to).is_ok(), "{sent}");
     }
-    // A channel thread, another user's DM or another DM is not the operator.
-    for sent in ["slack:C01/1.2", "slack:@U999", "slack:D02"] {
+    // A room, a thread or another conversation is not the operator.
+    for sent in ["chat:daffy", "chat:daffy/1.2", "chat:dm/other"] {
         let f = pm::assigned(&seen, &events(turn(10, Some(sent))), 10, &to).unwrap_err();
         assert_eq!(f, "no send to operator in its turn", "{sent}");
     }
     // Only the operator's own DM item lends its source.
-    let other = events(vec![dm(10, "U999")]);
-    assert_eq!(pm::operator_addresses(DEF, &other[0]), ["operator", "slack:@U0123"]);
-    let mut thread = dm(10, "U0123");
-    thread["payload"]["source"] = json!("slack:C01/1.2");
-    assert_eq!(pm::operator_addresses(DEF, &events(vec![thread])[0]).len(), 2);
-    let mut ambient = dm(10, "U0123");
+    let other = events(vec![dm(10, "agent")]);
+    assert_eq!(pm::operator_addresses(DEF, &other[0]), ["operator", "chat:dm/pm"]);
+    let mut room = dm(10, "operator");
+    room["payload"]["source"] = json!("chat:daffy/1.2");
+    assert_eq!(pm::operator_addresses(DEF, &events(vec![room])[0]).len(), 2);
+    let mut ambient = dm(10, "operator");
+    ambient["payload"]["source"] = json!("chat:dm/other");
     ambient["payload"]["meta"]["addressed"] = json!("ambient");
     assert_eq!(pm::operator_addresses(DEF, &events(vec![ambient])[0]).len(), 2);
 }
@@ -188,10 +191,10 @@ fn assign_checks_the_operators_dm_items_latest_first() {
             "--kinds inbox_received,state_changed",
             &[log(vec![
                 state(3, "h1", Some(STATE)),
-                dm(8, "U999"),
-                dm(10, "U0123"),
+                dm(8, "agent"),
+                dm(10, "operator"),
                 state(15, "h2", Some(&more)),
-                dm(30, "U0123"),
+                dm(30, "operator"),
             ])],
         )
         .on("pm", "--since 9 --kinds inbox_delivered", &[log(turn(10, Some("operator")))])
@@ -200,7 +203,7 @@ fn assign_checks_the_operators_dm_items_latest_first() {
     let got = pm::assign(&ctx(&fake, &o)).unwrap();
     assert_eq!(
         got,
-        "pm: item 10 from the operator's DM (slack:D01/1.2): w2 added to ## Work and an ok send to operator in one turn (seqs 11-17)"
+        "pm: item 10 from the operator's DM (chat:dm/pm): w2 added to ## Work and an ok send to operator in one turn (seqs 11-17)"
     );
     // A reply in the operator's DM, where it asked, reports to operator.
     let in_dm = Fake::default()
@@ -210,22 +213,22 @@ fn assign_checks_the_operators_dm_items_latest_first() {
             "--kinds inbox_received,state_changed",
             &[log(vec![
                 state(3, "h1", Some(STATE)),
-                dm(10, "U0123"),
+                dm(10, "operator"),
                 state(15, "h2", Some(&more)),
             ])],
         )
-        .on("pm", "--kinds inbox_delivered", &[log(turn(10, Some("slack:D01/1.2")))])
+        .on("pm", "--kinds inbox_delivered", &[log(turn(10, Some("chat:dm/pm")))])
         .on("pm", "true", &[ok("")]);
     assert!(pm::assign(&ctx(&in_dm, &o)).unwrap().starts_with("pm: item 10 "));
     let none = Fake::default()
         .on("fleet", "def show pm", &[pm_def()])
-        .on("pm", "--kinds inbox_received", &[log(vec![dm(8, "U999")])])
+        .on("pm", "--kinds inbox_received", &[log(vec![dm(8, "agent")])])
         .on("pm", "true", &[ok("")]);
     let f = pm::assign(&ctx(&none, &o)).unwrap_err();
-    assert_eq!(f.detail, "pm has no item from the operator's DM (Slack user U0123)");
+    assert_eq!(f.detail, "pm has no item from the operator's DM");
     let fail = Fake::default()
         .on("fleet", "def show pm", &[pm_def()])
-        .on("pm", "--kinds inbox_received", &[log(vec![dm(10, "U0123")])])
+        .on("pm", "--kinds inbox_received", &[log(vec![dm(10, "operator")])])
         .on("pm", "--kinds inbox_delivered", &[log(turn(10, None))])
         .on("pm", "true", &[ok("")]);
     let f = pm::assign(&ctx(&fail, &o)).unwrap_err();

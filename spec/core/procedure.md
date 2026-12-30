@@ -105,7 +105,6 @@ a text that an agent saves cannot raise them (K8).
 | `agents` | list of agent names | a listed agent calls `fleet.proc_run` and holds its grant |
 | `url` | bool, default `false` | a POST with one of the procedure's tokens reaches its trigger URL |
 | `fleet` | list of `{kind, code?, agent?, procedure?}` | fleetd appends a matching `fleet_events` row |
-| `slack` | list of `{agent, channel, match?}` | a message in the Slack conversation `channel` (an id: `C…`, `G…` or `D…`) reaches `agent`'s app, and its text matches the regex `match` |
 
 The operator can always start a run by hand (`daffy proc run`, the
 dashboard). The checks of each trigger are in `fleetd/procedures.md`,
@@ -122,7 +121,6 @@ The default export's parameter. Always an object with `trigger`:
 | agent | `{trigger: {kind: "agent", agent, at}, args}` |
 | url | `{trigger: {kind: "url", at, content_type}, body}`; `body` is the raw request body, as a string |
 | fleet | `{trigger: {kind: "fleet", at}, event: {seq, ts, kind, actor, agent, payload}}` |
-| slack | `{trigger: {kind: "slack", agent, at}, event}`; `event` is Slack's event object as fleetd got it |
 | fork | the parent run's `input`, unchanged |
 
 Times are UTC RFC 3339. `input` is stored with the run and is the same

@@ -57,7 +57,7 @@ fn a_context_functions_blocks_are_the_system_parts_with_their_breakpoints() {
     use crate::context::tests::registry;
     for blocks in [vec!["all in one"], vec!["who", "rules", "now"]] {
         let mut fx = Fx::new();
-        let mut p = compaction::prefix(&fx.def, "v2", &registry(&fx.def), None);
+        let mut p = compaction::prefix(&fx.def, "v2", &registry(&fx.def));
         p.system = Some(blocks.iter().map(|b| (*b).to_owned()).collect());
         let emergency = Direct::Emergency { handoff: "h".into() };
         compaction::run_direct(&mut fx.store, emergency, p, &mut std::io::sink()).unwrap();
@@ -120,15 +120,15 @@ fn a_reasoning_level_the_definition_sets_is_a_prefix_input_of_the_next_compactio
 fn an_identity_change_shows_the_first_line_that_differs() {
     let line = |a: &str, b: &str| first_difference(a, b);
     let same = "You are pm.
-Slack user ids: yours is U1";
+Channels: web";
     assert_eq!(
         line(
             same,
             "You are pm.
-Slack user ids: yours is U2"
+Channels: agent"
         )
         .0,
-        "Slack user ids: yours is U1"
+        "Channels: web"
     );
     assert_eq!(
         line(

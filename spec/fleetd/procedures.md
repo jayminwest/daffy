@@ -80,7 +80,7 @@ CREATE TABLE runs (
   id          INTEGER PRIMARY KEY,
   procedure   TEXT NOT NULL REFERENCES procedures(name),
   version     INTEGER NOT NULL,
-  trigger     TEXT NOT NULL,         -- manual | schedule | agent | url | fleet | slack | fork
+  trigger     TEXT NOT NULL,         -- manual | schedule | agent | url | fleet | fork
   actor       TEXT NOT NULL,         -- who or what started it
   input       TEXT NOT NULL,         -- JSON (core/procedure.md, "Input")
   seed        BLOB NOT NULL,         -- 32 random bytes; a fork copies its parent's
@@ -177,10 +177,9 @@ A save (add, push, revert, an agent's `fleet.proc_save`) is valid if:
 1. `procedure::parse` accepts it (`core/procedure.md`), and meta
    `name` is the procedure's name.
 2. Each `trigger.agents` name and each `agent:<name>` in `notify` is an
-   agent in `agents`; each `trigger.slack` `agent` has a `registered`
-   Slack app (`fleetd/slack.md`); each `trigger.fleet` `kind` is in
-   "Triggers"; `vm.size` is in `daffy.fleet.proc.sizes`;
-   `limits.timeout` is at most `daffy.fleet.proc.maxTimeout`.
+   agent in `agents`; each `trigger.fleet` `kind` is in "Triggers";
+   `vm.size` is in `daffy.fleet.proc.sizes`; `limits.timeout` is at most
+   `daffy.fleet.proc.maxTimeout`.
 3. `procedure::check_script` passes: the file compiles as a module
    with a default export (`QuickJS`, in fleetd's process, running
    none of it).
@@ -190,11 +189,9 @@ A save (add, push, revert, an agent's `fleet.proc_save`) is valid if:
 A failed save adds no row, and lists every error, one per line, with
 the field, the value and the valid values (O12). Checks 1 to 4 are
 `fleet::procedures::check` and the save around it (daffy-c0919b), with
-the fleet's options as `Rules` (`sizes`, `maxTimeout`, `maxFile`); the
-Slack app check of 2 reads the `slack` feature's `slack_apps` (daffy-0cb119).
-`trigger.slack[].match` is not yet checked as a regex: no crate of the
-workspace has a regex engine. A save never changes a run that is queued
-or running: each run keeps its version.
+the fleet's options as `Rules` (`sizes`, `maxTimeout`, `maxFile`).
+A save never changes a run that is queued or running: each run keeps
+its version.
 
 ### Deleted procedures
 
@@ -424,7 +421,7 @@ K9. Each trigger either queues a run (`run_queued`) or refuses with a code
 trigger starts a run while the kill switch is on (`kill_switch`), or of
 a procedure that is disabled (`disabled`) or deleted (`not_found`), or
 past `limits.queue_max` (`queue_full`), or past `daffy.fleet.proc.maxDepth`
-(`too_deep`). Refusals of the url, fleet and slack triggers write at
+(`too_deep`). Refusals of the url and fleet triggers write at
 most one row per procedure and code per `supervision.alert_quiet`.
 
 | trigger | how | checks |
@@ -434,14 +431,13 @@ most one row per procedure and code per `supervision.alert_quiet`.
 | agent | the fleet tool `fleet.proc_run {name, args}` ("Agent tools") | the agent holds the grant, and is in `trigger.agents` |
 | url | `POST /proc/<name>` on the public port 8001 ("Trigger URL") | a token of the procedure, `trigger.url = true` |
 | fleet | each `fleet_events` row fleetd appends is matched against each enabled procedure's `trigger.fleet` | `kind` is one of `alert`, `alert_acked`, `agent_held`, `agent_released`, `agent_stopped`, `agent_started`, `definition_saved`, `kill_switch_cleared`, `run_ended`; `code` matches an alert's code, `agent` the row's agent, `procedure` a `run_ended`'s procedure |
-| slack | each `message` event that an agent's app gets (`fleetd/slack.md`, "Event requests" step 5), but its own bot's and the subtypes "Addressed" drops, whatever its `addressed` | `agent` and `channel` match; `match` finds the text. Queued in the transaction that inserts `slack_seen`, so a Slack retry starts no second run. The agent's delivery does not change. |
 
 #### Trigger URL
 
 `POST https://<daffy.fleetVm>.exe.xyz:8001/proc/<name>`: the public
-port of `fleetd/slack.md`, which answers this path too (an amendment
-to its "Endpoints"). Whether this is how a caller outside exe.dev
-should reach the hook is Q9 (`open.md`).
+port (`fleetd/chat.md`, "Port 8001 and the two releases"). Whether
+this is how a caller outside exe.dev should reach the hook is Q9
+(`open.md`).
 
 ```
 curl -fsS -X POST https://my-fleet.exe.xyz:8001/proc/ci-failure \
@@ -473,13 +469,11 @@ curl -fsS -X POST https://my-fleet.exe.xyz:8001/proc/ci-failure \
 - The checks run in this order: rate (429), body size (413), token
   (401), `trigger.url` and `enabled` (404), UTF-8 (422), then the queue's
   refusals. The rate counts in fleetd's memory; a restart forgets it.
-- fleet and slack triggers run in fleetd's follower: each second or less
+- fleet triggers run in fleetd's follower: each second or less
   it reads the `fleet_events` rows after its cursor (`proc_follow`) and,
   in one transaction with the cursor, queues each match and writes each
   ended run's notify (below). A row is matched against the procedures as
-  they are when the follower reads it. A `slack` `match` is a
-  `regex-lite` pattern (Rust `regex` syntax without Unicode classes);
-  one that does not compile is a save error.
+  they are when the follower reads it.
 
 #### Loops
 
@@ -589,7 +583,7 @@ The item's body is `procedure <name> run <id> <status>[: <code>:
 <error>].` and, with a result, `Result: <result>`; its dedupe key is
 `procedure:<run>:<ended_at ms>`. agentd reads the `procedure` family
 through its inbound task, which runs for every agent with `--fleetd`,
-whatever channels it enables (`agentd/channels/slack.md`, "Inbound").
+whatever channels it enables (`agentd/channels/web.md`, "Inbound").
 
 ### Alerts
 
@@ -669,8 +663,7 @@ In `daffy-core` (pure) or `fleetd`.
   starts the next pass per `on_lost`.
 - `procs::sweep()`: "Run VMs", "Sweep".
 - `procs::fork(run, at, version) -> Result<RunId, Error>`.
-- `procs::match_fleet(event, metas)`, `procs::match_slack(event, agent,
-  metas)`: pure; which procedures an event starts.
+- `procs::match_fleet(event, metas)`: pure; which procedures an event starts.
 
 ## Invariants
 
@@ -709,7 +702,7 @@ In `daffy-core` (pure) or `fleetd`.
 | The kill switch is set | Every run not ended is cancelled `kill_switch` and its VM removed. Triggers are refused until it is cleared. |
 | An agent is deleted or renamed that a meta names | The next save fails its check; runs of older versions refuse that agent's `definition` as `bad_args` and skip a `notify` target that does not exist, with a `run_ended` note. |
 | The proc image for fleetd's build is missing | `new` fails: `vm_failed`, and the error names the image. |
-| A Slack or fleet event matches many procedures | Each queues its own run. |
+| A fleet event matches many procedures | Each queues its own run. |
 
 ## Tests
 
@@ -765,9 +758,6 @@ In `daffy-core` (pure) or `fleetd`.
 - Given a procedure whose run fails and a second procedure triggered by
   `proc_failed` alerts of the first, then the chain stops at
   `maxDepth` with `too_deep`.
-- Given `trigger.slack` for `pm` and `C1` with `match = "deploy"`, when
-  Slack sends a message `deploy failed` in `C1` twice (a retry), then
-  one run starts and `pm`'s delivery is as without the trigger.
 - Given an agent with the grant `fleet.proc_run` that is not in
   `trigger.agents`, then the tool answers `tool_error` naming the field.
 - Given the kill switch set during a run, then the run is `cancelled`

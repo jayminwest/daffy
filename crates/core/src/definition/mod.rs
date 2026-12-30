@@ -242,9 +242,6 @@ pub struct Operator {
     /// Where `operator` resolves. `None`: not set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
-    /// The operator's Slack user id (`agentd/channels/slack.md`). `None`: not set.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub slack: Option<String>,
 }
 
 /// `[hooks]` (`core/hooks.md`).

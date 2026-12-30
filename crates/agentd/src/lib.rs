@@ -455,7 +455,6 @@ fn serve(p: Process, key: Option<ApiKey>, err: &mut dyn Write) -> u8 {
         stderr,
         env: p.env,
         fleetd: p.fleetd,
-        slack: None,
         exit: Box::new(|| std::process::exit(i32::from(exit::OK))),
         disk: daffy_core::log::DiskSpace::of,
         subsession: p.subsession,

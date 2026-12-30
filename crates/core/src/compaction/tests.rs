@@ -44,7 +44,7 @@ fn init_writes_one_compaction_completed_with_reason_init_and_a_prefix() {
     assert_eq!(c.handoff, "");
     assert_eq!(c.fork_steps, 0);
     let text = def_text("");
-    assert_eq!(c.prefix, prefix(&fx.def, &definition::version(&text), &registry(&fx.def), None));
+    assert_eq!(c.prefix, prefix(&fx.def, &definition::version(&text), &registry(&fx.def)));
     assert_eq!(c.prefix.cache_ttl, "1h");
     assert_eq!(state::last(fx.store.db()).unwrap(), Some(c.state_version));
 }
@@ -56,7 +56,7 @@ fn an_identity_change_reaches_the_prefix_only_at_the_next_compaction() {
     let text = def_text("").replace("You plan.", "You build.");
     let changed = parse(&text);
     assert_eq!(fx.request().system, before.system);
-    let next = prefix(&changed, &definition::version(&text), &registry(&changed), None);
+    let next = prefix(&changed, &definition::version(&text), &registry(&changed));
     run_direct(&mut fx.store, Direct::Emergency { handoff: "gone".into() }, next, &mut sink())
         .unwrap();
     let after = fx.request();
@@ -69,8 +69,8 @@ fn a_reasoning_change_is_a_model_switch_and_the_request_sends_the_level() {
     let mut fx = Fx::new();
     let text = def_text("").replace("model = \"m\"", "model = \"m\"\nreasoning = \"high\"");
     let def = parse(&text);
-    let old = prefix(&fx.def, "v1", &registry(&fx.def), None);
-    let new = prefix(&def, "v2", &registry(&def), None);
+    let old = prefix(&fx.def, "v1", &registry(&fx.def));
+    let new = prefix(&def, "v2", &registry(&def));
     assert!(switched(&old, &new), "a level ties the context to another request");
     assert_eq!(fx.request().reasoning, None);
     run_direct(&mut fx.store, Direct::Emergency { handoff: "h".into() }, new, &mut sink()).unwrap();
@@ -87,7 +87,7 @@ fn a_compaction_after_a_state_edit_snapshots_the_edit() {
         })
         .unwrap();
     assert_eq!(fx.request().system.state(), crate::context::EMPTY_STATE);
-    let p = prefix(&fx.def, "sha256:000000000000", &registry(&fx.def), None);
+    let p = prefix(&fx.def, "sha256:000000000000", &registry(&fx.def));
     let old_head = fx.store.head().unwrap();
     let head = run_direct(&mut fx.store, Direct::Emergency { handoff: "h".into() }, p, &mut sink())
         .unwrap();
@@ -105,7 +105,7 @@ fn run_direct_before_state_init_names_the_fix() {
     let clock = std::sync::Arc::new(crate::FakeClock::default());
     let mut store = crate::log::Store::create(&dir.path().join("a.db"), "pm", clock).unwrap();
     let def = parse(&def_text(""));
-    let p = prefix(&def, "v", &registry(&def), None);
+    let p = prefix(&def, "v", &registry(&def));
     let err = run_direct(&mut store, Direct::Init, p, &mut sink()).unwrap_err();
     assert!(err.to_string().contains("state::init"), "{err}");
     assert_eq!(store.read(..).unwrap().len(), 0);
@@ -115,46 +115,22 @@ fn run_direct_before_state_init_names_the_fix() {
 fn identity_lists_name_role_channels_operator_and_send_to() {
     let def = parse(&def_text(""));
     assert_eq!(
-        identity(&def, Some("UBOT")),
+        identity(&def),
         "You are the agent pm.\nRole: plans work\nChannels: cli\nOperator address: cli\n\
          You can send to: cli\n\nYou plan."
-    );
-}
-
-#[test]
-fn with_slack_identity_names_the_bots_and_the_operators_user_ids() {
-    let def = parse(
-        "name = \"pm\"\nidentity = \"You plan.\"\nmodel = \"m\"\n\
-         [provider]\nupstream = \"anthropic\"\n[operator]\naddress = \"slack:@U0123\"\n\
-         slack = \"U0123\"\n[channels]\nenabled = [\"slack\"]\nsend_to = [\"slack:#daffy\"]\n",
-    );
-    let head = "You are the agent pm.\nChannels: slack\nOperator address: slack:@U0123\n\
-                You can send to: slack:#daffy\n";
-    assert_eq!(
-        identity(&def, Some("UBOT")),
-        format!(
-            "{head}Slack user ids: yours is UBOT, the operator's is U0123. \
-             Mention a user as <@id>.\n\nYou plan."
-        )
-    );
-    assert_eq!(
-        identity(&def, None),
-        format!(
-            "{head}Slack user ids: the operator's is U0123. Mention a user as <@id>.\n\nYou plan."
-        )
     );
 }
 
 // core/context.md, "Children in the identity text" (A18, A21, A22).
 #[test]
 fn with_a_spawn_tool_identity_has_choosing_a_kind_and_the_caps() {
-    let plain = identity(&parse(&def_text("")), None);
+    let plain = identity(&parse(&def_text("")));
     assert!(!plain.contains("Subsession"), "{plain}");
     for tool in ["spawn_subsession", "spawn_subagent"] {
         let def = parse(&def_text(&format!(
             "[tools]\nenabled = [\"read\", \"{tool}\"]\n[children]\nmax_subsessions = 2\n"
         )));
-        let text = identity(&def, None);
+        let text = identity(&def);
         assert!(text.starts_with(&format!("{plain}\n\nChildren: ")), "{text}");
         for part in [
             "- Subsession: one bounded task that ends with a result.",

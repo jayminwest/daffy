@@ -22,8 +22,6 @@ pub struct Options {
     pub commit: Option<String>,
     /// The 12-hex build `deploy` switches agent-2 to.
     pub deploy: Option<String>,
-    /// The Slack conversation id of the Slack tests (`C…`).
-    pub slack_channel: Option<String>,
     /// An http-proxy integration URL whose upstream answers `{secs}`
     /// seconds after the request (`gateway-idle`).
     pub slow_url: Option<String>,
@@ -41,12 +39,13 @@ pub const AGENT_1_VM: &str = "daffy-agent-1";
 pub const AGENT_2_VM: &str = "daffy-agent-2";
 pub const PM_VM: &str = "daffy-pm";
 
-pub const USAGE: &str = "usage: cargo xtask vm-live [--fleet <vm>] [--agent-1 <vm>] [--agent-2 <vm>] [--pm <vm>] \
+pub const USAGE: &str = "\
+usage: cargo xtask vm-live [--fleet <vm>] [--agent-1 <vm>] [--agent-2 <vm>] [--pm <vm>] \
 [--only <name,...>] [--json] [--write] [--destructive] [--commit <sha12>] [--deploy <sha12>] \
-[--slack-channel <C…>] [--slow-url <url with {secs}>] [--github-repo <owner/repo>] [--wait <secs>] \
+[--slow-url <url with {secs}>] [--github-repo <owner/repo>] [--wait <secs>] \
 | cargo xtask vm-live --list
 VMs: daffy-fleet, daffy-agent-1, daffy-agent-2, daffy-pm unless named
-env: DAFFY_LIVE_FLEET, DAFFY_LIVE_AGENT_1, DAFFY_LIVE_AGENT_2, DAFFY_LIVE_PM, DAFFY_LIVE_COMMIT, DAFFY_LIVE_SLACK_CHANNEL, \
+env: DAFFY_LIVE_FLEET, DAFFY_LIVE_AGENT_1, DAFFY_LIVE_AGENT_2, DAFFY_LIVE_PM, DAFFY_LIVE_COMMIT, \
 DAFFY_LIVE_SLOW_URL, DAFFY_LIVE_GITHUB_REPO";
 
 /// `args` (after `vm-live`), with `env` for what a flag does not set.
@@ -61,7 +60,6 @@ pub fn options(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<
         agent2: env("DAFFY_LIVE_AGENT_2").unwrap_or_else(|| AGENT_2_VM.into()),
         pm: env("DAFFY_LIVE_PM").unwrap_or_else(|| PM_VM.into()),
         commit: env("DAFFY_LIVE_COMMIT"),
-        slack_channel: env("DAFFY_LIVE_SLACK_CHANNEL"),
         slow_url: env("DAFFY_LIVE_SLOW_URL"),
         github_repo: env("DAFFY_LIVE_GITHUB_REPO"),
         wait: Duration::from_secs(300),
@@ -78,7 +76,6 @@ pub fn options(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<
             "--only" => o.only.extend(value()?.split(',').map(str::to_owned)),
             "--commit" => o.commit = Some(sha12(&value()?)?),
             "--deploy" => o.deploy = Some(sha12(&value()?)?),
-            "--slack-channel" => o.slack_channel = Some(value()?),
             "--slow-url" => o.slow_url = Some(value()?),
             "--github-repo" => o.github_repo = Some(value()?),
             "--wait" => {

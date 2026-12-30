@@ -1,12 +1,12 @@
 //! `cargo xtask vm-live`: the tests marked **live** in the specs, run
 //! against real exe.dev VMs (`spec/decisions.md` P8, `spec/milestones.md`
 //! M3). Only the edge can prove them: the `X-Exedev-Source-Vm` header, the
-//! public port, the `llm`, `notify` and `daffy-exe-api` integrations, Slack,
-//! and the kill switch, restore and deploy on a real VM.
+//! public port, the `llm`, `notify` and `daffy-exe-api` integrations, and
+//! the kill switch, restore and deploy on a real VM.
 //!
 //! Not a gate: check-all never runs it, and it needs live VMs. It reaches
 //! them only over `ssh <vm>.exe.xyz` ([`remote::Ssh`]), as the operator.
-//! Read-only by default: tests that post (Slack, notify, model calls) need
+//! Read-only by default: tests that post (notify, model calls) need
 //! `--write`; the kill switch, restore, deploy and a child cascade need
 //! `--destructive`.
 //! Each check sees only a [`remote::Shell`], so its logic is tested offline.
@@ -55,7 +55,7 @@ pub use token::{Print, vm_token};
 pub enum Tier {
     /// Reads only.
     Read,
-    /// Posts: Slack messages, a notify push, model calls that cost money.
+    /// Posts: a notify push, model calls that cost money.
     Write,
     /// Changes the fleet: kill switch, restore, deploy and reboot.
     Destructive,
@@ -120,13 +120,12 @@ pub struct Test {
 }
 
 /// What a test gets: the shell, the options, a nonce for this run, and
-/// the clock and the operator's terminal, both fakes in tests.
+/// the clock, a fake in tests.
 pub struct Ctx<'a> {
     pub shell: &'a dyn Shell,
     pub opts: &'a Options,
     pub nonce: String,
     pub pause: &'a dyn Fn(Duration),
-    pub say: &'a dyn Fn(&str),
 }
 
 impl Ctx<'_> {
@@ -280,9 +279,7 @@ pub fn cli(root: &Path, args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let shell = remote::Ssh { root: root.to_path_buf() };
-    let say = |s: &str| eprintln!("{s}");
-    let c =
-        Ctx { shell: &shell, opts: &opts, nonce: nonce(), pause: &std::thread::sleep, say: &say };
+    let c = Ctx { shell: &shell, opts: &opts, nonce: nonce(), pause: &std::thread::sleep };
     let tests = selected(&opts);
     if let Err(fails) = preflight(&c, &tests) {
         return unreachable_exit(&opts, &fails);

@@ -34,7 +34,6 @@ fn the_pm_definition_parses_with_the_decided_values() {
 #[test]
 fn the_operator_address_is_a_web_chat_dm_to_daffy_pm() {
     let def = pm().unwrap();
-    assert!(def.operator.slack.is_none(), "operator.slack is removed in web-chat cutover");
     let address = def.operator.address.expect("operator.address is set");
     let address = Address::parse(&address).unwrap();
     assert_eq!(address.family(), "chat");

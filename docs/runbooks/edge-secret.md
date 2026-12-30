@@ -342,13 +342,12 @@ deploy. Then:
 ```sh
 ssh fleet 'systemctl show fleetd -p ExecStart | grep -o -- "--[a-z-]*listen [0-9.:]*"; sudo nft list ruleset | grep -E "dport.*800[01]" || echo "no 8000/8001 rule"'
 cargo xtask vm-live --only peer-header,web-proxy-header,public-port,edge-secret,fleet-port-direct
-cargo xtask vm-live --write --only slack-mention
 ```
 
 Want: `--listen 127.0.0.1:8000`, `--public-listen 127.0.0.1:8001`, `no
 8000/8001 rule`; every test passes. `peer-header` shows `exe-init` still
 reaches a loopback-only 8000, `web-proxy-header` the web proxy, and
-`slack-mention` the Slack events path on 8001 (`fleetd/slack.md`). Open
-the dashboard in a browser too.
+`public-port` that port 8001 serves `POST /proc/<name>` only and that
+`/v1` is not reachable there. Open the dashboard in a browser too.
 
 **Rollback**: `daffy.fleet.listenAddress = "0.0.0.0"` and deploy.

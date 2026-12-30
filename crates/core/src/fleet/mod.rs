@@ -8,7 +8,7 @@
 //! [`FleetDb::append`] of [`FleetdStarted`].
 //!
 //! Extension points for fleetd features (definitions, replication, model
-//! proxy, supervision, Slack):
+//! proxy, supervision, chat):
 //!
 //! - [`Schema`]: a feature's own migrations, applied in order and counted
 //!   per feature, so features never share a migration list.

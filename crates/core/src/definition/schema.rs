@@ -52,7 +52,6 @@ const FIELDS: &[&str] = &[
     "channels.web.max_text",
     "channels.web.allow_from",
     "operator.address",
-    "operator.slack",
     "hooks.<point>",
     "hooks.timeout",
     "hooks.idle_max_continues",
@@ -105,7 +104,7 @@ const FIELDS: &[&str] = &[
 /// The channel families a definition can configure (README glossary,
 /// "channel"). `cli` and `web` have their own fields; the others belong to
 /// specs of later milestones and keep their keys as written.
-pub const CHANNEL_FAMILIES: [&str; 5] = ["agent", "cli", "dashboard", "slack", "web"];
+pub const CHANNEL_FAMILIES: [&str; 4] = ["agent", "cli", "dashboard", "web"];
 
 /// Every field name of `agentd/definition.md`, "Fields", patterns included.
 #[must_use]
@@ -297,9 +296,10 @@ mod tests {
         let cases: &[(&[&str], Lookup)] = &[
             (&["hooks", "pre_step"], Lookup::Leaf),
             (&["hooks", "pre_stop"], Lookup::Unknown(None)),
-            (&["channels", "slack"], Lookup::Table),
-            (&["channels", "slack", "allow_from"], Lookup::Leaf),
-            (&["channels", "slack", "token"], Lookup::Open),
+            (&["channels", "agent"], Lookup::Table),
+            (&["channels", "agent", "allow_from"], Lookup::Leaf),
+            (&["channels", "agent", "token"], Lookup::Open),
+            (&["channels", "slack"], Lookup::Unknown(None)),
             (&["channels", "web"], Lookup::Table),
             (&["channels", "web", "max_text"], Lookup::Leaf),
             (&["channels", "web", "allow_from"], Lookup::Leaf),

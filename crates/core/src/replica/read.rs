@@ -63,7 +63,7 @@ pub struct InboxSummary {
     pub deferred: u64,
     /// The items received since the summary's start.
     pub received: u64,
-    /// Those by source family (`slack`, `timer`, ...): most first, then by
+    /// Those by source family (`chat`, `timer`, ...): most first, then by
     /// name.
     pub families: Vec<(String, u64)>,
     /// Those the wake decision dropped.

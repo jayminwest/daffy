@@ -128,7 +128,7 @@ type Result<T> = std::result::Result<T, RunError>;
 pub struct NewRun {
     pub procedure: String,
     pub version: u64,
-    /// `manual`, `schedule`, `agent`, `url`, `fleet`, `slack` or `fork`.
+    /// `manual`, `schedule`, `agent`, `url`, `fleet` or `fork`.
     pub trigger: String,
     pub actor: String,
     pub input: Value,

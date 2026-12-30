@@ -263,7 +263,7 @@ async fn a_refused_send_is_409_with_the_fix_and_the_text_kept_and_queues_nothing
 fn received(log: &mut Store, source: &str, body: &str) -> Seq {
     let item = InboxItem {
         source: Source::new(source),
-        sender: Some("U0123".into()),
+        sender: Some("operator".into()),
         sent_at: Timestamp(0),
         dedupe_key: body.into(),
         body: body.into(),
@@ -302,10 +302,10 @@ async fn the_page_has_the_items_newest_first_the_summary_the_last_envelope_and_t
         text: envelope.into(),
     };
     let delivered = log.append(NewEvent::new(EventKind::InboxDelivered(d))).unwrap();
-    let slack = received(&mut log, "slack:C1/1.0", "also <check> the seed");
+    let chat = received(&mut log, "chat:dm/pm", "also <check> the seed");
     let page = inbox(addr, "pm").await.body;
     // The newest page: the pending item yellow; the older one a link away.
-    assert!(page.contains(&format!("<tr id=\"item-{slack}\" class=\"warn\">")), "{page}");
+    assert!(page.contains(&format!("<tr id=\"item-{chat}\" class=\"warn\">")), "{page}");
     assert!(
         page.contains("<td class=\"prose\" data-head=\"Body\">also &lt;check&gt; the seed</td>"),
         "{page}"
@@ -327,7 +327,7 @@ async fn the_page_has_the_items_newest_first_the_summary_the_last_envelope_and_t
     for row in [
         "<dt>Pending</dt><dd class=\"st\">1 item</dd>",
         "<dt>Received, 24 h</dt><dd class=\"st\">3 items</dd>",
-        "<dt>By source, 24 h</dt><dd class=\"prose\">dashboard 1, slack 1, timer 1</dd>",
+        "<dt>By source, 24 h</dt><dd class=\"prose\">chat 1, dashboard 1, timer 1</dd>",
         "<dt>Dropped (wake), 24 h</dt><dd class=\"st\">0 items</dd>",
     ] {
         assert!(page.contains(row), "{row}\n{page}");

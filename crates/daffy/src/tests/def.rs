@@ -15,12 +15,11 @@ use crate::output::exit;
 pub(super) const PM: &str =
     "name = \"pm\"\nidentity = \"you plan\"\nmodel = \"m\"\nprovider.upstream = \"x\"\n";
 
-/// fleetd's settings with Slack, exe.dev, notify and the model upstream on a
+/// fleetd's settings with exe.dev, notify and the model upstream on a
 /// closed local port that no other test gets: no test reaches a network.
 fn offline() -> fleetd::Settings {
     let closed = format!("http://127.0.0.1:{}", unused_port());
     let mut s = fleetd::Settings::new("https://fleet.example.exe.xyz");
-    s.slack_url.clone_from(&closed);
     s.exe_api_url.clone_from(&closed);
     s.notify_url = format!("{closed}/");
     s.upstream = format!("{closed}/v1/messages");
@@ -230,31 +229,6 @@ fn a_socket_this_user_may_not_open_is_not_operator() {
     assert_eq!(r.code, exit::ERROR, "{}", r.err);
     assert!(r.err.starts_with("✗ this user may not use fleetd's socket "), "{}", r.err);
     assert!(r.err.contains("run daffy as the operator (exedev), without sudo"), "{}", r.err);
-}
-
-#[test]
-fn slack_commands_ask_fleetd_and_name_each_fix() {
-    let f = Fleet::start();
-    let r = f.daffy(&["slack", "status"]);
-    assert_eq!(
-        (r.code, r.out.trim_end()),
-        (exit::OK, "no Slack apps. Add one with daffy slack add <agent>.")
-    );
-    let doc = json(&f.daffy(&["--json", "slack", "status"]));
-    assert_eq!(doc["apps"], serde_json::json!([]));
-    let r = f.daffy(&["slack", "add", "pm"]);
-    assert_eq!(r.code, exit::NOT_FOUND, "{}", r.err);
-    f.daffy(&["def", "add", "pm", path(&f.file("pm.toml", PM))]);
-    let r = f.daffy(&["slack", "add", "pm"]);
-    assert!(r.err.starts_with("✗ fleetd has no Slack configuration token"), "{}", r.err);
-    let r = f.daffy(&["slack", "config-token"]);
-    assert_eq!(r.code, exit::INVALID, "{}", r.err);
-    let mut all = vec!["slack", "config-token", "--fleet", path(f.data())];
-    let r = super::daffy_with(&all, "fake-refresh\n", super::opts());
-    assert!(r.err.contains("cannot reach Slack"), "{}", r.err);
-    all.insert(0, "--json");
-    let doc = json(&super::daffy_with(&all, "fake-refresh\n", super::opts()));
-    assert_eq!(doc["code"], "unavailable");
 }
 
 /// A replica of `pm` whose last `agentd_started` names `binary`.

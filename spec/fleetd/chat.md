@@ -68,21 +68,20 @@ CREATE TABLE chat_reads (              -- one operator's read cursor per convers
   of its own: it exists when its first message does.
 - There is no membership table for people. Everyone who can open `/chat` is
   an operator, and an operator sees every conversation (P12, invariant 6).
-- Nothing here is Slack's. Slack's tables are `fleetd/slack.md`, and Release
-  2 deletes them ("Port 8001 and the two releases").
+- Nothing here was Slack's: Release 2 deleted Slack's tables and modules
+  ("Port 8001 and the two releases").
 
 ### Inbound queue
 
-The queue is its own transport, not Slack's (`InboundKind`): its own module
-in fleetd and its own task in agentd (`agentd/channels/web.md`, "Inbound").
-This section is its owner; `fleetd/slack.md`, "Inbound queue" becomes a
-pointer to it.
+The queue is its own transport (`InboundKind`): its own module in fleetd and
+its own task in agentd (`agentd/channels/web.md`, "Inbound"). This section
+is its owner.
 
 ```sql
 CREATE TABLE inbound (                 -- the queue: one row per delivery, kind-tagged
   id        INTEGER PRIMARY KEY,
   agent     TEXT NOT NULL REFERENCES agents(name),
-  kind      TEXT NOT NULL,             -- the item's family: `chat`, `dashboard`, `procedure`; `slack` in Release 1
+  kind      TEXT NOT NULL,             -- the item's family: `chat`, `dashboard`, `procedure`
   item      TEXT NOT NULL,             -- JSON, see below
   received  INTEGER NOT NULL
 );
@@ -91,12 +90,9 @@ CREATE INDEX inbound_agent ON inbound(agent, id);
 
 - `kind` is the item's inbox family: `chat` (this file), `procedure`
   (`fleetd/procedures.md`, "Notify"), `dashboard` (the dashboard channel's
-  send box, `fleetd/dashboard.md`, "The dashboard channel", whose item shape
-  is unchanged), and `slack` in Release 1 (`fleetd/slack.md`, "Inbound
-  queue"). `InboundKind` names the two kinds the chat cutover brings and
-  keeps, `Chat` and `ProcedureNotice`; the `slack` kind goes with Slack in
+  is unchanged). `InboundKind` names the two kinds the chat cutover brings
+  and keeps, `Chat` and `ProcedureNotice`; the `slack` kind was deleted in
   Release 2.
-- `GET /v1/inbound?wait=<seconds>` → `200 {items, agents}` | `204`, and
   `POST /v1/inbound/ack {ids}` → `200`.
   - `204`: no item within `wait`, or fleetd's stop started
     (`fleetd/supervision.md`, "Stop").
@@ -387,10 +383,11 @@ the fleet VM needs no HTTP client. `POST /v1/chat/send` answers
   `tolerates_legacy_slack(Release::Expand)` is true, so a live definition
   with `channels.enabled = ["slack"]` or `operator.slack` still starts. One
   agent may run both `slack` and `web` while the operator migrates it.
-- Release 2 is contract: Slack's code, routes, CLI, Nix options, tests and
-  specs are deleted, and `/slack/*` is unmounted. Port 8001 keeps
-  `POST /proc/<name>` (K14, Q9): `procedures/ci-failure.js` depends on it,
-  and exe.dev makes one port of a VM public.
+- Release 2 is contract, now implemented (daffy-bfd5d8): Slack's code, routes,
+  CLI, Nix options, tests and specs are deleted, and `/slack/*` is
+  unmounted. Port 8001 serves `POST /proc/<name>` only (K14, Q9):
+  `procedures/ci-failure.js` depends on it, and exe.dev makes one port of a
+  VM public.
 - `trigger.slack` goes with Slack and is not replaced: `ProcedureTrigger` is
   `Manual`, `Schedule`, `Agent`, `Url` and `Fleet`. No procedure uses a Slack
   trigger today, and an agent starts a run with `fleet.proc_run` (K9).
@@ -535,4 +532,4 @@ options").
   presence, and read receipts for agents.
 - Notices off the web UI (Web Push, email, a phone app): `plans/self-hosted`.
 - `trigger.chat` for procedures: an agent calls `fleet.proc_run` (K9).
-- Slack: `fleetd/slack.md`, until Release 2 deletes it.
+- Slack: deleted in Release 2 (O13); its history is in `CHANGELOG.md`.

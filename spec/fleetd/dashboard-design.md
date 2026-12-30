@@ -307,7 +307,7 @@ open, its figure takes the whole row ("Layouts", chart row), so it
 stretches no figure beside it, and the table in it is at most
 `--measure` wide. The detail table has a row a slot and a column a series; past
 four series it is narrow, so it fits a phone: the slot, its total, and its
-parts largest first in one prose cell (`slack 4, cli 2`). On the Overview it is `figure.chart.mini`: one caption line
+parts largest first in one prose cell (`chat 4, cli 2`). On the Overview it is `figure.chart.mini`: one caption line
 and the plot, nothing else, framed by its cell ("Surfaces").
 
 Axis labels, legends and numbers are HTML text with their content kind.
@@ -368,7 +368,7 @@ eight (L10):
   | series | `k1` | `k2` | `k3` | `k4` | `k5` | `k6` | `k7` | `k8` |
   |---|---|---|---|---|---|---|---|---|
   | token kind | cache read | cache write | input | output | | | | |
-  | inbox source | system | cli | tool | timer | slack | dashboard | subsession | subagent |
+  | inbox source | system | cli | tool | timer | chat | dashboard | subsession | subagent |
   | actor | dashboard | operator | cli | agent | fleetd | | | |
   | request part | tools | identity | state | handoff | tail | envelope | | |
 

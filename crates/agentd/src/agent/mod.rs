@@ -22,14 +22,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use daffy_core::channels::Router;
-use daffy_core::compaction;
 use daffy_core::inbox::{Inbox, InboxError};
 use daffy_core::log::{DiskCheck, LogError, Outputs, Store};
 use daffy_core::step::Sleep;
 use daffy_core::{Clock, Seq};
 
 use crate::channels::cli::CliChannel;
-use crate::channels::slack::SlackChannel;
 use crate::channels::web::WebChatChannel;
 use crate::definition::{self, Env, Source};
 use crate::files::Tracker;
@@ -91,7 +89,6 @@ pub struct Agent {
     pub(crate) tracker: Arc<Tracker>,
     pub(crate) router: Arc<Router>,
     pub(crate) cli: Arc<CliChannel>,
-    pub(crate) slack: Arc<SlackChannel>,
     pub(crate) web: Arc<WebChatChannel>,
     pub(crate) sleep: Arc<dyn Sleep>,
     pub(crate) disk: DiskCheck,
@@ -165,7 +162,6 @@ impl Agent {
             return Ok(Tick::Stopped);
         }
         let file = self.boundary()?;
-        self.identity();
         let seq = self.store().last_seq()?;
         if self.still_idle(seq, file.as_deref())? {
             return Ok(Tick::Wait);
@@ -260,17 +256,6 @@ impl Agent {
                 }
                 Ok((version, None))
             }
-        }
-    }
-
-    /// Renders the identity text again when the Slack adapter has learned
-    /// its bot user id since: the next compaction stores it
-    /// (`core/context.md`, "Prefix source").
-    fn identity(&mut self) {
-        let text = compaction::identity(&self.now.loaded.def, self.slack.bot().as_deref());
-        if text != self.now.prefix.identity {
-            self.now.prefix.identity = text;
-            self.shared.set_current(self.now.current());
         }
     }
 

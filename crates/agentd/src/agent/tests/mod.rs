@@ -77,12 +77,6 @@ const BASE: &str = "name = \"a\"\nidentity = \"you test\"\nmodel = \"m\"\n\
                     provider.upstream = \"x\"\n\
                     tools.enabled = [\"read\", \"write\", \"bash\", \"edit\"]\n";
 
-/// A local URL that nothing listens on: the harness's Slack, so a test
-/// that enables `slack` does no DNS lookup of `slack-<agent>.int.exe.xyz`.
-fn closed() -> String {
-    format!("http://127.0.0.1:{}", daffy_core::testing::unused_port())
-}
-
 /// A data directory with an agent made by `agentd init`.
 pub(super) struct Harness {
     pub dir: TempDir,
@@ -98,8 +92,6 @@ pub(super) struct Harness {
     pub units: Option<Arc<FakeUnits>>,
     /// `--fleetd`: the URL of a fake fleetd, or `None`.
     pub fleetd: Mutex<Option<String>>,
-    /// The Slack Web API: the URL of a fake, or `None` for a closed port.
-    pub slack: Mutex<Option<String>>,
 }
 
 impl Harness {
@@ -137,7 +129,6 @@ impl Harness {
             held: AtomicBool::new(false),
             units: None,
             fleetd: Mutex::new(None),
-            slack: Mutex::new(None),
         }
     }
 
@@ -181,7 +172,6 @@ impl Harness {
             stderr: Arc::new(move |l: &str| lines.lock().unwrap().push(l.to_owned())),
             env: self.env(),
             fleetd: self.fleetd.lock().unwrap().clone(),
-            slack: Some(self.slack.lock().unwrap().clone().unwrap_or_else(closed)),
             exit: Box::new(move || {
                 exited.store(true, Ordering::SeqCst);
                 called.notify_one();

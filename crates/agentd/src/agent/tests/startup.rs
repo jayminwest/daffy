@@ -191,18 +191,6 @@ async fn a_paused_agent_is_still_paused_after_a_restart_and_items_wait() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn slack_enabled_without_fleetd_exits_2_and_appends_nothing() {
-    let h = Harness::new("operator.slack = \"U0123\"\nchannels.enabled = [\"cli\", \"slack\"]\n");
-    let count = || Store::open(&h.data().join(DB), h.clock()).unwrap().read(..).unwrap().len();
-    let before = count();
-    let err = h.try_start(&faux(Vec::new())).err().unwrap();
-    assert_eq!(err.code, exit::USAGE, "{err:?}");
-    assert!(err.error.contains("--fleetd"), "{err:?}");
-    assert!(err.hint.contains("channels.enabled"), "{err:?}");
-    assert_eq!(count(), before);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn web_enabled_without_fleetd_exits_2_and_appends_nothing() {
     let h = Harness::new("channels.enabled = [\"cli\", \"web\"]\n");
     let count = || Store::open(&h.data().join(DB), h.clock()).unwrap().read(..).unwrap().len();

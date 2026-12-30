@@ -1,6 +1,6 @@
-//! The inbound queue (`fleetd/slack.md`, "Inbound queue") with no channel
+//! The inbound queue (`fleetd/chat.md`, "Inbound queue") with no channel
 //! mounted: its routes serve, a queued row wakes a waiting poll, and a
-//! `fleet.db` with no Slack table still answers.
+//! `fleet.db` with no `slack_*` table still answers.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use super::{OPERATOR, add_agent, options};
 use crate::{Feature, Fleet, Fleetd, features};
 
-/// The queue and nothing that receives through it: no `slack`.
+/// The queue and nothing that receives through it: no channel.
 const FEATURES: &[Feature] = &[
     features::base::FEATURE,
     features::definitions::FEATURE,
@@ -118,7 +118,7 @@ async fn the_queue_serves_a_fleet_with_no_channel() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["id"].as_i64(), Some(id));
     assert_eq!(items[0]["family"].as_str(), Some("probe"));
-    // No Slack table on this `fleet.db`: no bot id, and no error.
+    // No channel registers bots: no bot id, and no error.
     assert_eq!(batch["agents"], json!({}));
     // Another agent gets none of pm's rows.
     assert_eq!(poll(addr, "other", 0).await, None);

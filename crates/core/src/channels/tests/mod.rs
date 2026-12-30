@@ -179,15 +179,15 @@ impl Channel for Fake {
         MAX_TEXT
     }
 
-    /// As the real adapters: only `slack` takes files.
+    /// As the real adapters: only `web` takes files.
     fn files(&self) -> bool {
-        self.family == "slack"
+        self.family == "web"
     }
 }
 
 fn definition(extra: &str) -> Definition {
     let text = format!(
-        "name = \"pm\"\nrole = \"r\"\nidentity = \"i\"\nmodel = \"m\"\nprovider.upstream = \"anthropic\"\noperator.slack = \"U0123\"\n{extra}\n"
+        "name = \"pm\"\nrole = \"r\"\nidentity = \"i\"\nmodel = \"m\"\nprovider.upstream = \"anthropic\"\n{extra}\n"
     );
     definition::parse(&text).unwrap_or_else(|e| panic!("{}", definition::render(&e)))
 }
@@ -225,8 +225,8 @@ impl Fx {
         fx
     }
 
-    fn slack(faults: Faults) -> Self {
-        Self::new("slack", true, faults, "channels.enabled = [\"slack\"]")
+    fn web(faults: Faults) -> Self {
+        Self::new("web", true, faults, "channels.enabled = [\"web\"]")
     }
 
     /// A rerun channel, as `dashboard` is: `verify` cannot tell, so it

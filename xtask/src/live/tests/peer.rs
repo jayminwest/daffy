@@ -49,5 +49,5 @@ fn a_forged_inbound_poll_wants_204() {
     let rows = Fake::default().on("agent-2", "/inbound", &[ok("{\"items\":[{\"id\":1}]}\n200")]);
     let f = read::inbound_peer_header(&ctx(&rows, &o)).unwrap_err();
     assert_eq!(f.detail, "agent-2 claimed agent-1 and got 200 with 1 item(s), not 204");
-    assert!(f.hint.unwrap().contains("daffy slack status"));
+    assert!(f.hint.unwrap().contains("pending_items"));
 }

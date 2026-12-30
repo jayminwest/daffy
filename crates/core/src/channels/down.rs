@@ -66,19 +66,19 @@ mod tests {
     #[test]
     fn alerts_once_after_down_alert_and_again_after_a_new_outage() {
         let mut d = Downtime::default();
-        assert_eq!(d.check("slack", at(0), FIVE_MIN), None);
+        assert_eq!(d.check("web", at(0), FIVE_MIN), None);
         d.down(at(10), "connect: refused");
         d.down(at(100), "401");
         assert_eq!(d.since(), Some(at(10)));
-        assert_eq!(d.check("slack", at(309), FIVE_MIN), None);
-        let alert = d.check("slack", at(310), FIVE_MIN).unwrap();
+        assert_eq!(d.check("web", at(309), FIVE_MIN), None);
+        let alert = d.check("web", at(310), FIVE_MIN).unwrap();
         assert_eq!(alert.code, AlertCode::ChannelDown);
-        assert!(alert.text.starts_with("channel slack is down since 1970-01-01T00:00:10Z"));
+        assert!(alert.text.starts_with("channel web is down since 1970-01-01T00:00:10Z"));
         assert!(alert.text.ends_with(": 401"), "{}", alert.text);
-        assert_eq!(d.check("slack", at(900), FIVE_MIN), None);
+        assert_eq!(d.check("web", at(900), FIVE_MIN), None);
         d.up();
         assert_eq!(d.since(), None);
         d.down(at(1000), "timeout");
-        assert!(d.check("slack", at(1300), FIVE_MIN).is_some());
+        assert!(d.check("web", at(1300), FIVE_MIN).is_some());
     }
 }
