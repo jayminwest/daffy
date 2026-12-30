@@ -233,8 +233,15 @@ impl World {
     }
 }
 
+/// How long [`until`] waits. The shortest chain a test here waits on is a
+/// watch tick (1 s), a pusher tick (500 ms) and notify's answer, and one that
+/// follows a failed push adds the pusher's backoff (1 s, doubling to 60 s);
+/// a machine running the whole workspace at once (a parallel build,
+/// `check:coverage`) stretches every one of them (daffy-6b92).
+const WAIT: Duration = Duration::from_secs(30);
+
 async fn until(what: &str, f: impl AsyncFn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + WAIT;
     while !f().await {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -371,31 +378,71 @@ fn poisoned(data: &Path, clock: &Arc<FakeClock>) {
     replica.accept("pm", &batch(&log, &After::start(), 1 << 20).unwrap()).unwrap();
 }
 
+/// `w`'s `poisoned` alert row, if the watch has copied it into `fleet.db`.
+/// The row is read by its code, not by its position: another source's alert
+/// (a `disk_low` of the fleet VM, say) is no part of this test's state.
+async fn alert_row(w: &World) -> Option<Value> {
+    let alerts = w.alerts().await;
+    alerts.into_iter().find(|a| a["code"] == "poisoned")
+}
+
+/// The state of that row's delivery, if the pusher has handled it.
+async fn delivery_state(w: &World) -> Option<Value> {
+    alert_row(w).await.map(|a| a["delivery"]["state"].clone())
+}
+
+/// Raises one alert of `pm` in `w`'s fleet DB, as another source would.
+fn raise(w: &World, code: &str, text: &str) {
+    let fleet = w.fleetd().fleet().clone();
+    fleet
+        .write(|db| daffy_core::fleet::supervision::alerts::raise(db, Some("pm"), code, text))
+        .unwrap();
+}
+
+/// A replica alert notify could not take is pushed once when notify is back,
+/// and a restart neither pushes nor copies it again (invariant 3 and the push
+/// cursor). No wait here is as long as the pusher's backoff: a failed push is
+/// retried with backoff, 1 s doubling to 60 s, so how far it had grown would
+/// depend on how many tries the machine load let the pusher make before the
+/// test cleared the outage (daffy-6b92).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replica_alert_is_pushed_once_also_across_a_restart() {
     let mut w = World::new().await;
     w.def("pm").await;
     *w.notify.down.lock().unwrap() = true;
     poisoned(w.dir.path(), &w.clock);
-    let state = async || w.alerts().await.first().map(|a| a["delivery"].clone());
-    until("a failed push", async || state().await.is_some_and(|d| d["state"] == "failed")).await;
+    until("a failed push", async || delivery_state(&w).await == Some(json!("failed"))).await;
     assert_eq!(w.pushes(), Vec::<String>::new(), "notify is down");
-    let d = state().await.unwrap();
+    let failed = alert_row(&w).await.unwrap();
+    let d = &failed["delivery"];
     assert_eq!(d["error"], "notify answered 502:", "the error is recorded, not dropped");
+    // notify stays down across the restart, so the pusher of the old fleetd
+    // has no push in flight; the new one looks at once and starts at the
+    // shortest backoff, so the retry after notify is back is one backoff away
+    // rather than the one the tries before the restart had grown to.
+    w.restart().await;
     *w.notify.down.lock().unwrap() = false;
     // The recorder has the push before fleetd has its answer and record.
-    until("the record", async || state().await.is_some_and(|d| d["state"] == "pushed")).await;
+    until("the record", async || delivery_state(&w).await == Some(json!("pushed"))).await;
     assert_eq!(w.pushes(), ["daffy pm: poisoned\nstep 3 poisoned after 3 attempts"]);
-    let a = &w.alerts().await[0];
+    let a = alert_row(&w).await.unwrap();
     assert_eq!((a["actor"].as_str(), a["agent_seq"].as_u64()), (Some("agent:pm"), Some(1)));
     assert_eq!(
         (&a["delivery"]["state"], &a["delivery"]["error"]),
         (&json!("pushed"), &Value::Null)
     );
     assert!(a["delivery"]["tries"].as_u64() >= Some(2));
+    // A second restart pushes nothing again, and copies the replica's alert
+    // once: the pusher walks the rows in seq order, so the alert raised after
+    // the restart is pushed only past the row before it, and a second push of
+    // that row would come first.
     w.restart().await;
-    tokio::time::sleep(Duration::from_millis(2500)).await;
-    assert_eq!(w.pushes().len(), 1);
+    raise(&w, "budget", "after the restart");
+    until("the next push", async || w.pushes().len() == 2).await;
+    let pushes = w.pushes();
+    assert_eq!(pushes.len(), 2, "{pushes:?}");
+    assert_eq!(pushes[0], "daffy pm: poisoned\nstep 3 poisoned after 3 attempts");
+    assert_eq!(pushes[1], "daffy pm: budget\nafter the restart");
     let rows = w.alerts().await.into_iter().filter(|a| a["code"] == "poisoned").count();
     assert_eq!(rows, 1);
 }
