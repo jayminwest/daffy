@@ -3,10 +3,10 @@
 //! item, then ack it. A crash between the receive and the ack gets the item
 //! again; its dedupe key drops it.
 //!
-//! The queue holds the families of the fleet's channels (`slack` in
-//! Release 1, the `web` channel's `chat` rows), the `dashboard` family
-//! (`fleetd/dashboard.md`, "The dashboard channel") and `procedure` notices
-//! of runs that ended (`fleetd/procedures.md`, "Notify"). One [`Dispatcher`]
+//! The queue holds the families of the fleet's channels (the `web`
+//! channel's rows), the `dashboard` family (`fleetd/dashboard.md`, "The
+//! dashboard channel") and `procedure` notices of runs that ended
+//! (`fleetd/procedures.md`, "Notify"). One [`Inbound`]
 //! per agent polls it for every adapter that registered a [`Handler`]: a
 //! channel gives the families of its own rows and the item of one of them
 //! ([`Handler::item`]). The dispatcher builds the `dashboard` and
@@ -30,18 +30,18 @@ use daffy_core::fleet::dashboard_channel;
 use daffy_core::fleet::inbound::{self as queue, Ack, Batch, Item};
 use daffy_core::fleet::procedures::notify;
 use daffy_core::log::payloads::{AlertRaised, InboxItem};
-use daffy_core::slack;
 use daffy_core::{Clock, Timestamp};
 use serde_json::json;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
-use super::slack::Alert;
-
 const FIRST_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_mins(1);
 /// The time a poll may take past its `wait`.
 const GRACE: Duration = Duration::from_secs(30);
+
+/// Raises an alert in the agent's log (`channel_down`).
+pub(crate) type Alert = Arc<dyn Fn(&AlertRaised) + Send + Sync>;
 
 /// What every call answers when the `fleetd` integration is not attached
 /// (`agentd/channels/web.md`, "Failures"): the edge answers 404 for it.
@@ -49,7 +49,7 @@ pub(crate) const NO_INTEGRATION: &str = "no fleetd integration for this VM. It i
      tag:daffy-agent (agentd/vm.md, \"Integrations\").";
 
 /// The queue's families: the channels' and the dashboard's.
-const QUEUE_FAMILIES: [&str; 3] = [slack::FAMILY, chat::FAMILY, dashboard_channel::FAMILY];
+const QUEUE_FAMILIES: [&str; 2] = [chat::FAMILY, dashboard_channel::FAMILY];
 
 /// The dispatcher's settings at one poll, from its last definition boundary.
 #[derive(Debug, Clone)]
@@ -98,7 +98,7 @@ pub(crate) trait Handler: Send + Sync {
 
 /// One agent's shared inbound task: the poll, the ack, the backoff and the
 /// `channel_down` alert, and every handler that registered with it.
-pub(crate) struct Dispatcher {
+pub(crate) struct Inbound {
     fleetd: Option<String>,
     http: reqwest::Client,
     clock: Arc<dyn Clock>,
@@ -109,9 +109,9 @@ pub(crate) struct Dispatcher {
     task: Mutex<Option<JoinHandle<()>>>,
 }
 
-impl Dispatcher {
-    /// The dispatcher of `fleetd` (`--fleetd`, without a trailing `/`);
-    /// `None`: no inbound, and [`Dispatcher::start`] gives `false`.
+impl Inbound {
+    /// The shared inbound task for `fleetd` (`--fleetd`, its trailing `/`
+    /// dropped); `None`: no inbound, and [`Inbound::start`] gives `false`.
     pub(crate) fn new(
         fleetd: Option<String>,
         alert: Alert,
@@ -120,7 +120,7 @@ impl Dispatcher {
         def: &Definition,
     ) -> Self {
         Self {
-            fleetd,
+            fleetd: fleetd.map(|u| u.trim_end_matches('/').to_owned()),
             http: reqwest::Client::new(),
             clock,
             alert,
@@ -193,7 +193,7 @@ impl Dispatcher {
     }
 }
 
-impl Drop for Dispatcher {
+impl Drop for Inbound {
     fn drop(&mut self) {
         if let Some(task) = lock(&self.task).take() {
             task.abort();
@@ -220,7 +220,7 @@ fn write<T>(m: &RwLock<T>) -> std::sync::RwLockWriteGuard<'_, T> {
 /// each poll's items received and acked, and the failures backed off, the
 /// channel alerted once it is down for its `down_alert`. Holds the
 /// dispatcher only while a poll runs, so dropping every adapter stops it.
-async fn run(d: Weak<Dispatcher>, fleetd: String, inbox: Arc<dyn InboxHandle>) {
+async fn run(d: Weak<Inbound>, fleetd: String, inbox: Arc<dyn InboxHandle>) {
     let mut backoff = FIRST_BACKOFF;
     let mut down = Downtime::default();
     loop {
@@ -254,7 +254,7 @@ async fn run(d: Weak<Dispatcher>, fleetd: String, inbox: Arc<dyn InboxHandle>) {
 }
 
 /// One poll: its items received and acked.
-async fn poll(d: &Dispatcher, fleetd: &str, inbox: &Arc<dyn InboxHandle>) -> Result<(), String> {
+async fn poll(d: &Inbound, fleetd: &str, inbox: &Arc<dyn InboxHandle>) -> Result<(), String> {
     let wait = d.timing().wait;
     let url = format!("{fleetd}/v1/inbound?wait={}", wait.as_secs());
     let res = d
@@ -311,7 +311,7 @@ async fn receive(inbox: &Arc<dyn InboxHandle>, item: InboxItem) -> Result<(), St
         .map_err(|e| format!("the inbox did not take the item: {e}"))
 }
 
-async fn ack(d: &Dispatcher, fleetd: &str, ids: Vec<i64>) -> Result<(), String> {
+async fn ack(d: &Inbound, fleetd: &str, ids: Vec<i64>) -> Result<(), String> {
     let url = format!("{fleetd}/v1/inbound/ack");
     let body = json!(Ack { ids }).to_string();
     let res = d

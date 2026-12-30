@@ -198,7 +198,7 @@ fn make(
     let effects = defined::Effects::none(ToolUser::Agentd);
     let registry = defined::registry(loaded, &store, &router, &zone, clock, &effects, &reach)
         .map_err(|e| fail(&e))?;
-    let prefix = compaction::prefix(def, &loaded.version, &registry, None);
+    let prefix = compaction::prefix(def, &loaded.version, &registry);
     // The context function runs as the tool user, as it does in the loop.
     let function = defined::context_fn(def, &Launch::of(tool_user));
     let render = Render { prefix, function };

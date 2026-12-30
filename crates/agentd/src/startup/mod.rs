@@ -32,8 +32,8 @@ use crate::agent::{
 };
 use crate::channels::cli::{CliChannel, Config as CliConfig, Control};
 use crate::channels::dashboard::{self, DashboardChannel};
+use crate::channels::inbound::Inbound;
 use crate::channels::link::LinkChannel;
-use crate::channels::slack::{Config as SlackConfig, NO_FLEETD, SlackChannel};
 use crate::channels::web::{self, WebChatChannel};
 use crate::children::{self, Subsessions};
 use crate::codemode::{self, Gateway, Reach};
@@ -62,10 +62,6 @@ pub struct Options {
     /// from step 8, the definition sync and command tasks from step 14.
     /// `None`: none of them (M0-M2, a laptop).
     pub fleetd: Option<String>,
-    /// The Slack Web API's base URL. `None`: the agent's `slack-<agent>`
-    /// integration; tests give a fake or a closed local port, so they do
-    /// no DNS lookup of `*.int.exe.xyz`.
-    pub slack: Option<String>,
     /// Ends the process when `loop.stop_grace` passes with a step running.
     pub exit: Box<dyn Fn() + Send + Sync>,
     /// How `check_disk` measures `<data>`: `DiskSpace::of`, or a fixed
@@ -222,9 +218,8 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
     let control: Arc<dyn Control> = shared.clone();
     let config = CliConfig::of(&data, o.binary.clone(), o.operator_uid);
     let cli = Arc::new(CliChannel::new(config, def, control, o.clock.clone(), runtime.clone()));
-    let urls = (&o.fleetd, &o.slack);
-    let Channels { router, slack, web } =
-        channels(&store, (&data, def), &cli, &o.clock, urls, runtime)?;
+    let Channels { router, inbound, web } =
+        channels(&store, (&data, def), &cli, &o.clock, &o.fleetd, runtime)?;
     let parts = defined::Parts {
         store: &store,
         router: &router,
@@ -285,7 +280,7 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
     router.start_all(&handle, &["cli"]).map_err(|e| fail("step 15 (channels)", e))?;
     let name = lock(&store).agent().map(|a| a.name).unwrap_or_default();
     if sub.is_none() && Kind::of(&name) == Kind::Agent {
-        slack.inbound(handle.clone());
+        inbound.start(handle.clone());
     }
     // 16. Hook.
     drop(now.hooks.run_notify(HookPoint::OnStart, &Subject::None));
@@ -307,7 +302,6 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
         tracker: Arc::new(tracker),
         router,
         cli,
-        slack,
         web,
         sleep,
         disk,
@@ -336,7 +330,7 @@ fn reach(o: &Options, store: &Arc<Mutex<Store>>, runtime: &Handle) -> (watch::Se
 
 struct Channels {
     router: Arc<Router>,
-    slack: Arc<SlackChannel>,
+    inbound: Arc<Inbound>,
     web: Arc<WebChatChannel>,
 }
 
@@ -347,11 +341,10 @@ fn channels(
     (data, def): (&Path, &core_def::Definition),
     cli: &Arc<CliChannel>,
     clock: &Arc<dyn Clock>,
-    (fleetd, slack_url): (&Option<String>, &Option<String>),
+    fleetd: &Option<String>,
     runtime: &Handle,
 ) -> Result<Channels, Exit> {
     let through_fleetd = [
-        (daffy_core::slack::FAMILY, NO_FLEETD),
         (daffy_core::fleet::chat::FAMILY, web::NO_FLEETD),
         (dashboard_channel::FAMILY, dashboard::NO_FLEETD),
     ];
@@ -371,24 +364,19 @@ fn channels(
     let alert = Arc::new(move |a: &AlertRaised| {
         drop(lock(&alerts).raise(a, &mut crate::stderr::Stderr));
     });
-    let mut config = SlackConfig::of(&def.name, fleetd.as_deref(), alert);
-    if let Some(url) = slack_url {
-        url.clone_into(&mut config.slack_url);
-    }
-    let slack = Arc::new(SlackChannel::new(config, def, clock.clone(), runtime.clone()));
-    let web = WebChatChannel::new(&def.name, data, slack.dispatcher(), def, runtime.clone());
-    let web = Arc::new(web);
+    let inbound =
+        Arc::new(Inbound::new(fleetd.clone(), alert, clock.clone(), runtime.clone(), def));
+    let web = Arc::new(WebChatChannel::new(&def.name, data, inbound.clone(), def, runtime.clone()));
     let mut router = Router::new(store.clone(), def).map_err(|e| fail("step 8 (channels)", e))?;
     router.add(cli.clone() as Arc<dyn Channel>).map_err(|e| fail("step 8 (channels)", e))?;
-    router.add(slack.clone() as Arc<dyn Channel>).map_err(|e| fail("step 8 (channels)", e))?;
     router.add(web.clone() as Arc<dyn Channel>).map_err(|e| fail("step 8 (channels)", e))?;
-    let dashboard = Arc::new(DashboardChannel::new(slack.clone()));
+    let dashboard = Arc::new(DashboardChannel::new(inbound.clone()));
     router.add(dashboard as Arc<dyn Channel>).map_err(|e| fail("step 8 (channels)", e))?;
     for end in [LinkChannel::parent(data, &def.name), LinkChannel::subagent(data, &def.name)] {
         router.add(Arc::new(end) as Arc<dyn Channel>).map_err(|e| fail("step 8 (channels)", e))?;
     }
     router.check_enabled(def).map_err(|e| fail("step 8 (channels)", e))?;
-    Ok(Channels { router: Arc::new(router), slack, web })
+    Ok(Channels { router: Arc::new(router), inbound, web })
 }
 
 /// Step 14: open the inbox, then fire due timers.

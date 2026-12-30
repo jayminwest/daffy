@@ -32,7 +32,7 @@ use serde_json::Value;
 use tokio::runtime::Handle;
 
 use self::api::{Api, ApiError, Refusal};
-use super::inbound::{Dispatcher, NO_INTEGRATION};
+use super::inbound::{Inbound, NO_INTEGRATION};
 
 /// Why the adapter cannot start without fleetd.
 pub const NO_FLEETD: &str = "web is in channels.enabled, but agentd has no --fleetd";
@@ -65,28 +65,27 @@ struct Inner {
 pub struct WebChatChannel {
     inner: Arc<Inner>,
     /// The inbound task shared with the other channels of fleetd's queue.
-    dispatcher: Arc<Dispatcher>,
+    inbound: Arc<Inbound>,
 }
 
 impl WebChatChannel {
-    /// The adapter over `dispatcher`'s inbound task; [`Channel::start`]
-    /// starts it.
+    /// The adapter over `inbound`'s task; [`Channel::start`] starts it.
     pub(crate) fn new(
         agent: &str,
         data: &Path,
-        dispatcher: Arc<Dispatcher>,
+        inbound: Arc<Inbound>,
         def: &Definition,
         runtime: Handle,
     ) -> Self {
         let inner = Arc::new(Inner {
             agent: agent.to_owned(),
             data: data.to_owned(),
-            api: Api::new(dispatcher.fleetd()),
+            api: Api::new(inbound.fleetd()),
             runtime,
             settings: RwLock::new(Settings::of(def)),
         });
-        dispatcher.add(inner.clone());
-        Self { inner, dispatcher }
+        inbound.add(inner.clone());
+        Self { inner, inbound }
     }
 
     /// Takes the `web` fields of the definition loaded at a step boundary.
@@ -96,13 +95,13 @@ impl WebChatChannel {
             Ok(mut s) => *s = new,
             Err(poisoned) => *poisoned.into_inner() = new,
         }
-        self.dispatcher.load(def);
+        self.inbound.load(def);
     }
 
     /// Starts the inbound task unless it runs. `false`: agentd has no
     /// `--fleetd`, so nothing comes in.
     pub(crate) fn inbound(&self, inbox: Arc<dyn InboxHandle>) -> bool {
-        self.dispatcher.start(inbox)
+        self.inbound.start(inbox)
     }
 
     /// Runs `fut` to its end on the runtime, from a sync caller: a tool

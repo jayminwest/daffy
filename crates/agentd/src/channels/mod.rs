@@ -9,5 +9,4 @@ pub mod cli;
 pub mod dashboard;
 pub(crate) mod inbound;
 pub mod link;
-pub mod slack;
 pub mod web;
