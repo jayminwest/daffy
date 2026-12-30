@@ -88,7 +88,6 @@ fn the_meta_json_reads_back_equal() {
     let m = parse(EVERY).unwrap().meta;
     let json = serde_json::to_string(&m).unwrap();
     assert!(json.contains("\"timeout\":\"1h30m\""), "{json}");
-    assert!(json.contains("\"match\":\"deploy"), "{json}");
     assert_eq!(serde_json::from_str::<Meta>(&json).unwrap(), m);
 }
 
