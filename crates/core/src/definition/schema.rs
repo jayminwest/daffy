@@ -294,20 +294,25 @@ mod tests {
 
     #[test]
     fn looks_up_patterns() {
-        assert_eq!(lookup(&["hooks", "pre_step"]), Lookup::Leaf);
-        assert_eq!(lookup(&["hooks", "pre_stop"]), Lookup::Unknown(None));
-        assert_eq!(lookup(&["channels", "slack"]), Lookup::Table);
-        assert_eq!(lookup(&["channels", "slack", "allow_from"]), Lookup::Leaf);
-        assert_eq!(lookup(&["channels", "slack", "token"]), Lookup::Open);
-        assert_eq!(lookup(&["channels", "web"]), Lookup::Table);
-        assert_eq!(lookup(&["channels", "web", "max_text"]), Lookup::Leaf);
-        assert_eq!(lookup(&["channels", "web", "allow_from"]), Lookup::Leaf);
-        assert_eq!(lookup(&["channels", "web", "token"]), Lookup::Open);
-        assert_eq!(lookup(&["channels", "cli", "token"]), Lookup::Unknown(None));
+        let cases: &[(&[&str], Lookup)] = &[
+            (&["hooks", "pre_step"], Lookup::Leaf),
+            (&["hooks", "pre_stop"], Lookup::Unknown(None)),
+            (&["channels", "slack"], Lookup::Table),
+            (&["channels", "slack", "allow_from"], Lookup::Leaf),
+            (&["channels", "slack", "token"], Lookup::Open),
+            (&["channels", "web"], Lookup::Table),
+            (&["channels", "web", "max_text"], Lookup::Leaf),
+            (&["channels", "web", "allow_from"], Lookup::Leaf),
+            (&["channels", "web", "token"], Lookup::Open),
+            (&["channels", "cli", "token"], Lookup::Unknown(None)),
+            (&["channels", "irc"], Lookup::Unknown(None)),
+            (&["tools", "bash"], Lookup::Table),
+            (&["thinking"], Lookup::Leaf),
+            (&["reasoning"], Lookup::Leaf),
+        ];
+        for (path, want) in cases {
+            assert_eq!(lookup(path), *want, "{path:?}");
+        }
         assert!(matches!(lookup(&["channels", "cli", "allow_from"]), Lookup::Unknown(Some(_))));
-        assert_eq!(lookup(&["channels", "irc"]), Lookup::Unknown(None));
-        assert_eq!(lookup(&["tools", "bash"]), Lookup::Table);
-        assert_eq!(lookup(&["thinking"]), Lookup::Leaf);
-        assert_eq!(lookup(&["reasoning"]), Lookup::Leaf);
     }
 }

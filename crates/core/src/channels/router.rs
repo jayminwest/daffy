@@ -206,7 +206,7 @@ impl Router {
             return Err(ChannelError::NotEnabled { family: enabled_family.to_owned(), enabled });
         }
         let adapters = self.families();
-        adapter.map(|a| (a, address)).ok_or_else(|| ChannelError::NoAdapter { family, adapters })
+        adapter.map(|a| (a, address)).ok_or(ChannelError::NoAdapter { family, adapters })
     }
 
     /// The list of the "no operator address" error: each enabled family
