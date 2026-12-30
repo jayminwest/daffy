@@ -2,6 +2,7 @@
 //! small HTTP server with pages in the `ui` module's markup.
 
 mod app;
+mod chat;
 mod net;
 mod term;
 mod workspace;

@@ -24,6 +24,10 @@
 /agents/pm/events/6
 /inbox
 /alerts
+/chat
+/chat/dm/pm
+/chat/rooms/stress-ops
+/chat/rooms/stress-ops/6
 /events
 /definitions
 /tools

@@ -52,6 +52,8 @@ const FEATURES: &[Feature] = &[
     SUPERVISION,
     PROXY_TABLES,
     GATEWAY_TABLES,
+    features::inbound::FEATURE,
+    features::chat::FEATURE,
     features::dashboard::FEATURE,
     features::procedures::FEATURE,
     features::procedures::RUNS,

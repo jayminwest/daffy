@@ -190,7 +190,7 @@ impl Cx {
     }
 }
 
-const BLOCK: [&str; 26] = [
+const BLOCK: [&str; 29] = [
     "html",
     "body",
     "main",
@@ -201,6 +201,9 @@ const BLOCK: [&str; 26] = [
     "h1",
     "h2",
     "h3",
+    "h4",
+    "h5",
+    "h6",
     "ul",
     "ol",
     "li",
@@ -386,7 +389,7 @@ impl Lay<'_> {
     fn by_tag(&mut self, el: &Element, cx: &Cx) -> Vec<Line> {
         match el.tag.as_str() {
             "h1" | "header" => spaced(self.blocks(&el.children, cx)),
-            "h2" | "h3" | "figure" => {
+            "h2" | "h3" | "h4" | "h5" | "h6" | "figure" => {
                 let mut out = vec![Line::new()];
                 out.extend(self.blocks(&el.children, cx));
                 out
