@@ -23,6 +23,7 @@ const FEATURES: &[Feature] = &[
     features::definitions::FEATURE,
     PROCEDURES,
     RUNS,
+    features::inbound::FEATURE,
     features::procedure_vms::FEATURE,
     features::proc_runner::FEATURE,
     features::proc_triggers::FEATURE,
