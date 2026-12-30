@@ -69,7 +69,9 @@ impl Style {
             }
         }
         match el.tag.as_str() {
-            "b" | "h1" | "h2" | "h3" | "th" | "figcaption" => self.bold = true,
+            "b" | "strong" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "th" | "figcaption" => {
+                self.bold = true;
+            }
             "code" => self.fg = Color::Cyan,
             _ => {}
         }
@@ -244,7 +246,8 @@ mod tests {
     #[test]
     fn an_element_styles_its_text_by_tag_and_class() {
         let dom = parse(
-            "<b class=\"red\">x</b><code>y</code><span class=\"gray small\">z</span><i>w</i>",
+            "<b class=\"red\">x</b><code>y</code><span class=\"gray small\">z</span><i>w</i>\
+             <strong>s</strong><h4>d</h4><em>e</em>",
         );
         let styles: Vec<Style> = dom
             .iter()
@@ -257,6 +260,9 @@ mod tests {
         assert_eq!(styles[1], Style::fg(Color::Cyan));
         assert_eq!(styles[2], Style::fg(Color::Gray));
         assert_eq!(styles[3], Style::default());
+        assert_eq!(styles[4], Style::default().bold());
+        assert_eq!(styles[5], Style::default().bold());
+        assert_eq!(styles[6], Style::default());
     }
 
     #[test]

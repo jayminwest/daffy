@@ -368,6 +368,7 @@ pub(super) async fn fixture(work: &Path) -> World {
     gateway_calls(&w);
     charts::model_calls(w.fleetd.fleet(), now.as_millis());
     charts::fleet_history(w.fleetd.fleet(), now.as_millis());
+    super::dash_stress_chat::seed(&w);
     let pm = AgentName::parse("pm").unwrap();
     let file = replica::file(w.fleetd.fleet().data(), "pm");
     w.fleetd.fleet().write(|db| alerts::scan(db, &pm, &file)).unwrap();

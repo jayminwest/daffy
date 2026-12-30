@@ -127,6 +127,8 @@ pub enum Change {
     Replace(Vec<Node>),
     /// These nodes go first in the element, or in its `tbody` if it has one.
     Prepend(Vec<Node>),
+    /// These nodes go last in the element.
+    Append(Vec<Node>),
     Remove,
 }
 
@@ -152,6 +154,11 @@ pub fn change(nodes: &mut Vec<Node>, id: &str, change: &mut Option<Change>) -> b
                         _ => &mut e.children,
                     };
                     into.splice(0..0, new);
+                }
+            }
+            Some(Change::Append(new)) => {
+                if let Node::Element(e) = &mut nodes[at] {
+                    e.children.extend(new);
                 }
             }
             None => {}

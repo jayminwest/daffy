@@ -8,6 +8,7 @@ mod dash_procs;
 mod dash_shots;
 mod dash_stress;
 mod dash_stress_charts;
+mod dash_stress_chat;
 mod dash_stress_log;
 mod dash_stress_procs;
 mod dashboard;

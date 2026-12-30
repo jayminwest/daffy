@@ -62,6 +62,17 @@ impl Lay<'_> {
         let word = |text: String| Tok::Word(Span { text, style: cx.style, focus: cx.focus });
         match el.tag.as_str() {
             "br" => out.push(Tok::Break),
+            "img" => {
+                let alt = el.attr("alt").unwrap_or_default().trim();
+                let text = if alt.is_empty() {
+                    "[image]".to_owned()
+                } else {
+                    format!("[image: {alt}]")
+                };
+                let mut style = cx.style;
+                style.fg = Color::Gray;
+                out.push(Tok::Word(Span { text, style, focus: cx.focus }));
+            }
             "a" => self.link(el, cx, out),
             "input" => self.input(el, cx, out),
             "button" => self.button(el, cx, out),
@@ -118,6 +129,12 @@ impl Lay<'_> {
 
     fn input(&mut self, el: &Element, cx: &Cx, out: &mut Vec<Tok<'_>>) {
         let name = el.attr("name").unwrap_or_default();
+        if el.attr("type") == Some("file") {
+            let mut style = cx.style;
+            style.fg = Color::Gray;
+            out.push(Tok::Word(Span { text: "[attach]".into(), style, focus: cx.focus }));
+            return;
+        }
         if el.attr("type") == Some("checkbox") {
             let on = self.view.checks.get(&cx.key).copied().unwrap_or(el.has("checked"));
             let label = el.attr("aria-label").unwrap_or(name);

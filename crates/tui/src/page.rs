@@ -140,12 +140,13 @@ impl Page {
     }
 
     /// The page's stream: its path and `/stream`, its query, and for a list
-    /// that follows the seq of its newest item as `after`.
+    /// that follows the seq of its newest item as `after`; for a feed with
+    /// `data-after` (the chat pages) its newest message id.
     pub fn stream(&self) -> String {
         let (path, old) = self.url.split_once('?').unwrap_or((&self.url, ""));
         let mut pairs: Vec<&str> =
             old.split('&').filter(|p| !p.is_empty() && !p.starts_with("after=")).collect();
-        let newest = self.list().map(|list| {
+        let after = self.list().map(|list| {
             let first = list.elements().find_map(|e| e.find(&|e| e.has("id")));
             let seq = first.and_then(|e| e.attr("id")).and_then(|id| id.rsplit_once('-'));
             let seq = seq
@@ -153,7 +154,11 @@ impl Page {
                 .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
             format!("after={}", seq.unwrap_or("0"))
         });
-        pairs.extend(newest.as_deref());
+        let after = after.or_else(|| {
+            let value = find(&self.dom, &|e| e.has("data-after"))?.attr("data-after")?;
+            Some(format!("after={value}"))
+        });
+        pairs.extend(after.as_deref());
         let query = if pairs.is_empty() { String::new() } else { format!("?{}", pairs.join("&")) };
         format!("{}/stream{query}", path.trim_end_matches('/'))
     }
@@ -175,6 +180,7 @@ impl Page {
         let mut change = Some(match op {
             "replace" => Change::Replace(new()),
             "prepend" => Change::Prepend(new()),
+            "append" => Change::Append(new()),
             "remove" => Change::Remove,
             _ => return false,
         });
