@@ -16,8 +16,9 @@ its tools. M6 proves it (`milestones.md`).
   agent has the fleet's prefix (`agentd/vm.md`, "Roles").
 - Role `agent`, tag `daffy-agent`, made as in `agentd/vm.md`, "New VM".
 - Integrations attached to the VM: `fleetd`, `daffy-builds` (by tag),
-  `slack-daffy-pm` (`daffy slack add daffy-pm`), `github-daffy-pm`
-  (`github`, repo `<owner>/daffy`, read-write, `agentd/git.md`).
+  `github-daffy-pm` (`github`, repo `<owner>/daffy`, read-write,
+  `agentd/git.md`). During the Release 1 web-chat transition (`pl-112b69`),
+  legacy `slack-daffy-pm` may remain attached until Release 2 removes Slack.
 
 ### Definition
 
@@ -42,9 +43,9 @@ tools.workdir = "/home/agent/daffy"          # the clone (A12)
 tools.enabled = ["read", "write", "edit", "bash", "send", "set_timer", "cancel_timer", "list_timers", "search", "codemode", "search_tools", "spawn_subsession", "spawn_subagent", "end_child", "list_children"]
 state.path = "/home/agent/state.md"
 
-channels.enabled = ["cli", "slack"]
-operator.address = "slack:@U0123"            # the operator's DM (D5)
-operator.slack = "U0123"
+channels.enabled = ["cli", "web"]
+operator.address = "chat:dm/daffy-pm"        # the operator's DM in web chat (pl-112b69)
+channels.web.allow_from = ["operator", "agents"]
 
 limits.daily_cost = "50"                     # D9
 
@@ -138,10 +139,9 @@ The identity says, in this order:
    needs work becomes a seed and a `## Work` row and goes in the next
    report; a failed run is reported with its error.
 
-The reply of rule 4 reaches the operator if it is a `send` to `operator`,
-to `operator.address`, or to the request's own `slack:D…` source when the
-request is addressed `dm` from `operator.slack`. A send to a conversation
-or to another user's DM is no reply to the operator.
+The reply of rule 4 reaches the operator if it is a `send` to `operator`
+or to `operator.address` (`chat:dm/daffy-pm` after the web-chat cutover).
+A send to a room or to another conversation is no reply to the operator.
 
 ### state.md
 
@@ -221,7 +221,8 @@ of agentd, the gateway and the git relay.
 ## Invariants
 
 1. `agents/pm.toml` parses (`agentd/definition.md`), and its
-   `operator.address` is a Slack DM to `operator.slack`.
+   `operator.address` is `chat:dm/daffy-pm` (with `web` in
+   `channels.enabled` and `channels.web.allow_from = ["operator", "agents"]`).
 2. Every timer of the agent comes from its own `set_timer` step. The
    operator sets none for it in M6.
 3. No push of the agent reaches `main` (the D4 ruleset).
@@ -236,7 +237,7 @@ of agentd, the gateway and the git relay.
 | The relay or `github-daffy-pm` is down | The check reports `git fetch failed: <error>` and works from the last fetch. |
 | A `github` tool is not granted | `search_tools` shows the grant command (G6); the agent asks the operator in its report. |
 | Budget reached (`limits.daily_cost`) | fleetd pauses the agent (`fleetd/model-proxy.md`). The night's check fires late, once, after resume: a late fire breaks the streak. |
-| Slack down | `send` to `operator` fails as in `agentd/channels/slack.md`; the agent keeps the report in `## Notes` and sends it at the next check. |
+| Web chat / fleetd down | `send` to `operator` fails as in `agentd/channels/web.md`; the agent keeps the report in `## Notes` and sends it at the next check. |
 
 ## Tests
 
