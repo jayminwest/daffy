@@ -153,13 +153,12 @@ impl WebFx {
         addressed: &str,
         thread: Option<&str>,
     ) -> Value {
-        let msg = match self.ids.get(id) {
-            Some(m) => *m,
-            None => {
-                self.next_id += 1;
-                self.ids.insert(id.to_owned(), self.next_id);
-                self.next_id
-            }
+        let msg = if let Some(m) = self.ids.get(id) {
+            *m
+        } else {
+            self.next_id += 1;
+            self.ids.insert(id.to_owned(), self.next_id);
+            self.next_id
         };
         let thread_id: Option<i64> = thread.map(|t| match t {
             "t1" => 77,
@@ -294,9 +293,10 @@ impl Fixture for WebFx {
     }
 
     fn inbound(&mut self, msg: &Inbound, lose_receipt: bool) -> Result<(), String> {
-        let (conv, thread) = match &msg.thread {
-            Some(t) => ("room/daffy", Some(t.as_str())),
-            None => ("dm/pm", None),
+        let (conv, thread) = if let Some(t) = &msg.thread {
+            ("room/daffy", Some(t.as_str()))
+        } else {
+            ("dm/pm", None)
         };
         let sender = format!("agent:{}", msg.sender);
         let event = self.event(&msg.id, conv, &sender, &msg.text, "dm", thread);

@@ -137,7 +137,6 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 struct Inner {
     config: Config,
     web: Web,
-    http: reqwest::Client,
     clock: Arc<dyn Clock>,
     runtime: Handle,
     settings: RwLock<Settings>,
@@ -171,7 +170,6 @@ impl SlackChannel {
         ));
         let inner = Arc::new(Inner {
             web: Web::new(&config.slack_url),
-            http: reqwest::Client::new(),
             config,
             clock,
             runtime,

@@ -6,11 +6,9 @@
 //! (`crate::channels::inbound`).
 
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
 use std::time::Duration;
 
 use daffy_core::Timestamp;
@@ -24,7 +22,7 @@ use daffy_core::log::payloads::InboxItem;
 use serde_json::{Value, json};
 
 use super::{Api, ApiError, Inner};
-use crate::channels::inbound::{Handler, NO_INTEGRATION};
+use crate::channels::inbound::{Handler, ItemFut, NO_INTEGRATION};
 
 /// The most bytes of one attachment the VM stores: 20 MB
 /// (`fleetd/chat.md`, "Attachments").
@@ -38,11 +36,7 @@ impl Handler for Inner {
         &[FAMILY, "chat"]
     }
 
-    fn item<'a>(
-        &'a self,
-        it: &'a Item,
-        agents: &'a BTreeMap<String, String>,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<InboxItem>, String>> + Send + 'a>> {
+    fn item<'a>(&'a self, it: &'a Item, agents: &'a BTreeMap<String, String>) -> ItemFut<'a> {
         Box::pin(async move {
             let Ok(mut item) = item(it, agents) else {
                 // A row that makes no item is acked too: it never will.

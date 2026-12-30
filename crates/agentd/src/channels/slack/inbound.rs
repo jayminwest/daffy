@@ -9,17 +9,14 @@
 //! notices.
 
 use std::collections::BTreeMap;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use daffy_core::fleet::inbound::Item;
-use daffy_core::log::payloads::InboxItem;
 use daffy_core::slack::{FAMILY, item, mentions};
 
 use super::Inner;
-use crate::channels::inbound::Handler;
+use crate::channels::inbound::{Handler, ItemFut};
 
 const FIRST_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_mins(1);
@@ -29,11 +26,7 @@ impl Handler for Inner {
         &[FAMILY]
     }
 
-    fn item<'a>(
-        &'a self,
-        it: &'a Item,
-        agents: &'a BTreeMap<String, String>,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<InboxItem>, String>> + Send + 'a>> {
+    fn item<'a>(&'a self, it: &'a Item, agents: &'a BTreeMap<String, String>) -> ItemFut<'a> {
         Box::pin(async move {
             let mut names = BTreeMap::new();
             let text = it.event["text"].as_str().unwrap_or_default();

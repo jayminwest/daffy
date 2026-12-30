@@ -188,11 +188,8 @@ impl Inner {
             hashes.push(self.upload(file).await?);
         }
         let key = key.to_string();
-        let id = self
-            .api
-            .send(&conv, thread, &msg.text, &hashes, &key)
-            .await
-            .map_err(|e| self.fail(to, e))?;
+        let res = self.api.send(&conv, thread, &msg.text, &hashes, &key).await;
+        let id = res.map_err(|e| fail(to, e))?;
         Ok(SentId(format!("chat:{id}")))
     }
 
@@ -220,13 +217,13 @@ impl Inner {
             Err(_) => VerifyResult::CannotTell,
         }
     }
+}
 
-    /// `e` as the text of a failure of a call about `to`.
-    fn fail(&self, to: &Address, e: ApiError) -> AdapterError {
-        match e {
-            ApiError::Refused(r) => AdapterError(refusal_text(to, &r)),
-            e => AdapterError(describe(e)),
-        }
+/// `e` as the text of a failure of a call about `to`.
+fn fail(to: &Address, e: ApiError) -> AdapterError {
+    match e {
+        ApiError::Refused(r) => AdapterError(refusal_text(to, &r)),
+        e => AdapterError(describe(e)),
     }
 }
 

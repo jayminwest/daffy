@@ -137,7 +137,7 @@ async fn ack(State(q): State<FakeChat>, Json(body): Json<Value>) -> Response {
     Json(json!({"acked": ids.len()})).into_response()
 }
 
-fn refuse(status: StatusCode, error: String, code: &str, hint: String) -> Response {
+fn refuse(status: StatusCode, error: &str, code: &str, hint: &str) -> Response {
     (status, Json(json!({"error": error, "code": code, "hint": hint}))).into_response()
 }
 
@@ -166,7 +166,7 @@ async fn send(State(q): State<FakeChat>, Json(body): Json<Value>) -> Response {
             let rooms: Vec<&str> = st.rooms.keys().map(String::as_str).collect();
             let hint = format!("rooms: {}", rooms.join(", "));
             let error = format!("there is no room {room}.");
-            return refuse(StatusCode::NOT_FOUND, error, "unknown_room", hint);
+            return refuse(StatusCode::NOT_FOUND, &error, "unknown_room", &hint);
         };
         if !members.iter().any(|m| m == "pm") {
             let allowed: Vec<&str> = st
@@ -177,7 +177,7 @@ async fn send(State(q): State<FakeChat>, Json(body): Json<Value>) -> Response {
                 .collect();
             let hint = format!("the rooms it may post to: {}", allowed.join(", "));
             let error = format!("the agent is not a member of {conv}.");
-            return refuse(StatusCode::FORBIDDEN, error, "address_not_allowed", hint);
+            return refuse(StatusCode::FORBIDDEN, &error, "address_not_allowed", &hint);
         }
     }
     st.next_msg += 1;
@@ -199,9 +199,10 @@ async fn verify(State(q): State<FakeChat>, Json(body): Json<Value>) -> Response 
         return (StatusCode::NOT_FOUND, "no integration").into_response();
     }
     let key = body["key"].as_str().unwrap_or_default();
-    match st.messages.iter().find(|m| m.key == key) {
-        Some(m) => Json(json!({"happened": true, "id": m.id})).into_response(),
-        None => Json(json!({"happened": false})).into_response(),
+    if let Some(m) = st.messages.iter().find(|m| m.key == key) {
+        Json(json!({"happened": true, "id": m.id})).into_response()
+    } else {
+        Json(json!({"happened": false})).into_response()
     }
 }
 
@@ -226,13 +227,12 @@ async fn blob(State(q): State<FakeChat>, Path(hash): Path<String>) -> Response {
     if st.missing {
         return (StatusCode::NOT_FOUND, "no integration").into_response();
     }
-    match st.blobs.get(&hash) {
-        Some(b) => Bytes::from(b.bytes.clone()).into_response(),
-        None => {
-            let error = format!("no such attachment: {hash}.");
-            (StatusCode::NOT_FOUND, Json(json!({"error": error, "code": "not_found"})))
-                .into_response()
-        }
+    if let Some(b) = st.blobs.get(&hash) {
+        Bytes::from(b.bytes.clone()).into_response()
+    } else {
+        let error = format!("no such attachment: {hash}.");
+        let body = Json(json!({"error": error, "code": "not_found"}));
+        (StatusCode::NOT_FOUND, body).into_response()
     }
 }
 

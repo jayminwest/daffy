@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use daffy_core::Seq;
-use daffy_core::channels::{Address, Channel, IdemKey, VerifyResult};
+use daffy_core::channels::{Address, Channel, IdemKey, SentId, VerifyResult};
 use daffy_core::log::payloads::WakeVerdict;
 use serde_json::json;
 
@@ -18,25 +18,25 @@ fn an_operator_dm_is_an_item_from_the_operator_and_a_reply_reaches_the_dm() {
     let e = fx.event("m1", "dm/pm", "operator:op", "hello pm", "dm", None);
     fx.deliver(&e).unwrap();
     let (item, verdict) = fx.received().pop().unwrap();
+    let want_meta = json!({
+        "msg": item.meta["msg"],
+        "conv": "dm:pm",
+        "sender_kind": "operator",
+        "sender": "op",
+        "addressed": "dm",
+    });
     assert_eq!(item.source.as_str(), "chat:dm/pm");
     assert_eq!(item.sender.as_deref(), Some("operator"));
-    assert_eq!(item.meta["conv"], "dm:pm");
-    assert_eq!(item.meta["sender_kind"], "operator");
-    assert_eq!(item.meta["sender"], "op");
-    assert_eq!(item.meta["addressed"], "dm");
-    assert!(item.meta.get("room").is_none());
-    assert!(item.meta.get("thread").is_none());
-    assert!(item.meta.get("blobs").is_none());
+    assert_eq!(item.meta, want_meta);
     assert!(!item.ambient);
     assert_eq!(verdict, WakeVerdict::Wake);
     let id = fx.send(item.source.as_str(), "hi").unwrap();
     let messages = fx.fake.messages();
     assert_eq!(messages.len(), 1);
-    assert_eq!(messages[0].conv, "dm/pm");
-    assert_eq!(messages[0].thread, None);
-    assert_eq!(messages[0].text, "hi");
-    assert_eq!(messages[0].key, "pm/1/7");
-    assert_eq!(id, format!("chat:{}", messages[0].id));
+    let m = &messages[0];
+    let got = (m.conv.as_str(), m.thread, m.text.as_str(), m.key.as_str(), id);
+    let want = ("dm/pm", None, "hi", "pm/1/7", format!("chat:{}", m.id));
+    assert_eq!(got, want);
 }
 
 #[test]
@@ -145,10 +145,7 @@ fn verify_reports_happened_and_not_happened() {
     let key = IdemKey::step("pm", 1, Seq(7));
     assert_eq!(fx.channel.verify(&to, &key, None), VerifyResult::NotHappened);
     let id = fx.send("chat:dm/pm", "hi").unwrap();
-    match fx.channel.verify(&to, &key, None) {
-        VerifyResult::Happened(sent) => assert_eq!(sent.0, id),
-        other => panic!("verify gave {other:?}"),
-    }
+    assert_eq!(fx.channel.verify(&to, &key, None), VerifyResult::Happened(SentId(id)));
     let other = IdemKey::step("pm", 1, Seq(8));
     assert_eq!(fx.channel.verify(&to, &other, None), VerifyResult::NotHappened);
 }

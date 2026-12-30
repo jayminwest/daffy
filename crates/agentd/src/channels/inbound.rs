@@ -76,6 +76,10 @@ impl Timing {
     }
 }
 
+/// The future returned by [`Handler::item`].
+pub(crate) type ItemFut<'a> =
+    Pin<Box<dyn Future<Output = Result<Option<InboxItem>, String>> + Send + 'a>>;
+
 /// A channel's inbound side: the queue rows of its families.
 pub(crate) trait Handler: Send + Sync {
     /// The families of the queue's rows this handler builds items for: its
@@ -89,11 +93,7 @@ pub(crate) trait Handler: Send + Sync {
     /// # Errors
     ///
     /// The text of a failure the poll retries (the row stays unacked).
-    fn item<'a>(
-        &'a self,
-        it: &'a Item,
-        agents: &'a BTreeMap<String, String>,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<InboxItem>, String>> + Send + 'a>>;
+    fn item<'a>(&'a self, it: &'a Item, agents: &'a BTreeMap<String, String>) -> ItemFut<'a>;
 }
 
 /// One agent's shared inbound task: the poll, the ack, the backoff and the
