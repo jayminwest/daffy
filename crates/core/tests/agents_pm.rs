@@ -25,21 +25,22 @@ fn the_pm_definition_parses_with_the_decided_values() {
     assert_eq!(def.model, "google/gemini-4-neon", "D12");
     assert_eq!(def.provider.upstream, "google-vertex/global", "D12");
     assert_eq!(def.limits.daily_cost, Some(Usd::parse("50").unwrap()), "D9");
-    assert_eq!(def.channels.enabled, ["cli", "slack"]);
+    assert_eq!(def.channels.enabled, ["cli", "web"]);
     for rule in ["repeat = \"1d\"", "reason = \"nightly check\"", "22:00", "agent/daffy-pm/"] {
         assert!(def.identity.contains(rule), "the identity lacks {rule:?}");
     }
 }
 
 #[test]
-fn the_operator_address_is_a_slack_dm_to_operator_slack() {
+fn the_operator_address_is_a_web_chat_dm_to_daffy_pm() {
     let def = pm().unwrap();
-    let slack = def.operator.slack.expect("operator.slack is set");
+    assert!(def.operator.slack.is_none(), "operator.slack is removed in web-chat cutover");
     let address = def.operator.address.expect("operator.address is set");
     let address = Address::parse(&address).unwrap();
-    assert_eq!(address.family(), "slack");
-    assert_eq!(address.detail(), Some(format!("@{slack}").as_str()), "D5");
+    assert_eq!(address.family(), "chat");
+    assert_eq!(address.detail(), Some(format!("dm/{}", def.name).as_str()), "pl-112b69");
     assert_eq!(address.thread(), None);
+    assert_eq!(def.channels.web.allow_from, ["operator", "agents"]);
 }
 
 // spec/agents/pm.md "Children"; spec/milestones.md M7 done-when 9.

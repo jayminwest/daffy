@@ -5,9 +5,6 @@
 # agents/pm.toml` for each change. fleetd's version wins at run time: a
 # change here does nothing until it is pushed. Every field not set here has
 # its default (spec/agentd/definition.md).
-#
-# The Slack ids below (U0EXAMPLE01, U0EXAMPLE02) are placeholders: put the
-# real ids in the copy you push (docs/runbooks/definitions.md).
 
 name = "daffy-pm"
 role = "project manager for Daffy"
@@ -136,10 +133,9 @@ tools.workdir = "/home/agent/daffy"          # the clone: children's worktrees a
 tools.enabled = ["read", "write", "edit", "bash", "send", "set_timer", "cancel_timer", "list_timers", "search", "codemode", "search_tools", "spawn_subsession", "spawn_subagent", "end_child", "list_children"]
 state.path = "/home/agent/state.md"
 
-channels.enabled = ["cli", "slack"]
-operator.address = "slack:@U0EXAMPLE01"      # the operator's DM (D5)
-operator.slack = "U0EXAMPLE01"
-channels.slack.allow_from = ["U0EXAMPLE01", "agents", "U0EXAMPLE02"]   # the operator, fleet agents, and the operator's assistant's bot (operator's word 2026-11-30)
+channels.enabled = ["cli", "web"]
+operator.address = "chat:dm/daffy-pm"        # the operator's DM in web chat (pl-112b69)
+channels.web.allow_from = ["operator", "agents"]
 
 limits.daily_cost = "50"                     # D9; children spend from it (A9)
 
