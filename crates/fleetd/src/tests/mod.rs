@@ -35,7 +35,6 @@ mod procedure_vms;
 mod procedure_vms_down;
 mod procedures;
 pub(crate) mod run_fixture;
-mod slack;
 pub(crate) mod socket;
 mod start;
 mod supervision;
@@ -80,7 +79,7 @@ const PROBE: Feature = Feature {
             .dashboard(dashboard(fleet))
             .public(
                 Router::new()
-                    .route("/slack/events", get(|| async { "slack" }))
+                    .route("/public/events", get(|| async { "public" }))
                     .route("/sleep/{ms}", get(sleep).with_state(fleet.clone()))
                     .route("/inbound/{agent}", post(inbound::enqueue).with_state(fleet.clone())),
             )
@@ -158,13 +157,12 @@ pub(crate) fn options(
     }
 }
 
-/// fleetd's settings with Slack, exe.dev, notify and the model upstream on a
+/// fleetd's settings with exe.dev, notify and the model upstream on a
 /// closed local port, so a test world reaches no network unless it points a
 /// setting at its fake.
 fn offline() -> crate::Settings {
     let closed = format!("http://127.0.0.1:{}", unused_port());
     let mut s = crate::Settings::new("https://fleet.exe.xyz");
-    s.slack_url.clone_from(&closed);
     s.exe_api_url.clone_from(&closed);
     s.notify_url = format!("{closed}/");
     s.upstream = format!("{closed}/v1/messages");

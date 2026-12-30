@@ -1,19 +1,19 @@
-//! The inbound queue's feature (`fleetd/slack.md`, "Inbound queue"): the
+//! The inbound queue's feature (`fleetd/chat.md`, "Inbound queue"): the
 //! table every channel that receives through fleetd fills, and the two
 //! routes its agents poll.
 //!
 //! - Agent routes: `GET /v1/inbound`, `POST /v1/inbound/ack` ([`routes`]).
 //! - [`wake`]: the one wake of the long-polls. Every feature that queues a
-//!   row (Slack's events, the dashboard's send box, a procedure's notice,
-//!   later chat) calls it after its transaction commits.
+//!   row (the dashboard's send box, a procedure's notice, chat) calls it
+//!   after its transaction commits.
 //!
 //! The queue is no channel's: it serves a fleet with no channel mounted at
-//! all, and each row names its own family (`slack`, `dashboard`,
-//! `procedure`). The rules are `daffy_core::fleet::inbound`'s; this module
-//! is the IO around them. Its schema runs after `slack`'s
-//! ([`crate::features::FEATURES`]), whose migration 1 still creates the
-//! table: the queue's is `CREATE TABLE IF NOT EXISTS`, so a `fleet.db` that
-//! ran Slack's keeps every unacked row.
+//! all, and each row names its own family (`dashboard`, `procedure`,
+//! `chat`). The rules are `daffy_core::fleet::inbound`'s; this module is
+//! the IO around them. Its schema creates the table with `CREATE TABLE IF
+//! NOT EXISTS`, so a `fleet.db` that ran the removed Slack feature's
+//! migration keeps every unacked row; its old `slack_*` tables are left
+//! untouched and ignored.
 
 mod routes;
 

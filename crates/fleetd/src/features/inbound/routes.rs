@@ -1,4 +1,4 @@
-//! `GET /v1/inbound` and `POST /v1/inbound/ack` (`fleetd/slack.md`,
+//! `GET /v1/inbound` and `POST /v1/inbound/ack` (`fleetd/chat.md`,
 //! "Inbound queue"). The caller is the agent: each gets only its own rows.
 
 use std::collections::BTreeMap;
@@ -10,8 +10,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use daffy_core::fleet::FleetError;
 use daffy_core::fleet::inbound::{self as queue, Ack, Batch, MAX_ITEMS};
-use daffy_core::slack::tables;
-use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -84,21 +82,12 @@ pub(super) async fn ack(
 fn batch(fleet: &Fleet, agent: &str) -> Result<Batch, FleetError> {
     let db = fleet.reader()?;
     let items = queue::pending(db.db(), agent, MAX_ITEMS)?;
-    let agents = if items.is_empty() { BTreeMap::new() } else { bots(db.db())? };
-    Ok(Batch { items, agents })
+    Ok(Batch { items, agents: bots() })
 }
 
-/// Each registered bot's user id → its agent, from the `slack` tables when
-/// this `fleet.db` ran the Slack feature's migrations; none otherwise, so a
-/// poll needs no Slack and a fleet with no app still polls.
-fn bots(db: &Connection) -> Result<BTreeMap<String, String>, FleetError> {
-    let n: i64 = db.query_row(
-        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'slack_apps'",
-        [],
-        |r| r.get(0),
-    )?;
-    if n == 0 {
-        return Ok(BTreeMap::new());
-    }
-    tables::bots(db)
+/// Each registered bot's user id → its agent. No channel registers bots
+/// through fleetd any more, so the map is always empty and a poll reads no
+/// `slack_*` table, whether or not an old `fleet.db` has one.
+fn bots() -> BTreeMap<String, String> {
+    BTreeMap::new()
 }

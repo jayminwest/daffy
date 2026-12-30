@@ -1,6 +1,6 @@
 //! The client of fleetd's control socket (`fleetd/supervision.md`,
 //! "Process and files"), for the commands that run on the fleet VM
-//! (`daffy def`, later `daffy fleet` and `daffy slack`). The protocol is
+//! (`daffy def`, `daffy fleet`, `daffy proc`). The protocol is
 //! agentd's: one JSON line with an `op` and its fields, one answer line,
 //! `{error, code, hint}` on failure. No answer is `fleetd_down` (exit 9); a
 //! user that is not the operator gets `not_operator` (exit 1).
@@ -31,7 +31,7 @@ impl FleetClient {
     }
 
     /// The same client with answers awaited for `timeout`: for an op that
-    /// waits on purpose (`slack_wait`).
+    /// waits on purpose (e.g. `tools_refresh`).
     pub fn waiting(&self, timeout: std::time::Duration) -> Self {
         let mut c = self.clone();
         c.opts.timeout = timeout;

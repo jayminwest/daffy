@@ -25,17 +25,18 @@ pub mod procedure_vms;
 pub(crate) mod procedures;
 pub(crate) mod proxy;
 pub(crate) mod replication;
-pub(crate) mod slack;
 pub(crate) mod supervision;
 
 use crate::Feature;
 
 /// The features `fleetd` runs, in start order. One line each.
 ///
-/// `slack` starts before `inbound`: its migration 1 creates the `inbound`
-/// table, and the queue's schema (`CREATE TABLE IF NOT EXISTS`) adds nothing
-/// where it ran. On an existing `fleet.db` the order never matters, since
-/// each feature's migrations are counted on their own.
+/// `inbound::FEATURE` creates the `inbound` table with `CREATE TABLE IF NOT
+/// EXISTS`, so it keeps every unacked row of an existing `fleet.db` that
+/// already ran the removed Slack feature's migration. The old `slack_*`
+/// tables and `fleet_schema` rows are left untouched: `schema::apply` only
+/// migrates the features of this list and ignores the rest. Each feature's
+/// migrations are counted on their own, so the order never changes a schema.
 pub const FEATURES: &[Feature] = &[
     base::FEATURE,
     definitions::FEATURE,
@@ -47,7 +48,6 @@ pub const FEATURES: &[Feature] = &[
     gateway::FEATURE,
     github::FEATURE,
     git::FEATURE,
-    slack::FEATURE,
     inbound::FEATURE,
     chat::FEATURE,
     supervision::FEATURE,

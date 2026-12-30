@@ -127,7 +127,7 @@ pub(super) fn definition(work: &str, version: u32) -> String {
          tools.background.max_runtime = \"6h\"\n\
          tools.codemode.timeout = \"60s\"\ntools.codemode.max_calls = 200\ntools.codemode.parallel = 8\n\
          channels.enabled = [\"cli\", \"dashboard\"]\nchannels.down_alert = \"10m\"\n\
-         operator.address = \"slack:#daffy-operators-of-the-stress-fleet\"\n\
+         operator.address = \"chat:dm/pm\"\n\
          hooks.timeout = \"30s\"\nhooks.idle_max_continues = 3\n\
          state.path = \"state.md\"\nfiles.require_view = true\nfiles.git = true\n\
          loop.max_parallel = 4\nloop.stop_grace = \"30s\"\n\

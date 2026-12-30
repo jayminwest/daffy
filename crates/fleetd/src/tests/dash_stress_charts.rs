@@ -121,7 +121,7 @@ pub(super) fn pm_harness(now: i64) -> Vec<(Timestamp, Item)> {
     }
     for d in [3, BURST, 17] {
         let a =
-            AlertRaised { code: AlertCode::ChannelDown, text: format!("slack down on day {d}") };
+            AlertRaised { code: AlertCode::ChannelDown, text: format!("web down on day {d}") };
         let t = Timestamp(now - d * DAY_MS + 15 * 3_600_000);
         out.push((t, Item::Event(Box::new(NewEvent::new(EventKind::AlertRaised(a))))));
     }
@@ -218,7 +218,7 @@ fn model_completed(step: u64, ms: i64) -> NewEvent {
 const SOURCES: [&str; 9] = [
     "cli",
     "timer",
-    "slack:C0123456/1742.10",
+    "chat:dm/pm",
     "system",
     "tool",
     "dashboard",

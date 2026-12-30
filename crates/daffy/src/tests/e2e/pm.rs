@@ -48,13 +48,12 @@ const PORTABLE: &str = "\n\
 /// tools in `/home/agent` (re-recording drops this). The model and its
 /// upstream too: the fixtures were recorded on Opus on Bedrock, before D12
 /// moved `daffy-pm` to Neon ([`RECORDED`]).
-const DROPPED: [&str; 13] = [
+const DROPPED: [&str; 12] = [
     "model",
     "provider.upstream",
     "provider.base_url",
     "channels.enabled",
     "operator.address",
-    "operator.slack",
     "tools.workdir",
     "tools.enabled",
     "children.max_subsessions",

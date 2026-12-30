@@ -1,9 +1,19 @@
 use std::net::SocketAddr;
+use std::sync::Arc;
 
+use daffy_core::FakeClock;
 use daffy_core::fleet::SOURCE_VM;
 use serde_json::Value;
 
-use super::probe;
+use super::{options, probe};
+use crate::Feature;
+
+/// The procedures' tables and the public `POST /proc/<name>` trigger URL.
+const PROC_FEATURES: &[Feature] = &[
+    crate::features::base::FEATURE,
+    crate::features::procedures::FEATURE,
+    crate::features::proc_triggers::FEATURE,
+];
 
 async fn get(addr: SocketAddr, path: &str, vm: &[&str]) -> (u16, String) {
     let mut req = reqwest::Client::new().get(format!("http://{addr}{path}"));
@@ -59,20 +69,55 @@ async fn the_public_port_serves_only_public_routes() {
     let dir = tempfile::tempdir().unwrap();
     let fleetd = probe(dir.path()).await;
     let addr = fleetd.public_addr();
-    assert_eq!(get(addr, "/slack/events", &[]).await, (200, "slack".into()));
+    assert_eq!(get(addr, "/public/events", &[]).await, (200, "public".into()));
     for path in ["/v1/whoami", "/whoami", "/"] {
         let (status, body) = get(addr, path, &["pm"]).await;
         assert_eq!(status, 404, "{path}: {body}");
         assert!(!body.contains("pm"), "{body}");
     }
+    // The Slack routes are gone: no install redirect and no event request.
+    for path in ["/slack/oauth", "/slack/events/pm"] {
+        let (status, body) = get(addr, path, &[]).await;
+        assert_eq!(status, 404, "GET {path}: {body}");
+        let res = reqwest::Client::new()
+            .post(format!("http://{addr}{path}"))
+            .body("{}")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status().as_u16(), 404, "POST {path}");
+    }
     // And the private port does not serve the public routes, also not to
     // an operator.
     let op = reqwest::Client::new()
-        .get(format!("http://{}/slack/events", fleetd.agent_addr()))
+        .get(format!("http://{}/public/events", fleetd.agent_addr()))
         .header("X-Exedev-Userid", super::OPERATOR)
         .send()
         .await
         .unwrap();
     assert_eq!(op.status().as_u16(), 404);
+    fleetd.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_public_port_keeps_the_proc_trigger_url_mounted() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(FakeClock::default());
+    let fleetd = crate::start(options(dir.path(), &clock, PROC_FEATURES)).await.unwrap();
+    let addr = fleetd.public_addr();
+    // POST /proc/<name> is mounted: with no token it is 401, not 404.
+    let res = reqwest::Client::new()
+        .post(format!("http://{addr}/proc/pm"))
+        .header("content-type", "application/json")
+        .body("{}")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status().as_u16(), 401);
+    // And no Slack path is mounted beside it.
+    for path in ["/slack/oauth", "/slack/events/pm"] {
+        let (status, body) = get(addr, path, &[]).await;
+        assert_eq!(status, 404, "{path}: {body}");
+    }
     fleetd.stop().await;
 }
