@@ -200,17 +200,15 @@ impl Router {
         let link =
             subagent::links(lock(&self.store)?.db(), &self.agent)?.contains(&address.to_string());
         let adapter = self.adapters.values().find(|a| a.address_family() == family).cloned();
-        let Some(adapter) = adapter else {
-            return Err(ChannelError::NoAdapter {
-                family: family.to_owned(),
-                adapters: self.families(),
-            });
-        };
-        if !link && !config.enabled.iter().any(|f| f == adapter.family()) {
+        let enabled_family = adapter.as_ref().map_or(family, |a| a.family());
+        if !link && !config.enabled.iter().any(|f| f == enabled_family) {
             let enabled = config.enabled.join(", ");
-            return Err(ChannelError::NotEnabled { family: adapter.family().to_owned(), enabled });
+            return Err(ChannelError::NotEnabled { family: enabled_family.to_owned(), enabled });
         }
-        Ok((adapter, address))
+        adapter.map(|a| (a, address)).ok_or_else(|| ChannelError::NoAdapter {
+            family: family.to_owned(),
+            adapters: self.families(),
+        })
     }
 
     /// The list of the "no operator address" error: each enabled family

@@ -45,7 +45,8 @@ const GRACE: Duration = Duration::from_secs(30);
 
 /// What every call answers when the `fleetd` integration is not attached
 /// (`agentd/channels/web.md`, "Failures"): the edge answers 404 for it.
-pub(crate) const NO_INTEGRATION: &str = "no fleetd integration for this VM. It is attached by tag:daffy-agent (agentd/vm.md, \"Integrations\").";
+pub(crate) const NO_INTEGRATION: &str = "no fleetd integration for this VM. It is attached by \
+     tag:daffy-agent (agentd/vm.md, \"Integrations\").";
 
 /// The queue's families: the channels' and the dashboard's.
 const QUEUE_FAMILIES: [&str; 3] = [slack::FAMILY, chat::FAMILY, dashboard_channel::FAMILY];

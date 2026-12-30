@@ -3,9 +3,9 @@
 use std::path::Path;
 use std::time::Duration;
 
+use daffy_core::Seq;
 use daffy_core::channels::{Address, Channel, IdemKey, VerifyResult};
 use daffy_core::log::payloads::WakeVerdict;
-use daffy_core::Seq;
 use serde_json::json;
 
 use super::fake::PROXY_BODY;

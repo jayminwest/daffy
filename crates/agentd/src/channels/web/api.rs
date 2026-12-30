@@ -114,8 +114,12 @@ impl Api {
         if let Some(root) = thread {
             place["thread"] = json!(root);
         }
-        let body = json!({"place": place, "text": text, "blobs": blobs, "key": key});
-        let res = self.request(|| self.http.post(&url).json(&body)).await?;
+        let body = json!({"place": place, "text": text, "blobs": blobs, "key": key}).to_string();
+        let res = self
+            .request(|| {
+                self.http.post(&url).header("content-type", "application/json").body(body.clone())
+            })
+            .await?;
         let v = reply("the send", res).await?;
         match v["id"].as_i64() {
             Some(id) => Ok(id.to_string()),
@@ -127,7 +131,12 @@ impl Api {
     /// key itself when fleetd gives no id), `None` when it did not.
     pub(super) async fn verify(&self, key: &str) -> Result<Option<String>, ApiError> {
         let url = self.url("/v1/chat/verify")?;
-        let res = self.request(|| self.http.post(&url).json(&json!({"key": key}))).await?;
+        let body = json!({"key": key}).to_string();
+        let res = self
+            .request(|| {
+                self.http.post(&url).header("content-type", "application/json").body(body.clone())
+            })
+            .await?;
         let v = reply("the verify", res).await?;
         match v["happened"].as_bool() {
             Some(true) => {

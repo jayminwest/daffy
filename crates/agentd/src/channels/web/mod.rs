@@ -152,7 +152,8 @@ impl Inner {
         let thread = match to.thread() {
             Some(t) => Some(t.parse::<i64>().map_err(|_| {
                 AdapterError(format!(
-                    "{to}: a thread is the id of the thread's root message. Send to chat:{detail} or chat:{detail}/<id>."
+                    "{to}: a thread is the id of the thread's root message. Send to \
+                     chat:{detail} or chat:{detail}/<id>."
                 ))
             })?),
             None => None,
@@ -180,7 +181,8 @@ impl Inner {
         let max = self.settings().max_text;
         if msg.text.len() > max {
             return Err(AdapterError(format!(
-                "the text is {} bytes, over the limit of {max} bytes for web. Send it in parts of at most {max} bytes.",
+                "the text is {} bytes, over the limit of {max} bytes for web. Send it in parts \
+                 of at most {max} bytes.",
                 msg.text.len()
             )));
         }

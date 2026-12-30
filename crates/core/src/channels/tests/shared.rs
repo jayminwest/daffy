@@ -125,7 +125,8 @@ fn the_conversation_of_a_delivered_thread_is_allowed_for_a_top_level_post() {
 
 #[test]
 fn the_web_adapter_serves_chat_addresses() {
-    let extra = "channels.enabled = [\"web\"]\nchannels.send_to = [\"chat:daffy\"]\noperator.address = \"chat:dm/pm\"";
+    let extra = "channels.enabled = [\"web\"]\nchannels.send_to = [\"chat:daffy\"]\n\
+        operator.address = \"chat:dm/pm\"";
     let mut fx = Fx::new("web", true, Faults::default(), extra);
     assert_eq!(
         send(router(&fx, &[]), "chat:daffy", "hello", 7).unwrap(),
@@ -138,7 +139,8 @@ fn the_web_adapter_serves_chat_addresses() {
     let e = send(router(&fx, &[]), "chat:other", "hello", 9).unwrap_err();
     assert_eq!(
         e,
-        "chat:other is not an allowed address. Allowed: operator, chat:daffy. To allow it, the operator adds it to channels.send_to."
+        "chat:other is not an allowed address. Allowed: operator, chat:daffy. \
+         To allow it, the operator adds it to channels.send_to."
     );
     inbound(&mut fx, "m1", None);
     deliver_all(&fx);

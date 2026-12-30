@@ -36,7 +36,9 @@ fn definition(extra: &str) -> Definition {
 /// operator's DM address `chat:dm/pm`.
 fn definition_enabling(enabled: &str, extra: &str) -> Definition {
     let text = format!(
-        "name = \"pm\"\nrole = \"r\"\nidentity = \"i\"\nmodel = \"m\"\nprovider.upstream = \"anthropic\"\noperator.address = \"chat:dm/pm\"\nchannels.enabled = [{enabled}]\n{extra}\n"
+        "name = \"pm\"\nrole = \"r\"\nidentity = \"i\"\nmodel = \"m\"\n\
+         provider.upstream = \"anthropic\"\noperator.address = \"chat:dm/pm\"\n\
+         channels.enabled = [{enabled}]\n{extra}\n"
     );
     definition::parse(&text).unwrap_or_else(|e| panic!("{}", definition::render(&e)))
 }
