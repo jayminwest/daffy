@@ -1,8 +1,8 @@
 //! The live tests of `daffy-pm`, the PM agent (`spec/agents/pm.md`,
 //! "Tests"; `spec/milestones.md` M6): its definition and agentd (`pm-up`)
-//! and work the operator gives it in a Slack DM (`pm-assign`); its nightly
-//! check is in `nightly.rs`. They read the agent's log, which its replica
-//! in fleetd copies event for event, and change nothing.
+//! and work the operator gives it in its web-chat DM (`pm-assign`); its
+//! nightly check is in `nightly.rs`. They read the agent's log, which its
+//! replica in fleetd copies event for event, and change nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -106,7 +106,7 @@ fn at_commit(c: &Ctx, pm: &str, commit: &str) -> Result<String, Fail> {
 }
 
 /// One line of a TOML text, with its end, and its dotted key
-/// (`operator.slack` under `[operator]` too) if it is a `key = value`
+/// (`operator.address` under `[operator]` too) if it is a `key = value`
 /// line outside a multi-line string.
 struct Line<'a> {
     text: &'a str,
@@ -184,9 +184,10 @@ pub fn difference(fleetd: &str, repo: &str) -> Option<(usize, String, String)> {
     None
 }
 
-/// The definition's `operator.slack`: the operator's Slack user.
-pub fn operator_slack(text: &str) -> Option<String> {
-    operator_field(text, "slack")
+/// The definition's `operator.address`: the address a reply reaches the
+/// operator by.
+pub fn operator_address(text: &str) -> Option<String> {
+    operator_field(text, "address")
 }
 
 /// The definition's `operator.<field>` string, if set and not empty.
@@ -200,15 +201,16 @@ fn operator_field(text: &str, field: &str) -> Option<String> {
 
 /// The addresses a reply to `item` reaches the operator by (identity rule
 /// 4, `spec/agents/pm.md`): `operator`, the definition's
-/// `operator.address`, and the item's own source if it is addressed `dm`
-/// from `operator.slack`. Never a conversation or another user's DM.
+/// `operator.address`, and the item's own source if it is the operator's
+/// DM (`chat:dm/<agent>`). Never a room, a thread or another conversation.
 pub fn operator_addresses(def: &str, item: &Event) -> Vec<String> {
     let mut to = vec!["operator".to_owned()];
     to.extend(operator_field(def, "address"));
-    let own = operator_slack(def).is_some_and(|u| from_dm(item, &u))
-        && item.payload["meta"]["addressed"] == "dm";
-    if own {
-        to.extend(item.payload["source"].as_str().map(str::to_owned));
+    if from_operator_dm(item)
+        && let Some(source) = item.payload["source"].as_str()
+        && !to.iter().any(|t| t == source)
+    {
+        to.push(source.to_owned());
     }
     to
 }
@@ -310,28 +312,35 @@ pub fn assigned(
     ))
 }
 
-/// An item from the operator's DM with the bot (`agentd/channels/slack.md`).
-fn from_dm(e: &Event, user: &str) -> bool {
+/// An item from the operator's DM with this agent (`agentd/channels/web.md`,
+/// "Inbound"): source `chat:dm/<agent>`, `sender_kind = operator`,
+/// `addressed = dm`.
+fn from_operator_dm(e: &Event) -> bool {
     e.kind == "inbox_received"
-        && e.payload["source"].as_str().is_some_and(|s| s.starts_with("slack:D"))
-        && e.payload["meta"]["user"] == user
+        && e.payload["meta"]["sender_kind"] == "operator"
+        && e.payload["meta"]["addressed"] == "dm"
+        && e.payload["source"].as_str().is_some_and(|s| s.starts_with("chat:dm/"))
 }
 
 pub fn assign(c: &Ctx) -> Check {
     let pm = reach(c)?;
     let def = c.daffy(c.fleet(), &format!("def show {}", quote(pm)))?;
     let text = def["text"].as_str().unwrap_or("");
-    let user = operator_slack(text).ok_or_else(|| {
-        Fail::new(format!("fleetd's definition of {pm} has no operator.slack"))
-            .hint("spec/agents/pm.md, invariant 1: operator.address is a DM to operator.slack")
+    let address = operator_address(text).ok_or_else(|| {
+        Fail::new(format!("fleetd's definition of {pm} has no operator.address"))
+            .hint("spec/agents/pm.md, invariant 1: operator.address is chat:dm/<agent>")
     })?;
-    let seen = log(c, pm, 0, "inbox_received,state_changed")?;
-    let dms: Vec<&Event> = seen.iter().filter(|e| from_dm(e, &user)).collect();
-    let Some(first) = dms.first() else {
+    if !address.starts_with("chat:dm/") {
         return Err(Fail::new(format!(
-            "{pm} has no item from the operator's DM (Slack user {user})"
+            "{pm}'s operator.address is '{address}', not chat:dm/<agent>"
         ))
-        .hint(format!("assign {pm} work in a Slack DM (M6 done-when 3), then run again")));
+        .hint("spec/agents/pm.md, invariant 1: operator.address is chat:dm/<agent>"));
+    }
+    let seen = log(c, pm, 0, "inbox_received,state_changed")?;
+    let dms: Vec<&Event> = seen.iter().filter(|e| from_operator_dm(e)).collect();
+    let Some(first) = dms.first() else {
+        return Err(Fail::new(format!("{pm} has no item from the operator's DM"))
+            .hint(format!("assign {pm} work in its web-chat DM (M6 done-when 3), then run again")));
     };
     let steps = log(c, pm, first.seq.saturating_sub(1), TURN_KINDS)?;
     let mut why = Vec::new();

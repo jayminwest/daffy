@@ -37,9 +37,9 @@ agentd --version                                     agentd <semver> (<sha12>)
   path: `https://fleetd.int.exe.xyz` (agentd adds `/v1/...`). The NixOS
   module passes `daffy.fleetdUrl` (`agentd/vm.md`). With it, agentd syncs its definition
   from fleetd (`fleetd/definitions.md`, "The sync task in agentd").
-  Without it, agentd only reads its file, and a definition with `slack`
-  in `channels.enabled` exits with 2 at step 8: Slack messages come in
-  only through fleetd (`agentd/channels/slack.md`).
+  Without it, agentd only reads its file, and a definition with `web` in
+  `channels.enabled` exits with 2 at step 8: web-chat messages come in only
+  through fleetd (`agentd/channels/web.md`).
 - `--parent`: the VM's agent, when `<dir>` is a subagent's
   (`<data>/children/<name>`, `core/children.md`, "Subagent"). A log whose
   `agent.parent` is another agent, or none, exits with 2 and names the

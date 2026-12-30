@@ -6,7 +6,7 @@ Agent API, as fleetd answers it for the one agent:
   version with its `version` line, or 204 after `wait`.
 - GET /v1/control?after=&wait=, POST /v1/control/ack
   (fleetd/supervision.md, "Commands to agentd").
-- GET /v1/inbound?wait=: no Slack in the tests, so 204 after `wait`.
+- GET /v1/inbound?wait=: no chat in the tests, so 204 after `wait`.
 - GET /v1/replica/state, POST /v1/replica, GET /v1/replica/restore
   (agentd/replication.md): the replica is the rows in memory. Each push's
   `after.hash` must equal the hash of the fake's row, so the test fails on

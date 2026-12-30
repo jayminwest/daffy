@@ -8,7 +8,7 @@ Daffy runs durable agents: agents that work in the background like
 coworkers, keep a consistent identity, and remember what happened weeks ago.
 Each agent lives in its own NixOS VM.
 
-- `agentd` runs one agent: append-only SQLite event log, crash recovery, compaction (`state.md` and archive), built-in tools, channels (CLI, Slack, dashboard), and subagents/subsessions.
+- `agentd` runs one agent: append-only SQLite event log, crash recovery, compaction (`state.md` and archive), built-in tools, channels (CLI, web chat, dashboard), and subagents/subsessions.
 - `fleetd` runs the fleet: model proxy, codemode MCP tool gateway, log replication, versioned definitions, web dashboard, kill switch, and journaled procedures on throwaway VMs.
 - `daffy` is the CLI over their control sockets; `flake.nix` builds the `agent`, `fleet`, and `proc` VM images.
 

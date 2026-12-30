@@ -369,8 +369,8 @@ bounding set, `PATH` and `UMask` of `agentd.service`, with
   for the IPv4-mapped `::ffff:169.254.169.254`, and IPv6 link-local
   (`fe80::/10`) is closed to a socket of any uid but `0` and `daffy`
   (the kernel's own packets, neighbor discovery, pass).
-- The tool user thus cannot call an integration: not Slack, not fleetd, not
-  GitHub. A message, a model call or a fleetd call from a tool cannot
+- The tool user thus cannot call an integration: not fleetd, not GitHub, not
+  `llm`. A message, a model call or a fleetd call from a tool cannot
   bypass agentd, its hooks or its log.
 - exe.dev routes an integration request by its `Host` header, not by SNI
   (checked 2026-10-28), so no rule here can open one integration host and
@@ -386,10 +386,9 @@ bounding set, `PATH` and `UMask` of `agentd.service`, with
 |---|---|---|---|
 | `llm` | `llm`, custom endpoint OpenRouter | `tag:daffy-fleet` only | fleetd model proxy (O1) |
 | `fleetd` | `http-proxy --peer`, target the fleet VM, port 8000 | `tag:daffy-agent`, `tag:daffy-proc` | agentd → fleetd. fleetd knows the caller from `X-Exedev-Source-Vm`, and a child of its agent from `x-daffy-agent` (M7, A10: attribution, not authentication). |
-| `slack-<agent>` | `slack` bot, bot token only; fleetd adds it (`fleetd/slack.md`) | `vm:<agent>` | the `slack` channel's outbound calls (`agentd/channels/slack.md`) |
 | `daffy-builds` | `github --readonly`, repo `daffy` | `tag:daffy-agent`, `tag:daffy-fleet` | `daffy-deploy`, as root |
 | `github-<agent>` | `github --repository <owner>/<repo>`, read-write or `--readonly`, no `--act-as-user` (M6) | `vm:<agent>` | the tool user's git, through the git relay (`agentd/git.md`) |
-| `daffy-exe-api` | `http-proxy`, target `https://exe.dev` (fleetd posts to `/exec`), bearer: an exe.dev API token with `cmds = ["ls", "ssh", "integrations add"]` | `tag:daffy-fleet` | fleetd: VM state, unit probes, deploys, Slack integrations (`fleetd/supervision.md`) |
+| `daffy-exe-api` | `http-proxy`, target `https://exe.dev` (fleetd posts to `/exec`), bearer: an exe.dev API token with `cmds = ["ls", "ssh", "integrations add"]` | `tag:daffy-fleet` | fleetd: VM state, unit probes, deploys (`fleetd/supervision.md`) |
 | `daffy-exe-proc` | `http-proxy`, target `https://exe.dev` (fleetd posts to `/exec`), bearer: a second exe.dev API token with `--tag=daffy-proc` and `cmds = ["new", "ls", "ssh", "rm"]` (K10) | `tag:daffy-fleet` | fleetd: run VMs, `new`, `rm` and the sweep's `ls` (`fleetd/procedures.md`, "Run VMs") |
 | `notify` | `notify` | `tag:daffy-fleet` | fleetd alerts to the operator's devices |
 | `<backend>` | `http-proxy`, target the MCP server's host, `--bearer -` (the credential); for example `github-mcp`, target `https://api.githubcopilot.com` (M5) | `tag:daffy-fleet` | the gateway's backends (`fleetd/gateway.md`) |
@@ -500,8 +499,8 @@ ssh exe.dev new --name <agent> --image ghcr.io/<owner>/daffy-agent:<sha12> \
 ssh <agent>.exe.xyz sudo daffy-provision
 ```
 
-For Slack, then, on the fleet VM: `daffy slack add <agent>`
-(`fleetd/slack.md`). It attaches `slack-<agent>` to the VM.
+Release 2 (`pl-112b69`) removed Slack: no `slack-<agent>` integration is
+attached to an agent VM.
 
 For a git repo (M6): `ssh exe.dev integrations add github --name
 github-<agent> --repository <owner>/<repo> --attach vm:<agent>`
@@ -588,7 +587,7 @@ definition fields.
 | New generation does not boot agentd | The unit fails as above. The operator runs `daffy-deploy` of the old `<sha12>`. |
 | `daffy-tool-exec` cannot drop (no wrapper, no file capabilities, a bad `/etc/daffy/tool-user`) | It exits 125 and the effect does not run: a `bash` step ends `exit 125` with the reason; a file effect fails with `cannot run as tool user uid 901: ...`. At start, the `tools.workdir` check fails the same way: exit 5 at `init`, `definition_invalid` after. |
 | A tool's working directory that `agent` cannot enter (gone, or closed to it) | `daffy-tool-exec` exits 126 after the drop and the program does not run: a `bash` step ends `exit 126` after `daffy-tool-exec: cannot run bash: cannot enter <dir>: <reason>`. |
-| Integration host unreachable | agentd treats fleetd as unreachable (O10). The Slack channel is down (`core/channels.md`). |
+| Integration host unreachable | agentd treats fleetd as unreachable (O10). The web channel is down (`core/channels.md`). |
 | VM restart | systemd starts agentd. Background jobs that ran are gone: recovery gives `interrupted: outcome unknown` (`core/step.md`). |
 | Disk full | agentd exits with 1 and restarts with backoff. fleetd alerts (`fleetd/supervision.md`). |
 
@@ -606,7 +605,8 @@ proof.
   build (**live**, M3 test 2).
 - Given an agent VM, then no file under `/` (except `/proc`, `/sys` and
   `/nix/store`) and no process environment contains the test model key,
-  the test Slack tokens or the test registry token (**live**, M3 test 9).
+  the test registry token or a Slack token from before Release 2
+  (**live**, M3 test 9).
 - Given an agent VM, when uid `agent` or uid `daffy` calls
   `https://llm.int.exe.xyz/v1/models`, then the call fails (**live**, M3
   test 10).

@@ -18,7 +18,7 @@ TOML. Dotted names in the spec are TOML tables: `tools.bash.timeout` is
 | duration | string: an integer and a unit `ms`, `s`, `m`, `h`, `d`. Units can follow each other. | `"10s"`, `"1h30m"`, `"1d"` |
 | size | integer bytes, or string: an integer and `KB`, `MB`, `GB`. 1 KB = 1024 bytes. | `51200`, `"50KB"` |
 | percent | string: an integer and `%` | `"10%"` |
-| address | `core/channels.md`, "Address" | `"slack:#daffy"` |
+| address | `core/channels.md`, "Address" | `"chat:dm/pm"` |
 | zone | IANA name | `"America/Los_Angeles"` |
 | usd | string: dollars with at most 2 decimals | `"5"`, `"12.50"` |
 
@@ -70,7 +70,6 @@ shows the value and an example with a unit.
 | `channels.web.max_text` | size | no | `agentd/channels/web.md` |
 | `channels.web.allow_from` | list of sender ids | no | `agentd/channels/web.md` |
 | `operator.address` | address | no | `core/channels.md` |
-| `operator.slack` | Slack user id | if `slack` is enabled | `agentd/channels/slack.md` |
 | `hooks.<point>` | list of hook tables, each with `cmd` or `js` | no | `core/hooks.md` |
 | `hooks.timeout` | duration | no | `core/hooks.md` |
 | `hooks.idle_max_continues` | integer | no | `core/hooks.md` |

@@ -13,8 +13,8 @@ must cost nothing but time.
 
 `fleetd.service` on the fleet VM (`agentd/vm.md`, role `fleet`): `User=fleetd`,
 `Restart=always`, `RestartSec=2s`. Two HTTP ports. 8000, private: the
-agent API (`/v1/…`) and the dashboard (M4). 8001, public: Slack's events
-and the Slack install redirect only (`fleetd/slack.md`).
+agent API (`/v1/…`) and the dashboard (M4). 8001, public: `POST /proc/<name>`
+only (`fleetd/procedures.md`, "Trigger URL").
 
 | path | owner, mode | holds |
 |---|---|---|
@@ -179,7 +179,7 @@ the exe.dev HTTPS API through an http-proxy integration `daffy-exe-api`, attache
 to `tag:daffy-fleet`. The integration holds an exe.dev API token with
 `cmds = ["ls", "ssh", "integrations add"]`. The token never reaches the fleet VM.
 The `ssh` scope reaches every VM of the account, not only agents. That
-is accepted for the MVP (P9). `integrations add` is for Slack (P11). exe.dev
+is accepted for the MVP (P9). `integrations add` was for Slack (P11). exe.dev
 scopes `cmds` by full command name: `integrations` alone grants nothing.
 
 - `ls --json`: VM name, status, tags. Every `supervision.vm_poll`. The
@@ -189,8 +189,6 @@ scopes `cmds` by full command name: `integrations` alone grants nothing.
   and `ssh <agent> /run/current-system/sw/bin/journalctl -u agentd -n 20 -o cat`:
   only for an agent that is silent (checked live 2026-10-27: `vm-live` exe-api-probe).
 - From M4: `ssh <agent> /run/wrappers/bin/sudo -n /run/current-system/sw/bin/daffy-deploy <sha12>` (`agentd/vm.md`).
-- `integrations add slack --attach vm:<agent>`: a new agent's Slack
-  bot (`fleetd/slack.md`).
 
 exe.dev's exec shell (`/exe.dev/bin/sh`) has no NixOS `PATH`: a bare
 `systemctl` exits 127. Each command on a VM thus names its binary by
@@ -304,10 +302,10 @@ pushed once:
   agent's log, so each one is recorded: a repeat within `alert_quiet`
   gets its row but no push.
 - fleetd's own alert comes from a look that sees the same condition again
-  (each `vm_poll`, each disk check) or from a request that anyone can
-  send (`slack_bad_signature`). A repeat within `alert_quiet` writes no
-  row: one row per condition per `alert_quiet`, so no look and no outside
-  caller makes `fleet.db` grow without bound.
+  (each `vm_poll`, each disk check) or from a run that ends failed
+  (`proc_failed`). A repeat within `alert_quiet` writes no
+  row: one row per condition per `alert_quiet`, so no look makes
+  `fleet.db` grow without bound.
 
 An `agent_down` alert holds the exit code, its name from
 `agentd/startup.md`, the last journal lines, and the operator action from
@@ -415,7 +413,6 @@ On SIGTERM or SIGINT fleetd drains its HTTP ports, then stops:
 | `daffy fleet log [--agent <name>]` | `fleet_events`, as the Fleet events lines of `fleetd/dashboard.md` ("Log lines") |
 | `daffy restore <agent>` / `daffy replica rebuild <agent>` | `agentd/replication.md` |
 | `daffy def …` | `fleetd/definitions.md` |
-| `daffy slack …` | `fleetd/slack.md` |
 
 Output follows `cli.md`. The dashboard (M4) calls the same functions.
 
@@ -432,8 +429,7 @@ fields.
 | `daffy.fleet.providerDownAfter` | `2m` | `supervision.provider_down_after`: outage age before `provider_down` |
 | `daffy.fleet.replicaWait` | `5s` | `proxy.replica_wait` (`fleetd/model-proxy.md`) |
 | `daffy.fleet.upstream` | `https://llm.int.exe.xyz/openrouter/v1/messages` | model upstream |
-| `daffy.fleet.publicUrl` | `https://<daffy.fleetVm>.exe.xyz` | the public port as Slack reaches it (`fleetd/slack.md`) |
-| `daffy.fleet.slackUrl` | `https://slack.com` | Slack's web API and install pages |
+| `daffy.fleet.publicUrl` | `https://<daffy.fleetVm>.exe.xyz` | the public port for `POST /proc/<name>` (`fleetd/procedures.md`, "Trigger URL") |
 | `daffy.fleet.exeApiUrl` | `https://daffy-exe-api.int.exe.xyz` | the `daffy-exe-api` integration |
 | `daffy.fleet.notifyUrl` | `https://notify.int.exe.xyz/` | the `notify` integration |
 | `daffy.fleet.diskAlert` | `10%` | free space on fleetd's data filesystem under which it raises `disk_low` |
@@ -468,8 +464,8 @@ Each option is the fleetd flag of the same name (`--vm-poll`,
 3. Every `alert_raised` in a replica produces exactly one `alert` row.
 4. A `resume` from fleetd never clears a pause by the operator or by
    agentd.
-5. fleetd holds no model key, no exe.dev token and no Slack bot token.
-   Its only channel secrets are the Slack app secrets of `fleetd/slack.md`.
+5. fleetd holds no model key and no exe.dev token. Its only channel secrets
+   were the Slack app secrets, deleted in Release 2.
 6. A fleetd restart does not change any agent's log.
 7. While an agent is held or stopped, no call of a descendant passes the
    model proxy or the gateway (M7, `core/children.md`, invariant 9).
@@ -541,11 +537,9 @@ Each option is the fleetd flag of the same name (`--vm-poll`,
   next alert is `pushed` (daffy-b1f115).
 - Given a push that arrives while `fleet.db` refuses its record, then the
   record is tried again and notify gets no second push.
-- Given 10 bad Slack signatures for an agent, then fleetd raises
-  `slack_bad_signature` and notify takes the JSON push (**live**).
 - Given the same alert code from one agent twice within
   `supervision.alert_quiet`, then two rows and one push.
-- Given the same fleetd alert code (such as `slack_bad_signature`) about
+- Given the same fleetd alert code (such as `agent_down`) about
   one agent twice within `supervision.alert_quiet`, then one row and one
   push; after `alert_quiet`, a new row.
 - Given under 10% free space on the fleet VM, then one `disk_low` alert

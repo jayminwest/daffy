@@ -59,14 +59,14 @@ pub const TESTS: &[Test] = &[
     Test {
         name: "inbound-peer-header",
         tier: Tier::Read,
-        proves: "fleetd/slack: a forged header polls the caller's own inbound queue",
+        proves: "fleetd/chat: a forged header polls the caller's own inbound queue",
         vms: AGENTS,
         run: read::inbound_peer_header,
     },
     Test {
         name: "public-port",
         tier: Tier::Read,
-        proves: "fleetd/slack: /v1 is not reachable on the public port",
+        proves: "fleetd/chat: /v1 is not reachable on the public port, which serves POST /proc/<name> only",
         vms: &[],
         run: read::public_port,
     },
@@ -118,13 +118,6 @@ pub const TESTS: &[Test] = &[
         proves: "fleetd's silent-agent probe (systemctl show, journalctl) exits 0 through daffy-exe-api",
         vms: FLEET,
         run: read::exe_api_probe,
-    },
-    Test {
-        name: "slack-apps",
-        tier: Tier::Read,
-        proves: "each agent has a Slack app with a bot user",
-        vms: FLEET,
-        run: read::slack_apps,
     },
     Test {
         name: "dashboard-files",
@@ -199,7 +192,7 @@ pub const TESTS: &[Test] = &[
     Test {
         name: "notify",
         tier: Tier::Write,
-        proves: "notify takes JSON {title, body}, and an alert fleetd raises reaches it",
+        proves: "notify takes JSON {title, body}",
         vms: FLEET,
         run: write::notify,
     },
@@ -209,20 +202,6 @@ pub const TESTS: &[Test] = &[
         proves: "M3 12: model calls through fleetd record cache tokens; the second reads the cache",
         vms: &[Role::Fleet, Role::Agent1],
         run: write::llm_cache,
-    },
-    Test {
-        name: "slack-mention",
-        tier: Tier::Write,
-        proves: "M3 4: a Slack message that mentions agent-1 is one item; the reply posts in its thread",
-        vms: &[Role::Fleet, Role::Agent1],
-        run: write::slack_mention,
-    },
-    Test {
-        name: "slack-agent-to-agent",
-        tier: Tier::Write,
-        proves: "M3 5: agent-1 mentions agent-2 (the operator names it only); the sender is agent-1's bot; the reply reaches agent-1",
-        vms: ALL,
-        run: write::slack_agents,
     },
     Test {
         name: "dashboard-live-event",

@@ -28,8 +28,8 @@ agentd  ──peer integration `fleetd`─────▶ exe.dev edge ───
   auth-forged-user).
 - The peer path sets `X-Exedev-Source-Vm` and also the VM owner's
   `X-Exedev-Userid` (`fleetd/model-proxy.md`, "Path").
-- Port 8001 (public, Slack) serves no dashboard path and no `/v1/…` path
-  (`fleetd/slack.md`).
+- Port 8001 (public) serves only `POST /proc/<name>`, no dashboard path and
+  no `/v1/…` path (`fleetd/chat.md`, "Port 8001 and the two releases").
 - fleetd listens on `0.0.0.0:8000` (see "Loopback listener"; the edge
   arrives over loopback from `exe-init`), and the fleet VM's firewall opens
   port 8000. fleetd trusts the `X-Exedev-*` headers only because exe.dev
@@ -110,8 +110,8 @@ neither port, and no direct-TCP path is left to rest an assumption on.
 - **Check first**: a NixOS VM test that fleetd answers on
   `127.0.0.1:8000` and `:8001` and refuses on the VM's own address. Then
   a staged deploy (the operator's assistant): `listenAddress = "127.0.0.1"` and the firewall
-  closed, then `vm-live` peer-header, web-proxy-header and the Slack
-  events path (8001, `fleetd/slack.md`) pass. That shows `exe-init`
+  closed, then `vm-live` peer-header, web-proxy-header and public-port (8001)
+  pass. That shows `exe-init`
   still reaches a loopback-only listener. A sample at 11:44 PT showed 3
   sockets on 8001, all from `exe-init` at `127.0.0.1`, as on 8000; the
   runbook repeats `ss -Htnp state established "( dport = :8001 )"` right

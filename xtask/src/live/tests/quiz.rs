@@ -93,7 +93,7 @@ fn plan_plants_the_next_day_once_a_day() {
 fn planted_reads_only_cli_items_that_start_with_a_facts_words() {
     let mut log = planted_log(1);
     log.push(json!({"seq": 11, "ts": T0, "kind": "inbox_received",
-                    "payload": {"source": "slack:D1", "body": quiz::plant_text(2)}}));
+                    "payload": {"source": "chat:dm/pm", "body": quiz::plant_text(2)}}));
     log.push(json!({"seq": 12, "ts": T0, "kind": "inbox_received",
                     "payload": {"source": "cli", "body": format!("see: {}", quiz::plant_text(3))}}));
     log.push(plant_item(13, 11, T0));

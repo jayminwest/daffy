@@ -303,7 +303,7 @@ pub fn url(c: &Ctx) -> Check {
                 clip(answer, 120)
             ))
             .hint(
-                "Q9: port 8001 must be public on the fleet VM (fleetd/slack.md, \"Endpoints\")",
+                "Q9: port 8001 must be public on the fleet VM (fleetd/procedures.md, \"Trigger URL\")",
             ));
         };
         let s = wait_end(c, id)?;

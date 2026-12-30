@@ -46,12 +46,7 @@ definition or the current binary.
 
 - **Identity text:** rendered at compaction from the definition: `name`,
   `role`, `identity`, the enabled channel families, the operator address
-  and the allowed send addresses (`core/channels.md`). With `slack`
-  enabled, one more line names the Slack user ids of the agent's own bot
-  and of the operator (`operator.slack`), so the model can write `<@U…>`.
-  agentd learns the bot's id from fleetd's inbound queue
-  (`agentd/channels/slack.md`, "Inbound"); until then the line names only
-  the operator's, and a new id takes effect at the next compaction.
+  and the allowed send addresses (`core/channels.md`).
 - **Children in the identity text** (M7). An agent or a subagent whose
   `tools.enabled` has a spawn tool gets the text of `core/children.md`,
   "Choosing a kind" (A18), and its caps: `children.max_subsessions`,
@@ -146,7 +141,7 @@ Input:
 
 - `reason`: the `CompactionReason`; `Seed` for a fresh subsession;
   `Call` for a procedure call.
-- `identity`: the text of "Identity text", children and Slack lines
+- `identity`: the text of "Identity text", children lines
   included.
 - `state`: `null` where there is no `state.md` (a subsession, a
   procedure call). `handoff`: the raw handoff, with no label.
