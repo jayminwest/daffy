@@ -332,7 +332,7 @@ fn web_and_dashboard_items_share_one_task_and_each_is_built_by_its_family() {
         fx.received().into_iter().map(|(i, _)| (i.source.family().to_owned(), i.body)).collect();
     assert_eq!(
         got,
-        [("web".into(), "from the page".into()), ("dashboard".into(), "from the dashboard".into())]
+        [("chat".into(), "from the page".into()), ("dashboard".into(), "from the dashboard".into())]
     );
 }
 

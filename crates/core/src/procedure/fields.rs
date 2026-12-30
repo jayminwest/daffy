@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use super::cron;
 use super::literal::{Lit, Node, Pos};
 use super::meta::{
-    FLEET_KINDS, FleetTrigger, Limits, MAX_NAME, Meta, MetaError, Notify, OnLost, Schedule,
-    Target, Trigger, Vm, is_name,
+    FLEET_KINDS, FleetTrigger, Limits, MAX_NAME, Meta, MetaError, Notify, OnLost, Schedule, Target,
+    Trigger, Vm, is_name,
 };
 use crate::definition::suggest;
 use crate::fleet::AgentName;

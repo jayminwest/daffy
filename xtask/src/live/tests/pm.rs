@@ -152,11 +152,8 @@ const DEF: &str = "name = \"daffy-pm\"\noperator.address = \"chat:dm/pm\"\n";
 #[test]
 fn a_report_reaches_operator_by_name_address_or_the_items_own_dm() {
     let more = more();
-    let seen = events(vec![
-        state(3, "h1", Some(STATE)),
-        dm(10, "operator"),
-        state(15, "h2", Some(&more)),
-    ]);
+    let seen =
+        events(vec![state(3, "h1", Some(STATE)), dm(10, "operator"), state(15, "h2", Some(&more))]);
     let to = pm::operator_addresses(DEF, &seen[1]);
     assert_eq!(to, ["operator", "chat:dm/pm"]);
     let to: Vec<&str> = to.iter().map(String::as_str).collect();

@@ -290,13 +290,16 @@ pub fn public_port(c: &Ctx) -> Check {
         .hint("port 8001 must serve only POST /proc/<name>; check `share port` names 8001"));
     }
     // GET on the trigger URL is 405 from fleetd, not a 404 the edge makes.
-    let proc = c.run(&Target::Local, &curl("-o /dev/null", &format!("{base}/proc/vm-live-probe")))?;
+    let url = format!("{base}/proc/vm-live-probe");
+    let proc = c.run(&Target::Local, &curl("-o /dev/null", &url))?;
     let (_, code) = curl_status(&proc.stdout);
     if code == 404 || code == 0 {
+        let f = c.fleet();
+        let hint = format!("ssh exe.dev share port {f} 8001; ssh exe.dev share set-public {f}");
         return Err(Fail::new(format!(
-            "{base}/proc/vm-live-probe answered {code}: the public port does not reach fleetd, so the 404 proves nothing"
+            "{url} answered {code}: the public port does not reach fleetd, so the 404 proves nothing"
         ))
-        .hint(format!("ssh exe.dev share port {} 8001; ssh exe.dev share set-public {}", c.fleet(), c.fleet())));
+        .hint(hint));
     }
     Ok(format!("/v1/definition 404 with a forged header; GET /proc/<name> {code} (fleetd answers)"))
 }

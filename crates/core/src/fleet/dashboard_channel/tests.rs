@@ -168,12 +168,7 @@ fn the_transcript_has_the_operators_items_and_the_agents_sends_to_the_dashboard_
     let hi = received(&mut log, "a", "hi");
     let reply =
         send_step(&mut log, "dashboard", "hello", Some((Outcome::Ok, "sent to dashboard as k")));
-    send_step(
-        &mut log,
-        "chat:#room",
-        "elsewhere",
-        Some((Outcome::Ok, "sent to chat:#room as x")),
-    );
+    send_step(&mut log, "chat:#room", "elsewhere", Some((Outcome::Ok, "sent to chat:#room as x")));
     let op = send_step(
         &mut log,
         "operator",

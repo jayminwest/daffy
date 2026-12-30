@@ -176,9 +176,7 @@ async fn an_empty_state_md_has_no_box_and_a_seeded_prefix_names_no_version() {
 async fn the_trigger_page_says_what_woke_the_agent_and_shows_its_channels_and_fields() {
     let w = pm().await;
     let fleet = w.fleetd.fleet();
-    fleet
-        .write(|db| alerts::raise(db, Some("pm"), "channel_down", "channel web is down"))
-        .unwrap();
+    fleet.write(|db| alerts::raise(db, Some("pm"), "channel_down", "channel web is down")).unwrap();
     let (status, page) = w.get("/agents/pm/trigger").await;
     assert_eq!(status, 200, "{page}");
     // Design test 17: the status line is the first block under the tabs.

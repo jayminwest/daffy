@@ -39,7 +39,8 @@ pub const AGENT_1_VM: &str = "daffy-agent-1";
 pub const AGENT_2_VM: &str = "daffy-agent-2";
 pub const PM_VM: &str = "daffy-pm";
 
-pub const USAGE: &str = "usage: cargo xtask vm-live [--fleet <vm>] [--agent-1 <vm>] [--agent-2 <vm>] [--pm <vm>] \
+pub const USAGE: &str = "\
+usage: cargo xtask vm-live [--fleet <vm>] [--agent-1 <vm>] [--agent-2 <vm>] [--pm <vm>] \
 [--only <name,...>] [--json] [--write] [--destructive] [--commit <sha12>] [--deploy <sha12>] \
 [--slow-url <url with {secs}>] [--github-repo <owner/repo>] [--wait <secs>] \
 | cargo xtask vm-live --list

@@ -207,16 +207,14 @@ mod tests {
     fn a_db_that_ran_the_old_slack_migration_keeps_its_unacked_rows() {
         const OLD: Schema = Schema {
             feature: "slack",
-            migrations: &[
-                "CREATE TABLE inbound (
+            migrations: &["CREATE TABLE inbound (
                    id       INTEGER PRIMARY KEY,
                    agent    TEXT    NOT NULL,
                    family   TEXT    NOT NULL,
                    item     TEXT    NOT NULL,
                    received INTEGER NOT NULL
                  );
-                 CREATE INDEX inbound_agent ON inbound(agent, id);",
-            ],
+                 CREATE INDEX inbound_agent ON inbound(agent, id);"],
         };
         let dir = tempfile::tempdir().unwrap();
         let mut db = open(dir.path());

@@ -55,10 +55,7 @@ fn given_an_item_with_a_sender_then_its_item_has_from() {
     fx.receive(with).unwrap();
     fx.receive(cli("n", "no sender")).unwrap();
     let text = fx.deliver().unwrap().text;
-    assert!(
-        text.contains("source=\"chat:#room/1712.33\" from=\"U0123 (Ada)\" sent="),
-        "{text}"
-    );
+    assert!(text.contains("source=\"chat:#room/1712.33\" from=\"U0123 (Ada)\" sent="), "{text}");
     assert_eq!(text.matches(" from=").count(), 1, "{text}");
 }
 

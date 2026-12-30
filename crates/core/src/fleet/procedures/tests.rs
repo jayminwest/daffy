@@ -182,12 +182,7 @@ fn the_fleet_rules_and_its_agents_are_checked_together() {
     let e = add(&mut db, "a", &t, &Actor::Operator, "", &rules).unwrap_err();
     assert_eq!(
         fields(&e),
-        [
-            "vm.size",
-            "limits.timeout",
-            "trigger.agents[1]",
-            "notify.succeeded[1]"
-        ]
+        ["vm.size", "limits.timeout", "trigger.agents[1]", "notify.succeeded[1]"]
     );
     let msg = e.to_string();
     assert!(msg.contains("Valid: default, large."), "{msg}");

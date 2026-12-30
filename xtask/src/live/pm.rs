@@ -339,8 +339,9 @@ pub fn assign(c: &Ctx) -> Check {
     let seen = log(c, pm, 0, "inbox_received,state_changed")?;
     let dms: Vec<&Event> = seen.iter().filter(|e| from_operator_dm(e)).collect();
     let Some(first) = dms.first() else {
-        return Err(Fail::new(format!("{pm} has no item from the operator's DM"))
-            .hint(format!("assign {pm} work in its web-chat DM (M6 done-when 3), then run again")));
+        let msg = format!("{pm} has no item from the operator's DM");
+        let hint = format!("assign {pm} work in its web-chat DM (M6 done-when 3), then run again");
+        return Err(Fail::new(msg).hint(hint));
     };
     let steps = log(c, pm, first.seq.saturating_sub(1), TURN_KINDS)?;
     let mut why = Vec::new();
