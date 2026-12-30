@@ -9,7 +9,9 @@ fn given_two_items_during_one_tool_step_then_the_next_model_call_gets_one_envelo
     let mut fx = Fx::new();
     let step = fx.step();
     let a = fx.receive(cli("a", "first")).unwrap();
-    let b = fx.receive(item("chat:#room", "b", "second")).unwrap();
+    let mut second = item("chat:#room", "b", "second");
+    second.sender = Some("operator".into());
+    let b = fx.receive(second).unwrap();
     let done = StepCompleted {
         outcome: Outcome::Ok,
         output: StepOutput::Failed { error: String::new() },
@@ -49,7 +51,7 @@ fn given_a_body_with_a_closing_item_tag_then_the_envelope_escapes_it_and_has_one
 
 #[test]
 fn given_an_item_with_a_sender_then_its_item_has_from() {
-    let mut fx = Fx::new();
+    let mut fx = Fx::with("[channels.web]\nallow_from = [\"U0123\"]");
     let mut with = item("chat:#room/1712.33", "s", "hi");
     with.sender = Some("U0123 (Ada)".into());
     fx.receive(with).unwrap();
@@ -154,7 +156,8 @@ fn given_a_delivered_envelope_when_rendered_a_day_later_then_the_bytes_are_ident
 
 #[test]
 fn the_envelope_has_now_last_activity_items_timers_in_the_spec_format() {
-    let mut fx = Fx::with("timezone = \"America/Los_Angeles\"");
+    let extra = "timezone = \"America/Los_Angeles\"\n[channels.web]\nallow_from = [\"U0123\"]";
+    let mut fx = Fx::with(extra);
     // 2026-10-25 14:03 -07:00 is 21:03 UTC.
     let now = Timestamp(1_792_962_180_000);
     fx.clock.set(Timestamp(now.as_millis() - 130 * 60_000));

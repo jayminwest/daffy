@@ -219,7 +219,7 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
     let config = CliConfig::of(&data, o.binary.clone(), o.operator_uid);
     let cli = Arc::new(CliChannel::new(config, def, control, o.clock.clone(), runtime.clone()));
     let Channels { router, inbound, web } =
-        channels(&store, (&data, def), &cli, &o.clock, &o.fleetd, runtime)?;
+        channels(&store, (&data, def), &cli, &o.clock, o.fleetd.as_deref(), runtime)?;
     let parts = defined::Parts {
         store: &store,
         router: &router,
@@ -341,7 +341,7 @@ fn channels(
     (data, def): (&Path, &core_def::Definition),
     cli: &Arc<CliChannel>,
     clock: &Arc<dyn Clock>,
-    fleetd: &Option<String>,
+    fleetd: Option<&str>,
     runtime: &Handle,
 ) -> Result<Channels, Exit> {
     let through_fleetd = [
@@ -364,8 +364,8 @@ fn channels(
     let alert = Arc::new(move |a: &AlertRaised| {
         drop(lock(&alerts).raise(a, &mut crate::stderr::Stderr));
     });
-    let inbound =
-        Arc::new(Inbound::new(fleetd.clone(), alert, clock.clone(), runtime.clone(), def));
+    let url = fleetd.map(str::to_owned);
+    let inbound = Arc::new(Inbound::new(url, alert, clock.clone(), runtime.clone(), def));
     let web = Arc::new(WebChatChannel::new(&def.name, data, inbound.clone(), def, runtime.clone()));
     let mut router = Router::new(store.clone(), def).map_err(|e| fail("step 8 (channels)", e))?;
     router.add(cli.clone() as Arc<dyn Channel>).map_err(|e| fail("step 8 (channels)", e))?;
