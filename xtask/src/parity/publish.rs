@@ -1,5 +1,5 @@
-//! The publish steps of `ci.yml` (job `vm-tests`, on `main`): what keeps
-//! them from running early or part-way.
+//! The publish steps of `ci.yml` (job `vm-tests`, on `workflow_dispatch`):
+//! what keeps them from running early or part-way.
 //!
 //! - A step publishes when its text names a release (`gh release`), the
 //!   registry (`ghcr.io`) or the signing key (`NIX_SIGNING_KEY`). Only
@@ -8,13 +8,13 @@
 //!   step (`always()`, `cancelled()`, `failure()`); [`WAIT`] has no
 //!   `continue-on-error`.
 //! - Every `cancel-in-progress:` is `false` or [`CANCEL`], so a newer push
-//!   cancels a pull request's run but never a started run on `main`, whose
-//!   publish steps cannot be undone.
+//!   cancels a pull request or main CI run but never a started
+//!   `workflow_dispatch` publish run, whose publish steps cannot be undone.
 
 use super::job;
 
-/// The only `cancel-in-progress:` value but `false`: cancel on pull requests.
-pub const CANCEL: &str = "${{ github.event_name == 'pull_request' }}";
+/// The only `cancel-in-progress:` value but `false`: cancel non-publish runs.
+pub const CANCEL: &str = "${{ github.event_name != 'workflow_dispatch' }}";
 /// The step of `vm-tests` that every publish step follows.
 pub const WAIT: &str = "Wait for check-all";
 const JOB: &str = "vm-tests";
@@ -30,7 +30,7 @@ pub fn check(rel: &str, workflow: &str) -> Vec<String> {
         let v = v.trim();
         if v != "false" && v != CANCEL {
             errors.push(format!(
-                "{rel}:{}: cancel-in-progress is `{v}`; write `{CANCEL}` (a newer push must never cancel a started publish on main)",
+                "{rel}:{}: cancel-in-progress is `{v}`; write `{CANCEL}` (a newer push must never cancel a started publish run)",
                 i + 1
             ));
         }
