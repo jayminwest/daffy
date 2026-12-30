@@ -305,7 +305,7 @@ impl Page {
             theme: Theme::Dark,
             user: None,
         };
-        Ok(page::render(&head, Some(&Nav { path: "", counts }), "", &main))
+        Ok(page::render(&head, Some(&Nav { path: "", counts, chat: None }), "", &main))
     }
 }
 

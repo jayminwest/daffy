@@ -14,7 +14,7 @@ use daffy_core::fleet::chat::{
 use crate::http;
 
 /// The answer of `e`, with the status of its code.
-pub(super) fn body(e: &ErrorBody) -> Response {
+pub(crate) fn body(e: &ErrorBody) -> Response {
     http::error(status(&e.code), e)
 }
 
@@ -35,7 +35,7 @@ fn status(code: &str) -> StatusCode {
 }
 
 /// A send's refusal as its body.
-pub(super) fn send_error(e: &SendError) -> ErrorBody {
+pub(crate) fn send_error(e: &SendError) -> ErrorBody {
     match e {
         SendError::Refused(r) => send_refused(*r),
         SendError::Db(e) => crate::fleet::error_body(e),
@@ -43,7 +43,7 @@ pub(super) fn send_error(e: &SendError) -> ErrorBody {
 }
 
 /// `r` as an error body.
-pub(super) fn send_refused(r: SendRefused) -> ErrorBody {
+pub(crate) fn send_refused(r: SendRefused) -> ErrorBody {
     match r {
         SendRefused::Empty => {
             ErrorBody::new("empty", "the message is empty. Write something.", None)
@@ -78,7 +78,7 @@ pub(super) fn send_refused(r: SendRefused) -> ErrorBody {
 }
 
 /// A stored attachment's refusal as its body.
-pub(super) fn attach_error(e: &AttachError) -> ErrorBody {
+pub(crate) fn attach_error(e: &AttachError) -> ErrorBody {
     match e {
         AttachError::Send(e) => send_refused(*e),
         AttachError::Refused(e) => attach_refused(*e),
@@ -87,7 +87,7 @@ pub(super) fn attach_error(e: &AttachError) -> ErrorBody {
 }
 
 /// `a` as an error body.
-pub(super) fn attach_refused(a: AttachRefused) -> ErrorBody {
+pub(crate) fn attach_refused(a: AttachRefused) -> ErrorBody {
     match a {
         AttachRefused::TooManyFiles => ErrorBody::new(
             "attachment_refused",
@@ -113,7 +113,7 @@ pub(super) fn attach_refused(a: AttachRefused) -> ErrorBody {
 }
 
 /// `hash` is no blob's hash.
-pub(super) fn attachment(hash: &str) -> ErrorBody {
+pub(crate) fn attachment(hash: &str) -> ErrorBody {
     ErrorBody::new(
         "attachment_refused",
         format!("{hash:?} is not a stored attachment's hash."),
@@ -122,7 +122,7 @@ pub(super) fn attachment(hash: &str) -> ErrorBody {
 }
 
 /// A place that names no conversation.
-pub(super) fn invalid_place(conv: &str) -> ErrorBody {
+pub(crate) fn invalid_place(conv: &str) -> ErrorBody {
     ErrorBody::new(
         "invalid",
         format!("{conv:?} is no conversation: write dm/<agent> or room/<slug>."),
@@ -131,7 +131,7 @@ pub(super) fn invalid_place(conv: &str) -> ErrorBody {
 }
 
 /// There is no room `name`, with every room for the hint.
-pub(super) fn no_room(name: &str, rooms: &[RoomId]) -> ErrorBody {
+pub(crate) fn no_room(name: &str, rooms: &[RoomId]) -> ErrorBody {
     ErrorBody::new(
         "unknown_room",
         format!("there is no room {name}."),
@@ -140,7 +140,7 @@ pub(super) fn no_room(name: &str, rooms: &[RoomId]) -> ErrorBody {
 }
 
 /// There is no thread `root` in `conv`.
-pub(super) fn no_thread(conv: &str, root: Option<MessageId>) -> ErrorBody {
+pub(crate) fn no_thread(conv: &str, root: Option<MessageId>) -> ErrorBody {
     let root = root.map_or_else(|| "that".to_owned(), |id| id.to_string());
     ErrorBody::new(
         "unknown_thread",
@@ -150,7 +150,7 @@ pub(super) fn no_thread(conv: &str, root: Option<MessageId>) -> ErrorBody {
 }
 
 /// `key` is not a room the caller's agent may post to.
-pub(super) fn not_member(key: &str, rooms: &[RoomId]) -> ErrorBody {
+pub(crate) fn not_member(key: &str, rooms: &[RoomId]) -> ErrorBody {
     ErrorBody::new(
         "address_not_allowed",
         format!("the agent is not a member of {key}."),
@@ -159,12 +159,12 @@ pub(super) fn not_member(key: &str, rooms: &[RoomId]) -> ErrorBody {
 }
 
 /// There is no message `id`.
-pub(super) fn no_message(id: MessageId) -> ErrorBody {
+pub(crate) fn no_message(id: MessageId) -> ErrorBody {
     ErrorBody::new("unknown_message", format!("there is no message {id}."), None)
 }
 
 /// There is no agent `name`.
-pub(super) fn no_agent(name: &str) -> ErrorBody {
+pub(crate) fn no_agent(name: &str) -> ErrorBody {
     ErrorBody::new(
         "not_found",
         format!("there is no agent {name}."),
@@ -173,7 +173,7 @@ pub(super) fn no_agent(name: &str) -> ErrorBody {
 }
 
 /// A room change's refusal as its body.
-pub(super) fn room_error(e: &RoomError) -> ErrorBody {
+pub(crate) fn room_error(e: &RoomError) -> ErrorBody {
     match e {
         RoomError::Refused(r) => room_refused(r),
         RoomError::Db(e) => crate::fleet::error_body(e),
@@ -181,7 +181,7 @@ pub(super) fn room_error(e: &RoomError) -> ErrorBody {
 }
 
 /// `r` as an error body.
-pub(super) fn room_refused(r: &RoomRefused) -> ErrorBody {
+pub(crate) fn room_refused(r: &RoomRefused) -> ErrorBody {
     match r {
         RoomRefused::InvalidSlug => ErrorBody::new(
             "invalid",
@@ -206,7 +206,7 @@ pub(super) fn room_refused(r: &RoomRefused) -> ErrorBody {
 }
 
 /// A redaction's refusal as its body.
-pub(super) fn redact_error(e: &RedactError) -> ErrorBody {
+pub(crate) fn redact_error(e: &RedactError) -> ErrorBody {
     match e {
         RedactError::Refused(r) => redact_refused(*r),
         RedactError::Db(e) => crate::fleet::error_body(e),
@@ -214,7 +214,7 @@ pub(super) fn redact_error(e: &RedactError) -> ErrorBody {
 }
 
 /// `r` as an error body.
-pub(super) fn redact_refused(r: RedactRefused) -> ErrorBody {
+pub(crate) fn redact_refused(r: RedactRefused) -> ErrorBody {
     match r {
         RedactRefused::UnknownMessage => {
             ErrorBody::new("unknown_message", "there is no such message.", None)
@@ -228,7 +228,7 @@ pub(super) fn redact_refused(r: RedactRefused) -> ErrorBody {
 }
 
 /// The agents of a room list, or `none`.
-pub(super) fn list(rooms: &[RoomId]) -> String {
+pub(crate) fn list(rooms: &[RoomId]) -> String {
     if rooms.is_empty() {
         return "none".to_owned();
     }
@@ -237,7 +237,7 @@ pub(super) fn list(rooms: &[RoomId]) -> String {
 }
 
 /// The agents of `list`, or `none`: the hint of a redaction names them.
-pub(super) fn agents(agents: &[AgentName]) -> String {
+pub(crate) fn agents(agents: &[AgentName]) -> String {
     if agents.is_empty() {
         return "none".to_owned();
     }

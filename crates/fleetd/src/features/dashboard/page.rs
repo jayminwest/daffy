@@ -85,6 +85,10 @@ pub(crate) struct Nav<'a> {
     pub path: &'a str,
     /// `None` when they could not be read: the menu shows `?`.
     pub counts: Option<Counts>,
+    /// The operator's unread chat messages (`chat_reads`); `None` when a
+    /// live stream's render has no operator, or the read failed: the menu
+    /// leaves its badge out.
+    pub chat: Option<u64>,
 }
 
 /// `s` as one query value: every byte but `A-Z a-z 0-9 - . _ ~ /` as `%XX`.

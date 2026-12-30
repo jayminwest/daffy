@@ -26,8 +26,9 @@ use super::notice::Line;
 use crate::html::escape;
 
 /// The menu: path and label.
-const MENU: [(&str, &str); 8] = [
+const MENU: [(&str, &str); 9] = [
     ("/", "Fleet"),
+    ("/chat", "Chat"),
     ("/inbox", "Inbox"),
     ("/alerts", "Alerts"),
     ("/events", "Events"),
@@ -91,19 +92,21 @@ fn header(head: &Head<'_>, nav: Option<&Nav<'_>>) -> String {
 }
 
 /// The menu: each item a plain link, the page's own bold and not a link
-/// (only a page of the menu itself: a page under an agent, a procedure or
-/// a run marks none, as its tabs mark it); Inbox and Alerts with their
-/// counts as badges.
+/// (only a page of the menu itself, and a page of `/chat/*` marks Chat: a
+/// page under an agent, a procedure or a run marks none, as its tabs mark
+/// it); Chat, Inbox and Alerts with their counts as badges.
 fn menu(nav: &Nav<'_>) -> String {
     let here = nav.path.split('?').next().unwrap_or("");
+    let in_chat = here == "/chat" || here.starts_with("/chat/");
     let mut out = String::from("<nav id=\"menu\" class=\"menu\">");
     for (path, label) in MENU {
         let badge = match path {
+            "/chat" => nav.chat.map_or_else(Html::default, |n| count("chat-count", Some(n))),
             "/inbox" => count("inbox-count", nav.counts.map(|c| c.inbox)),
             "/alerts" => count("alert-count", nav.counts.map(|c| c.alerts)),
             _ => Html::default(),
         };
-        if here == path {
+        if here == path || (path == "/chat" && in_chat) {
             let _ = write!(out, "<span><b aria-current=\"page\">{label}</b>{badge}</span>");
         } else {
             let _ = write!(out, "<span><a href=\"{path}\">{label}</a>{badge}</span>");
@@ -306,8 +309,11 @@ mod tests {
         let s = settings();
         let user = User { id: "usr-op".into(), email: "<op>@x.y".into(), read_only: false };
         let head = Head { settings: &s, now: Timestamp(0), theme: Theme::Dark, user: Some(&user) };
-        let nav =
-            Nav { path: "/agents/pm?q=a b&x=<", counts: Some(Counts { inbox: 3, alerts: 0 }) };
+        let nav = Nav {
+            path: "/agents/pm?q=a b&x=<",
+            counts: Some(Counts { inbox: 3, alerts: 0 }),
+            chat: Some(2),
+        };
         let page = render(&head, Some(&nav), "Fleet <1>", "<p>hi</p>");
         for part in [
             "<html lang=\"en\" data-theme=\"dark\">",
@@ -315,6 +321,7 @@ mod tests {
             "<link rel=\"stylesheet\" href=\"/static/daffy.css\"><script src=\"/static/dash.js\" defer></script></head>",
             "<header id=\"top\" class=\"hd\"><b><a href=\"/\">my-fleet</a></b>\n\
              <nav id=\"menu\" class=\"menu\"><span><a href=\"/\">Fleet</a></span>\
+             <span><a href=\"/chat\">Chat</a><span id=\"chat-count\" class=\"count\">2</span></span>\
              <span><a href=\"/inbox\">Inbox</a><span id=\"inbox-count\" class=\"count\">3</span></span>\
              <span><a href=\"/alerts\">Alerts</a><span id=\"alert-count\"></span></span>",
             "<span><a href=\"/tools\">Tools</a></span>\
@@ -331,7 +338,7 @@ mod tests {
         }
         // A page under an agent marks no menu item: its tabs do.
         assert!(!page.contains("aria-current"), "{page}");
-        let nav = Nav { path: "/inbox", counts: None };
+        let nav = Nav { path: "/inbox", counts: None, chat: None };
         let head = Head { theme: Theme::Light, ..head };
         let page = render(&head, Some(&nav), "Inbox", "");
         assert!(page.contains("data-theme=\"light\""), "{page}");
@@ -342,8 +349,33 @@ mod tests {
             ),
             "{page}"
         );
+        // A page of `/chat/*` marks Chat; its badge is left out when the
+        // unread count could not be read.
+        let page = render(
+            &head,
+            Some(&Nav { path: "/chat/dm/pm", counts: None, chat: None }),
+            "Chat",
+            "",
+        );
+        assert!(
+            page.contains("<span><b aria-current=\"page\">Chat</b></span>"),
+            "{page}"
+        );
+        assert!(!page.contains("<span><a href=\"/chat\">Chat</a></span>"), "{page}");
+        let page = render(
+            &head,
+            Some(&Nav { path: "/chat", counts: None, chat: Some(1) }),
+            "Chat",
+            "",
+        );
+        assert!(
+            page.contains(
+                "<span><b aria-current=\"page\">Chat</b><span id=\"chat-count\" class=\"count\">1</span></span>"
+            ),
+            "{page}"
+        );
         for here in ["/agents/pm/harness", "/agents/pm/tools", "/procedures/x", "/runs/4"] {
-            let page = render(&head, Some(&Nav { path: here, counts: None }), "pm", "");
+            let page = render(&head, Some(&Nav { path: here, counts: None, chat: None }), "pm", "");
             assert!(!page.contains("aria-current"), "{here}: {page}");
         }
         let head = Head { user: None, ..head };
