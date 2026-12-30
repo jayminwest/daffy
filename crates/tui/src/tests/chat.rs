@@ -115,9 +115,6 @@ fn the_stream_uses_data_after_when_the_feed_has_no_follow_list() {
         Page::new("/chat/rooms/stress-ops/6", 200, room).stream(),
         "/chat/rooms/stress-ops/6/stream?after=10"
     );
-    assert_eq!(
-        Page::new("/chat/dm/pm?x=1", 200, feed).stream(),
-        "/chat/dm/pm/stream?x=1&after=5"
-    );
+    assert_eq!(Page::new("/chat/dm/pm?x=1", 200, feed).stream(), "/chat/dm/pm/stream?x=1&after=5");
     assert_eq!(Page::new("/chat", 200, "<p>no feed</p>").stream(), "/chat/stream");
 }

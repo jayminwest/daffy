@@ -64,11 +64,8 @@ impl Lay<'_> {
             "br" => out.push(Tok::Break),
             "img" => {
                 let alt = el.attr("alt").unwrap_or_default().trim();
-                let text = if alt.is_empty() {
-                    "[image]".to_owned()
-                } else {
-                    format!("[image: {alt}]")
-                };
+                let text =
+                    if alt.is_empty() { "[image]".to_owned() } else { format!("[image: {alt}]") };
                 let mut style = cx.style;
                 style.fg = Color::Gray;
                 out.push(Tok::Word(Span { text, style, focus: cx.focus }));
