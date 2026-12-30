@@ -39,11 +39,7 @@ impl Posted {
     /// Every value of field `name`, in order (a repeated `members` or
     /// `blob`).
     pub(super) fn all(&self, name: &str) -> Vec<String> {
-        self.fields
-            .iter()
-            .filter(|(n, _)| n == name)
-            .map(|(_, v)| v.clone())
-            .collect()
+        self.fields.iter().filter(|(n, _)| n == name).map(|(_, v)| v.clone()).collect()
     }
 
     /// Adds `name` = `value`.
@@ -142,18 +138,16 @@ fn decode(s: &str) -> String {
                 out.push(b' ');
                 i += 1;
             }
-            b'%' if i + 2 < bytes.len() => {
-                match hex(bytes[i + 1]).zip(hex(bytes[i + 2])) {
-                    Some((hi, lo)) => {
-                        out.push(hi * 16 + lo);
-                        i += 3;
-                    }
-                    None => {
-                        out.push(b'%');
-                        i += 1;
-                    }
+            b'%' if i + 2 < bytes.len() => match hex(bytes[i + 1]).zip(hex(bytes[i + 2])) {
+                Some((hi, lo)) => {
+                    out.push(hi * 16 + lo);
+                    i += 3;
                 }
-            }
+                None => {
+                    out.push(b'%');
+                    i += 1;
+                }
+            },
             byte => {
                 out.push(byte);
                 i += 1;
@@ -209,11 +203,8 @@ mod tests {
 
     #[test]
     fn a_urlencoded_post_keeps_repeated_fields_and_decodes_them() {
-        let posted = parse(
-            &HeaderMap::new(),
-            b"msg_id=ab%2Bc&text=hi+there%0A&blob=x&blob=y&x=%ZZ",
-        )
-        .unwrap();
+        let body = b"msg_id=ab%2Bc&text=hi+there%0A&blob=x&blob=y&x=%ZZ";
+        let posted = parse(&HeaderMap::new(), body).unwrap();
         assert_eq!(posted.trimmed("msg_id"), "ab+c");
         assert_eq!(posted.field("text"), "hi there\n");
         assert_eq!(posted.all("blob"), ["x", "y"]);

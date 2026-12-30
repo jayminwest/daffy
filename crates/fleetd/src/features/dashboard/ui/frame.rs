@@ -351,20 +351,12 @@ mod tests {
         );
         // A page of `/chat/*` marks Chat; its badge is left out when the
         // unread count could not be read.
-        let page = render(
-            &head,
-            Some(&Nav { path: "/chat/dm/pm", counts: None, chat: None }),
-            "Chat",
-            "",
-        );
+        let nav = Nav { path: "/chat/dm/pm", counts: None, chat: None };
+        let page = render(&head, Some(&nav), "Chat", "");
         assert!(page.contains("<span><b aria-current=\"page\">Chat</b></span>"), "{page}");
         assert!(!page.contains("<span><a href=\"/chat\">Chat</a></span>"), "{page}");
-        let page = render(
-            &head,
-            Some(&Nav { path: "/chat", counts: None, chat: Some(1) }),
-            "Chat",
-            "",
-        );
+        let nav = Nav { path: "/chat", counts: None, chat: Some(1) };
+        let page = render(&head, Some(&nav), "Chat", "");
         assert!(
             page.contains(
                 "<span><b aria-current=\"page\">Chat</b><span id=\"chat-count\" class=\"count\">1</span></span>"

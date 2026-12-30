@@ -84,7 +84,7 @@ pub(super) async fn dm_stream(
     Query(q): Query<Vec<(String, String)>>,
 ) -> Response {
     let path = uri.path().to_owned();
-    let Some(name) = AgentName::parse(&agent) else {
+    let Ok(name) = AgentName::parse(&agent) else {
         let what = format!("there is no agent {agent}.");
         return pages::missing(&d, &user, &headers, &path, &what).await;
     };

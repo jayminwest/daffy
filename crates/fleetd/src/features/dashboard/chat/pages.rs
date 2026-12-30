@@ -445,13 +445,8 @@ fn conversation_page(c: &Conv<'_>) -> String {
         Some(k) => (k.msg_id.clone(), k.text.clone(), k.blobs.clone()),
         None => (super::msg_id(), String::new(), Vec::new()),
     };
-    let composer = ComposerView {
-        action: c.action.to_owned(),
-        blob: c.blob.to_owned(),
-        msg_id,
-        text,
-        hashes,
-    };
+    let (action, blob) = (c.action.to_owned(), c.blob.to_owned());
+    let composer = ComposerView { action, blob, msg_id, text, hashes };
     main.push(&ui_chat::composer(&composer));
     two_pane(&main, &c.side).into_string()
 }

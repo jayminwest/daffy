@@ -6,11 +6,11 @@
 
 use std::fmt::Write as _;
 
+use super::Html;
 use super::control::{Button, Input};
 use super::fields::{self, Form};
 use super::markdown;
 use super::notice::{self, Line, Look};
-use super::Html;
 use crate::html::escape;
 
 /// One attachment of a message, as the page draws it.
@@ -118,11 +118,8 @@ pub(in crate::features::dashboard) fn composer(c: &ComposerView) -> Html {
         &Line::new().text("Cmd/Ctrl+Enter sends. Paste an image or choose a file to attach."),
     );
     let hidden = Input::hidden("msg_id", &c.msg_id).html();
-    let hashes: Html = c
-        .hashes
-        .iter()
-        .map(|h| Input::hidden("blob", h).html().then(&Html::text("\n")))
-        .collect();
+    let hidden_hash = |h: &String| Input::hidden("blob", h).html().then(&Html::text("\n"));
+    let hashes: Html = c.hashes.iter().map(hidden_hash).collect();
     let area = super::control::message("msg", "text", 4, &c.text, false);
     let file = Html(String::from(
         "<input type=\"file\" name=\"file\" multiple aria-label=\"Attach files\">",
@@ -130,18 +127,9 @@ pub(in crate::features::dashboard) fn composer(c: &ComposerView) -> Html {
     let send = Button::new("Send").strong().submit().html();
     let bar = fields::bar(None, &file.then(&send));
     let attached = Html(String::from("<div id=\"composer-files\" class=\"bar\"></div>"));
-    let body: Html = [
-        hidden,
-        Html::text("\n"),
-        hashes,
-        area,
-        Html::text("\n"),
-        attached,
-        Html::text("\n"),
-        bar,
-    ]
-    .into_iter()
-    .collect();
+    let nl = Html::text("\n");
+    let parts = [hidden, nl.clone(), hashes, area, nl.clone(), attached, nl, bar];
+    let body: Html = parts.into_iter().collect();
     Html(format!(
         "<form id=\"composer\" method=\"post\" action=\"{action}\" enctype=\"multipart/form-data\" \
          data-chat-composer data-blob=\"{blob}\">\n{hint}\n{body}</form>\n"
@@ -186,11 +174,8 @@ pub(in crate::features::dashboard) fn message(m: &MessageView) -> Html {
                             escape(&a.hash),
                             escape(&a.name)
                         );
-                        let _ = write!(
-                            out,
-                            " <span class=\"small gray\">{}</span>",
-                            escape(&a.size)
-                        );
+                        let size = escape(&a.size);
+                        let _ = write!(out, " <span class=\"small gray\">{size}</span>");
                     }
                 }
                 out.push_str("</div>\n");

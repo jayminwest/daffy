@@ -67,7 +67,7 @@ pub(super) async fn dm(
     body: Bytes,
 ) -> Response {
     let path = uri.path().to_owned();
-    let Some(name) = AgentName::parse(&agent) else {
+    let Ok(name) = AgentName::parse(&agent) else {
         return not_found(&d.fleet, &user, &headers, &uri).await;
     };
     let posted = match super::form::parse(&headers, &body) {
@@ -209,7 +209,7 @@ pub(super) async fn read_dm(
     Path(agent): Path<String>,
     body: Bytes,
 ) -> Response {
-    let Some(name) = AgentName::parse(&agent) else {
+    let Ok(name) = AgentName::parse(&agent) else {
         return not_found(&d.fleet, &user, &headers, &uri).await;
     };
     let default = format!("/chat/dm/{agent}");

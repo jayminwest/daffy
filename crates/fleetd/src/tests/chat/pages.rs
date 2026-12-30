@@ -248,7 +248,8 @@ async fn the_menu_badge_is_the_unread_sum_and_a_read_clears_one() {
     assert!(html.contains("<a href=\"/chat/dm/pm\">pm</a> <span class=\"count\">1</span>"));
     // On `/chat` itself the menu marks Chat (bold); on another page it is
     // the link with the unread sum as its badge.
-    let here = "<span><b aria-current=\"page\">Chat</b><span id=\"chat-count\" class=\"count\">2</span>";
+    let here =
+        "<span><b aria-current=\"page\">Chat</b><span id=\"chat-count\" class=\"count\">2</span>";
     assert!(html.contains(here), "{html}");
     let events = get_page(addr, "/events", super::OPERATOR).await;
     assert_eq!(events.status, 200, "{}", events.text());
@@ -272,13 +273,8 @@ async fn the_menu_badge_is_the_unread_sum_and_a_read_clears_one() {
     let dm_page = get_page(addr, "/chat/dm/pm", super::OPERATOR).await.text();
     assert!(!dm_page.contains("id=\"mark-read\""), "{dm_page}");
     // The room is still unread; reading it clears the badge.
-    let read = form(
-        addr,
-        "/chat/rooms/daffy/read",
-        super::OPERATOR,
-        &format!("through={room_id}"),
-    )
-    .await;
+    let body = format!("through={room_id}");
+    let read = form(addr, "/chat/rooms/daffy/read", super::OPERATOR, &body).await;
     assert_eq!(read.status, 303, "{}", read.text());
     assert_eq!(read.header("location"), "/chat/rooms/daffy");
     let done = get_page(addr, "/events", super::OPERATOR).await.text();
@@ -390,9 +386,8 @@ struct Stream {
 
 impl Stream {
     async fn open(addr: SocketAddr, path: &str, last_event_id: Option<i64>) -> Self {
-        let mut req = bare()
-            .get(format!("http://{addr}{path}"))
-            .header("X-Exedev-Userid", super::OPERATOR);
+        let mut req = bare().get(format!("http://{addr}{path}"));
+        req = req.header("X-Exedev-Userid", super::OPERATOR);
         if let Some(id) = last_event_id {
             req = req.header("Last-Event-ID", id.to_string());
         }

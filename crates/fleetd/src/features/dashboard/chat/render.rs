@@ -56,10 +56,9 @@ pub(super) fn message(
             text: body.text.clone(),
             attachments: metas.iter().map(attachment).collect(),
         },
-        StoredBody::Redacted { by, at } => BodyView::Redacted(Redacted {
-            by: by.clone(),
-            at: timefmt::absolute(*at, &zone),
-        }),
+        StoredBody::Redacted { by, at } => {
+            BodyView::Redacted(Redacted { by: by.clone(), at: timefmt::absolute(*at, &zone) })
+        }
     };
     let (redact, purge) = match &m.body {
         StoredBody::Live(_) => (

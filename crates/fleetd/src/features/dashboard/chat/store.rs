@@ -290,14 +290,12 @@ pub(super) async fn post_message(
     now: daffy_core::Timestamp,
 ) -> Result<Result<MessageId, ErrorBody>, ErrorBody> {
     let (here, who, sent, idem) = (place.clone(), caller.clone(), body.clone(), key.clone());
-    let done: Result<MessageId, ErrorBody> = write(fleet, move |db| {
-        match chat::post(db, &here, &who, &sent, &idem, now) {
-            Ok(id) => Ok(Ok(id)),
-            Err(SendError::Refused(r)) => Ok(Err(refuse::send_refused(r))),
-            Err(SendError::Db(e)) => Err(e),
-        }
-    })
-    .await?;
+    let post = move |db: &mut FleetDb| match chat::post(db, &here, &who, &sent, &idem, now) {
+        Ok(id) => Ok(Ok(id)),
+        Err(SendError::Refused(r)) => Ok(Err(refuse::send_refused(r))),
+        Err(SendError::Db(e)) => Err(e),
+    };
+    let done: Result<MessageId, ErrorBody> = write(fleet, post).await?;
     if done.is_ok() {
         crate::features::inbound::wake(fleet);
     }
