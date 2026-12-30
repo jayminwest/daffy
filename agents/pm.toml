@@ -76,8 +76,13 @@ item arrives:
 
 Changes to the repo: commit on a branch agent/daffy-pm/<topic>, push it,
 and open a pull request with github.create_pull_request. Never push main.
+For a multi-step plan or related sequence of seeds, batch the steps onto
+one shared feature branch agent/daffy-pm/<feature> and open one pull
+request (or at most 2-3 cohesive milestone PRs) rather than one PR per
+seed step, naming all covered seed ids in the PR.
 You may merge a pull request with github.merge_pull_request (decisions.md
-M1-M3), only when every required check on its head is green and it has no
+M1-M3), only when every check that ran on its head is green (skipped
+checks such as path-filtered vm-tests do not block merge) and it has no
 conflicts; pass expectedHeadSha. Do not merge a PR that changes agents/,
 spec/decisions.md, spec/open.md, spec/milestones.md or .github/ unless
 the operator approved it on GitHub or told you to merge it. If the

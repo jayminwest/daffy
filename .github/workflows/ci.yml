@@ -1,15 +1,19 @@
-# CI (spec/agentd/vm.md, "Deploy"; P4, P7, P8). On every pull request and
-# every push to main, check-all and vm-tests start together:
+# CI (spec/agentd/vm.md, "Deploy"; P4, P7, P8). On pull requests, pushes to
+# main and workflow_dispatch:
 #
 # - check-all: `cargo xtask check-all`, the gates. check:ci-parity holds
 #   this job, and only this job, to that one run step and to the pins.
-# - vm-tests: the NixOS VM tests (`nix flake check`); then, for main only and
-#   once check-all has passed too, the publish steps, in this job so the
-#   workspace and the systems are built once: the build-<sha12> prerelease,
-#   the three images to GHCR (ghcr.io/<owner>/daffy-<role>:<sha12>; proc
-#   is a run VM's, fleetd/procedures.md), the agent and fleet system
-#   closures signed with NIX_SIGNING_KEY, and the oldest build-* prereleases
-#   past KEEP_BUILDS deleted. These are never v* releases (release.yml).
+# - vm-changes: decides whether vm-tests should run. Always true on main and
+#   workflow_dispatch; on pull requests, true only when Nix/flake/VM/driver
+#   files (or ci.yml) changed or the PR carries the `vm-tests` label.
+# - vm-tests: the NixOS VM tests (`nix flake check`); then, on
+#   workflow_dispatch only and once check-all has passed too, the publish
+#   steps, in this job so the workspace and the systems are built once: the
+#   build-<sha12> prerelease, the three images to GHCR
+#   (ghcr.io/<owner>/daffy-<role>:<sha12>; proc is a run VM's,
+#   fleetd/procedures.md), the agent and fleet system closures signed with
+#   NIX_SIGNING_KEY, and the oldest build-* prereleases past KEEP_BUILDS
+#   deleted. These are never v* releases (release.yml).
 # - diagnose: on main, when either fails, one curl starts the CI-failure
 #   diagnosis procedure on the fleet (a no-op while its URL or token, both
 #   secrets, is unset).
@@ -47,17 +51,17 @@ on:
     paths-ignore: [".seeds/**"]
   pull_request:
     paths-ignore: [".seeds/**"]
+  workflow_dispatch:
 
-# One run per ref. On a pull request a newer push cancels the older run. On
-# main a started run is never cancelled, since its publish steps cannot be
-# stopped part-way (a build-<sha12> release with some assets missing, or
-# images in GHCR with no release): a newer push waits, and an even newer one
-# replaces it while it waits, so only the newest waiting main commit runs
-# next. A main commit whose waiting run was replaced has no build-<sha12>.
+# One CI run per ref, and a separate non-cancellable group for publish runs
+# (workflow_dispatch). On pull requests and main pushes a newer commit cancels
+# the older run; a started workflow_dispatch publish run is never cancelled,
+# since its publish steps cannot be stopped part-way (a build-<sha12> release
+# with some assets missing, or images in GHCR with no release).
 # check:ci-parity (xtask/src/parity/publish.rs) holds this expression.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && 'publish' || 'ci' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
   # The Nix store cache's key prefix. vm-tests appends the hash of what
@@ -97,7 +101,35 @@ jobs:
       # The only run step: check:ci-parity fails on any other.
       - run: cargo xtask check-all
 
+  vm-changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.detect.outputs.run || steps.paths.outputs.run }}
+    steps:
+      - name: Decide whether NixOS VM tests should run
+        id: detect
+        if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'vm-tests')
+        run: echo "run=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: steps.detect.outputs.run != 'true'
+        with:
+          fetch-depth: 0
+      - name: Check changed paths for Nix / VM files
+        id: paths
+        if: steps.detect.outputs.run != 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --name-only "$BASE"..."$HEAD" | grep -qE '^(flake\.nix|flake\.lock|nix/|\.github/workflows/ci\.yml|crates/[^/]+/src/vm/|crates/fleetd/src/features/driver/)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   vm-tests:
+    needs: [vm-changes]
+    if: needs.vm-changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -156,11 +188,11 @@ jobs:
         with:
           primary-key: ${{ env.NIX_CACHE_PREFIX }}${{ hashFiles('flake.lock', 'rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml', 'nix/package.nix') }}
           restore-prefixes-first-match: ${{ env.NIX_CACHE_PREFIX }}
-          save: ${{ github.event_name == 'push' }}
+          save: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
           # The repository's cache is 10 GB in all; the GC keeps the
           # dependencies (rooted below) and drops what is easy to refetch.
           gc-max-store-size-linux: 5G
-          purge: ${{ github.event_name == 'push' }}
+          purge: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
           purge-prefixes: ${{ env.NIX_CACHE_PREFIX }}
           purge-created: 0
           purge-primary-key: never
@@ -174,16 +206,17 @@ jobs:
         # test (agent-vm, fleet-vm, ...) gets its own verdict.
         run: nix flake check -L --keep-going
       - name: Root the dependencies for the cache's GC
-        if: github.event_name == 'push' && env.CACHIX_ON != 'true' && steps.attic.outputs.on != 'true'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && env.CACHIX_ON != 'true' && steps.attic.outputs.on != 'true'
         run: nix build ".#daffy.cargoArtifacts" --out-link "$RUNNER_TEMP/daffy-deps"
-      # On main, the publish steps follow in this job, which already built
-      # the workspace and the systems, so CI builds them once. They start
-      # only after check-all has passed too (usually it finished first).
+      # On workflow_dispatch (explicit publish), the publish steps follow in
+      # this job, which already built the workspace and the systems, so CI
+      # builds them once. They start only after check-all has passed too
+      # (usually it finished first).
       # check:ci-parity (xtask/src/parity/publish.rs) fails on a step that
       # publishes (gh release, ghcr.io, NIX_SIGNING_KEY) before this one, or
       # with an `if:` that runs it after this one failed.
       - name: Wait for check-all
-        if: github.event_name == 'push'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -198,7 +231,7 @@ jobs:
             sleep 15
           done
       - name: Build binaries, systems and images
-        if: github.event_name == 'push'
+        if: github.event_name == 'workflow_dispatch'
         run: |
           for out in daffy agent-system fleet-system agent-image fleet-image proc-image; do
             nix build -L ".#$out" --out-link "$RUNNER_TEMP/publish/$out"
@@ -211,7 +244,7 @@ jobs:
         # the images and the release (no orphan images); the job succeeds.
         # A tree diff needs no common history, so a depth-1 fetch is enough.
         id: current
-        if: github.event_name == 'push'
+        if: github.event_name == 'workflow_dispatch'
         env:
           SHA: ${{ github.sha }}
         run: |

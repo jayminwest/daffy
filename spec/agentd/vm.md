@@ -423,14 +423,17 @@ the VM tests and `check-all` pass:
    not `v*` releases (`.github/workflows/release.yml`) and have no notes.
 5. Deletes `build-*` prereleases past `deploy.keep_builds`, oldest first.
 
-CI: `.github/workflows/ci.yml`. Its NixOS VM tests (job `vm-tests`) run
-on each pull request and push to `main`, alongside the gates (job
-`check-all`); on `main`, once both pass, the steps above follow in job
-`vm-tests`, from the store the VM tests built. A run on `main` is never
-cancelled once started, so a `build-<sha12>` is never partial; a newer push
-waits for it, and an even newer push replaces the waiting one, so a commit
-whose waiting run was replaced has no `build-<sha12>`; a push that changes only `.seeds/` starts
-no run and publishes nothing. When `check-all` or `vm-tests` fails on
+CI: `.github/workflows/ci.yml`. The gates (job `check-all`) run on each
+pull request, push to `main`, and `workflow_dispatch`. The NixOS VM tests
+(job `vm-tests`) always run on `main` and `workflow_dispatch`, and on pull
+requests only when Nix/flake/VM/driver files (or `ci.yml`) change or the
+PR carries the `vm-tests` label (job `vm-changes`). The publish steps
+above follow in job `vm-tests` on `workflow_dispatch` only, once
+`check-all` has passed too, from the store the VM tests built. Pull
+request and `main` push runs cancel older runs on the same ref; a started
+`workflow_dispatch` publish run is never cancelled, so a `build-<sha12>`
+is never partial; a push that changes only `.seeds/` starts no run and
+publishes nothing. When `check-all` or `vm-tests` fails on
 `main`, job `diagnose` posts the run's facts with one curl to the
 `ci-failure` procedure's trigger URL (`procedures/ci-failure.js`,
 `fleetd/procedures.md`, "Trigger URL"): the repository secrets

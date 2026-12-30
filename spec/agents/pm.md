@@ -107,7 +107,11 @@ The identity says, in this order:
    check".
 6. Changes to the repo: commit on a branch `agent/daffy-pm/<topic>`, push
    it, and open a pull request with `github.create_pull_request`. Never
-   push `main` (D4). Merge only as M1-M3 allow (`decisions.md`).
+   push `main` (D4). Batch sequential steps of a multi-step plan onto one
+   shared feature branch `agent/daffy-pm/<feature>` and open one pull
+   request (or at most 2-3 cohesive milestone PRs) instead of one PR per
+   seed step. Merge only as M1-M3 allow (`decisions.md`); skipped checks
+   such as path-filtered `vm-tests` do not block merge.
 7. Reports: one message per report, to `operator`. Short. Lead with what
    needs the operator.
 8. Children, the identity's last paragraph: split independent tasks into
