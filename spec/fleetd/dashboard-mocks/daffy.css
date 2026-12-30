@@ -525,3 +525,8 @@ svg.spark line { stroke: var(--rule); stroke-width: 1px; }
   .xax > .wide { display: block; visibility: hidden; }
   table.heat th.wide { display: table-cell; visibility: hidden; }
 }
+
+/* chat (/chat/*): an inline image fits its feed; the composer's textarea
+   is as wide as its form */
+img { max-width: 100%; height: auto; }
+[data-chat-composer] textarea { display: block; width: 100%; margin-top: var(--s2); }
