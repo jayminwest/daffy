@@ -357,10 +357,7 @@ mod tests {
             "Chat",
             "",
         );
-        assert!(
-            page.contains("<span><b aria-current=\"page\">Chat</b></span>"),
-            "{page}"
-        );
+        assert!(page.contains("<span><b aria-current=\"page\">Chat</b></span>"), "{page}");
         assert!(!page.contains("<span><a href=\"/chat\">Chat</a></span>"), "{page}");
         let page = render(
             &head,

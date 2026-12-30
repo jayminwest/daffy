@@ -17,6 +17,7 @@ use daffy_core::fleet::supervision;
 use super::render;
 use super::store;
 use crate::features::auth::Operator;
+use crate::features::dashboard::Dash;
 use crate::features::dashboard::post::is_local;
 use crate::features::dashboard::ui::block;
 use crate::features::dashboard::ui::chat::{self as ui_chat, ComposerView, LinkView};
@@ -25,7 +26,6 @@ use crate::features::dashboard::ui::fields::{self, Form};
 use crate::features::dashboard::ui::limits;
 use crate::features::dashboard::ui::notice::{self, Line, Look, para};
 use crate::features::dashboard::ui::{Html, two_pane};
-use crate::features::dashboard::Dash;
 
 /// The composer's kept `msg_id`, text and uploaded blob hashes of a
 /// refused post, so a retry posts the same message once (O22).
