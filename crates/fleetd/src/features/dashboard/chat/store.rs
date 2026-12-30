@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use daffy_core::control::ErrorBody;
 use daffy_core::fleet::chat::{
     self, AttachmentMeta, BlobHash, ChatCaller, Conversation, IdemKey, Message, MessageBody,
-    MessageId, Place, RedactError, RoomError, RoomId, RoomRefused, SendError, Sender, StoredBody,
+    MessageId, Place, RedactError, RoomError, RoomId, RoomRefused, SendError, StoredBody,
 };
 use daffy_core::fleet::{AgentName, FleetDb, FleetError, supervision};
 use rusqlite::OptionalExtension;
@@ -175,20 +175,6 @@ pub(super) fn metas_of(
         out.push(list);
     }
     Ok(out)
-}
-
-/// The agents a message of `conv` by `sender` reached: a room's members or
-/// the DM's agent, never the agent that wrote it.
-pub(super) fn receivers(
-    db: &FleetDb,
-    conv: &Conversation,
-    sender: &Sender,
-) -> Result<Vec<AgentName>, FleetError> {
-    let mut agents = agents_of(db, conv)?;
-    if let Sender::Agent(own) = sender {
-        agents.retain(|agent| agent != own);
-    }
-    Ok(agents)
 }
 
 /// Every member name of `members` is a fleet agent; else the first one

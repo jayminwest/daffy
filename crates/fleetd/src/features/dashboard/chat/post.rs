@@ -138,7 +138,7 @@ pub(super) async fn reply(
     body: Bytes,
 ) -> Response {
     let path = uri.path().to_owned();
-    let (Ok(slug), Ok(root)) = (RoomId::parse(&room), thread.parse::<i64>()) else {
+    let (Ok(slug), Ok(top_id)) = (RoomId::parse(&room), thread.parse::<i64>()) else {
         let what = format!("there is no thread {thread} in #{room}.");
         return pages::missing(&d, &user, &headers, &path, &what).await;
     };
@@ -146,18 +146,18 @@ pub(super) async fn reply(
         Ok(posted) => posted,
         Err(e) => {
             let kept = Kept::default();
-            return thread_conflict(&d, &user, &headers, (&slug, root), &path, &e, &kept).await;
+            return thread_conflict(&d, &user, &headers, (&slug, top_id), &path, &e, &kept).await;
         }
     };
-    let place = Place::in_thread(Conversation::Room(slug.clone()), MessageId(root));
+    let place = Place::in_thread(Conversation::Room(slug.clone()), MessageId(top_id));
     match submit(&d, &user, &place, &posted).await {
         Ok(Some(Ok(_))) => see_other(&path),
         Ok(Some(Err(e))) => {
             let kept = kept_of(&posted);
-            thread_conflict(&d, &user, &headers, (&slug, root), &path, &e, &kept).await
+            thread_conflict(&d, &user, &headers, (&slug, top_id), &path, &e, &kept).await
         }
         Ok(None) => {
-            let what = format!("there is no thread {root} in #{}.", slug.as_str());
+            let what = format!("there is no thread {top_id} in #{}.", slug.as_str());
             pages::missing(&d, &user, &headers, &path, &what).await
         }
         Err(e) => d.failed(&user, &headers, &path, &e).await,
@@ -327,8 +327,8 @@ fn target_exists(db: &FleetDb, place: &Place) -> Result<bool, FleetError> {
             if !store::room_exists(db, room)? {
                 return Ok(false);
             }
-            let Some(root) = place.thread else { return Ok(true) };
-            let Some(top) = chat::get_message(db, root)? else { return Ok(false) };
+            let Some(top_id) = place.thread else { return Ok(true) };
+            let Some(top) = chat::get_message(db, top_id)? else { return Ok(false) };
             Ok(top.conversation == place.conversation && top.thread.is_none())
         }
     }
@@ -429,12 +429,12 @@ async fn thread_conflict(
     e: &ErrorBody,
     kept: &Kept,
 ) -> Response {
-    let (room, root) = thread;
-    let title = format!("#{room} thread {root}");
-    match pages::thread_main(d, user, room, root, Some((e, kept))).await {
+    let (room, top_id) = thread;
+    let title = format!("#{room} thread {top_id}");
+    match pages::thread_main(d, user, room, top_id, Some((e, kept))).await {
         Ok(Some(main)) => d.page(user, headers, path, StatusCode::CONFLICT, &title, &main).await,
         Ok(None) => {
-            let what = format!("there is no thread {root} in #{}.", room.as_str());
+            let what = format!("there is no thread {top_id} in #{}.", room.as_str());
             pages::missing(d, user, headers, path, &what).await
         }
         Err(e) => d.failed(user, headers, path, &e).await,

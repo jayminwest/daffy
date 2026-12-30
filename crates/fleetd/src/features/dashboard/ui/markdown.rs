@@ -81,7 +81,7 @@ fn list_item(line: &str) -> Option<(bool, &str)> {
             return Some((false, rest));
         }
     }
-    let digits = t.bytes().take_while(|b| b.is_ascii_digit()).count();
+    let digits = t.bytes().take_while(u8::is_ascii_digit).count();
     let rest = t.get(digits..)?.strip_prefix(". ")?;
     (digits > 0).then_some((true, rest))
 }
@@ -131,9 +131,9 @@ fn inline(text: &str) -> String {
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
         if c == '`' {
-            if let Some(end) = rest[1..].find('`') {
-                let _ = write!(out, "<code>{}</code>", escape(&rest[1..1 + end]));
-                rest = &rest[2 + end..];
+            if let Some((code, tail)) = rest[1..].split_once('`') {
+                let _ = write!(out, "<code>{}</code>", escape(code));
+                rest = tail;
                 continue;
             }
         } else if c == '[' {
@@ -146,12 +146,12 @@ fn inline(text: &str) -> String {
                 rest = &rest[used..];
                 continue;
             }
-        } else if c == '*' || c == '_' {
-            if let Some((tag, inner, used)) = emphasis(rest, c) {
-                let _ = write!(out, "<{tag}>{}</{tag}>", inline(inner));
-                rest = &rest[used..];
-                continue;
-            }
+        } else if (c == '*' || c == '_')
+            && let Some((tag, inner, used)) = emphasis(rest, c)
+        {
+            let _ = write!(out, "<{tag}>{}</{tag}>", inline(inner));
+            rest = &rest[used..];
+            continue;
         }
         push_char(&mut out, c);
         rest = &rest[c.len_utf8()..];
@@ -192,7 +192,7 @@ fn emphasis(rest: &str, c: char) -> Option<(&'static str, &str, usize)> {
     if end == 0 {
         return None;
     }
-    Some(("em", &rest[1..1 + end], 2 + end))
+    Some(("em", &rest[1..=end], 2 + end))
 }
 
 /// `c` escaped, appended to `out`.

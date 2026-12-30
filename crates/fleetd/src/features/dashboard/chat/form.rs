@@ -181,9 +181,8 @@ fn header(headers: &str, name: &str) -> Option<String> {
     })
 }
 
-/// The value of parameter `name` of a part's `Content-Disposition`.
-fn parameter(headers: &str, name: &str) -> Option<String> {
-    let line = header(headers, "content-disposition")?;
+/// The value of parameter `name` of a `Content-Disposition` value.
+fn parameter(line: &str, name: &str) -> Option<String> {
     let found = line.split(';').map(str::trim).find_map(|part| {
         let (key, value) = part.split_once('=')?;
         key.eq_ignore_ascii_case(name).then(|| value.trim().trim_matches('"').to_owned())
@@ -246,7 +245,6 @@ mod tests {
 
     #[test]
     fn a_file_with_no_type_takes_the_one_its_name_names() {
-        let boundary = "b";
         let mut body = Vec::new();
         body.extend_from_slice(
             b"--b\r\nContent-Disposition: form-data; name=\"file\"; \

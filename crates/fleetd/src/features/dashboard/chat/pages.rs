@@ -302,17 +302,17 @@ pub(super) async fn thread(
     Path((room, thread)): Path<(String, String)>,
 ) -> Response {
     let path = uri.path().to_owned();
-    let (Ok(slug), Ok(root)) = (RoomId::parse(&room), thread.parse::<i64>()) else {
+    let (Ok(slug), Ok(top_id)) = (RoomId::parse(&room), thread.parse::<i64>()) else {
         let what = format!("there is no thread {thread} in #{room}.");
         return missing(&d, &user, &headers, &path, &what).await;
     };
-    match thread_main(&d, &user, &slug, root, None).await {
+    match thread_main(&d, &user, &slug, top_id, None).await {
         Ok(Some(main)) => {
-            let title = format!("#{slug} thread {root}");
+            let title = format!("#{slug} thread {top_id}");
             d.page(&user, &headers, &path, StatusCode::OK, &title, &main).await
         }
         Ok(None) => {
-            let what = format!("there is no thread {root} in #{}.", slug.as_str());
+            let what = format!("there is no thread {top_id} in #{}.", slug.as_str());
             missing(&d, &user, &headers, &path, &what).await
         }
         Err(e) => d.failed(&user, &headers, &path, &e).await,
@@ -325,13 +325,13 @@ pub(super) async fn thread_main(
     d: &Dash,
     user: &User,
     room: &RoomId,
-    root: i64,
+    top_id: i64,
     refused: Option<(&ErrorBody, &Kept)>,
 ) -> Result<Option<String>, ErrorBody> {
     let who = user.id.clone();
     let conv = Conversation::Room(room.clone());
     let here = room.clone();
-    let root_id = MessageId(root);
+    let root_id = MessageId(top_id);
     let loaded = store::read(&d.fleet, move |db| {
         if !store::room_exists(db, &here)? {
             return Ok(None);
@@ -351,7 +351,7 @@ pub(super) async fn thread_main(
     let Some((messages, metas, members, unread)) = loaded else { return Ok(None) };
     let slug = room.as_str();
     let room_path = format!("/chat/rooms/{slug}");
-    let path = format!("{room_path}/{root}");
+    let path = format!("{room_path}/{top_id}");
     let blob = format!("{room_path}/blob");
     let read = format!("{room_path}/read");
     let items = items(&messages, &metas, &members, &path, |_| None);
@@ -361,14 +361,14 @@ pub(super) async fn thread_main(
             .text(" / ")
             .link(&room_path, &format!("#{slug}"))
             .text(" / ")
-            .bold(&format!("thread {root}")),
+            .bold(&format!("thread {top_id}")),
     );
     let page = Conv {
         title,
         action: &path,
         blob: &blob,
         read: &read,
-        newest: messages.last().map_or(root, |m| m.id.0),
+        newest: messages.last().map_or(top_id, |m| m.id.0),
         unread,
         items,
         refused,

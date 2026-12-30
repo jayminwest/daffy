@@ -155,12 +155,12 @@ pub(super) async fn thread_stream(
     Query(q): Query<Vec<(String, String)>>,
 ) -> Response {
     let path = uri.path().to_owned();
-    let (Ok(slug), Ok(root)) = (RoomId::parse(&room), thread.parse::<i64>()) else {
+    let (Ok(slug), Ok(top_id)) = (RoomId::parse(&room), thread.parse::<i64>()) else {
         let what = format!("there is no thread {thread} in #{room}.");
         return pages::missing(&d, &user, &headers, &path, &what).await;
     };
     let conv = Conversation::Room(slug.clone());
-    let root_id = MessageId(root);
+    let root_id = MessageId(top_id);
     let (here, check) = (slug.clone(), conv.clone());
     let found = store::read(&d.fleet, move |db| {
         if !store::room_exists(db, &here)? {
@@ -173,12 +173,12 @@ pub(super) async fn thread_stream(
     match found {
         Ok(true) => {}
         Ok(false) => {
-            let what = format!("there is no thread {root} in #{room}.");
+            let what = format!("there is no thread {top_id} in #{room}.");
             return pages::missing(&d, &user, &headers, &path, &what).await;
         }
         Err(e) => return d.failed(&user, &headers, &path, &e).await,
     }
-    let back = format!("/chat/rooms/{}/{root}", slug.as_str());
+    let back = format!("/chat/rooms/{}/{top_id}", slug.as_str());
     let live = Live {
         conv: Conversation::Room(slug),
         root: Some(root_id),
@@ -312,12 +312,13 @@ fn step(db: &FleetDb, live: &mut Live) -> Result<Vec<Event>, FleetError> {
 /// One message as the `ui::chat` fragment of the feed, with its
 /// attachments `meta` and the `agents` its redaction's reminder names.
 fn fragment(m: &Message, meta: &[AttachmentMeta], agents: &[AgentName], live: &Live) -> String {
-    let thread = match (&live.conv, live.root) {
-        (Conversation::Room(room), None) => Some(LinkView {
+    let thread = if let (Conversation::Room(room), None) = (&live.conv, live.root) {
+        Some(LinkView {
             href: format!("/chat/rooms/{}/{}", room.as_str(), m.id.0),
             label: "Reply".to_owned(),
-        }),
-        _ => None,
+        })
+    } else {
+        None
     };
     let reminder = render::reminder_for(m, agents);
     let view = render::message(m, meta, thread, &live.back, &reminder);
