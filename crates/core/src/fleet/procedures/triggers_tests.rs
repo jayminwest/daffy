@@ -40,6 +40,7 @@ fn fleet() -> T {
         SCHEMA,
         runs::SCHEMA,
         passes::SCHEMA,
+        inbound::SCHEMA,
         triggers::SCHEMA,
         supervision::SCHEMA,
     ];

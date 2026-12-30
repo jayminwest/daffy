@@ -87,10 +87,9 @@ fn opts() -> Options {
 }
 
 fn nop(_: Duration) {}
-fn quiet(_: &str) {}
 
 fn ctx<'a>(shell: &'a Fake, opts: &'a Options) -> Ctx<'a> {
-    Ctx { shell, opts, nonce: "N1".into(), pause: &nop, say: &quiet }
+    Ctx { shell, opts, nonce: "N1".into(), pause: &nop }
 }
 
 fn args(s: &str) -> Vec<String> {

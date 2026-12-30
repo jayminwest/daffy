@@ -120,13 +120,12 @@ pub struct Test {
 }
 
 /// What a test gets: the shell, the options, a nonce for this run, and
-/// the clock and the operator's terminal, both fakes in tests.
+/// the clock, a fake in tests.
 pub struct Ctx<'a> {
     pub shell: &'a dyn Shell,
     pub opts: &'a Options,
     pub nonce: String,
     pub pause: &'a dyn Fn(Duration),
-    pub say: &'a dyn Fn(&str),
 }
 
 impl Ctx<'_> {
@@ -280,9 +279,7 @@ pub fn cli(root: &Path, args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let shell = remote::Ssh { root: root.to_path_buf() };
-    let say = |s: &str| eprintln!("{s}");
-    let c =
-        Ctx { shell: &shell, opts: &opts, nonce: nonce(), pause: &std::thread::sleep, say: &say };
+    let c = Ctx { shell: &shell, opts: &opts, nonce: nonce(), pause: &std::thread::sleep };
     let tests = selected(&opts);
     if let Err(fails) = preflight(&c, &tests) {
         return unreachable_exit(&opts, &fails);

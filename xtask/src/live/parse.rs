@@ -169,6 +169,7 @@ pub fn events(data: &Value) -> Vec<Event> {
 }
 
 /// The `inbox_received` items whose body holds `needle`.
+#[cfg(test)]
 pub fn items_with<'a>(events: &'a [Event], needle: &str) -> Vec<&'a Event> {
     events
         .iter()

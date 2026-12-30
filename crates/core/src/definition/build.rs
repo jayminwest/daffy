@@ -413,11 +413,11 @@ fn channels(r: &mut Reader<'_>) -> Channels {
 /// [`CHANNEL_FAMILIES`](super::CHANNEL_FAMILIES), or `parent` for a child's
 /// link to its parent (`core/children.md`).
 fn family_ok(r: &mut Reader<'_>, f: &str) -> bool {
+    const VALID: &str = "\"agent\", \"cli\", \"dashboard\", \"web\", \"parent\"";
     if f == "parent" || super::CHANNEL_FAMILIES.contains(&f) {
         return true;
     }
     let v = Value::String(f.to_owned());
-    const VALID: &str = "\"agent\", \"cli\", \"dashboard\", \"web\", \"parent\"";
     r.fail("channels.enabled", Some(&v), "is not a channel family", VALID);
     false
 }
