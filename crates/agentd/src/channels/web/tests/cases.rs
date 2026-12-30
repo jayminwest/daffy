@@ -330,10 +330,8 @@ fn web_and_dashboard_items_share_one_task_and_each_is_built_by_its_family() {
     fx.deliver_within("dashboard", &dash, 10).unwrap();
     let got: Vec<_> =
         fx.received().into_iter().map(|(i, _)| (i.source.family().to_owned(), i.body)).collect();
-    assert_eq!(
-        got,
-        [("chat".into(), "from the page".into()), ("dashboard".into(), "from the dashboard".into())]
-    );
+    let got: Vec<_> = got.iter().map(|(f, b)| (f.as_str(), b.as_str())).collect();
+    assert_eq!(got, [("chat", "from the page"), ("dashboard", "from the dashboard")]);
 }
 
 #[test]

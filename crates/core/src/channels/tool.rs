@@ -58,7 +58,7 @@ impl Tool for SendTool {
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "to": {"type": "string", "description": "Where the message goes, for example operator or chat:#room/1712.33."},
+                    "to": {"type": "string", "description": "Where the message goes, for example operator or slack:#daffy/1712.33."},
                     "text": {"type": "string", "description": "The message."},
                     "files": {"type": "array", "items": {"type": "string"}, "description": FILES}
                 },

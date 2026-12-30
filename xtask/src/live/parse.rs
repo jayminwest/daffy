@@ -196,6 +196,7 @@ pub enum Send {
 }
 
 /// The `send` step to `to` in `events`, matched to its `step_completed`.
+#[cfg(test)]
 pub fn send_to(events: &[Event], to: &str) -> Send {
     send_to_any(events, &[to])
 }
