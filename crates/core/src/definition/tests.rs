@@ -44,6 +44,10 @@ send_to = []
 down_alert = "5m"
 cli = { max_text = "100KB", follow_buffer = 10000 }
 
+[channels.web]
+max_text = "64KB"
+allow_from = ["operator", "agents"]
+
 [hooks]
 timeout = "5s"
 idle_max_continues = 3
@@ -556,6 +560,21 @@ fn require_view_is_a_bool_or_one_of_three_names() {
     );
     let e = errors(&plus("[files]\nrequire_view = 1"));
     assert!(e.iter().any(|l| l.starts_with("files.require_view = 1: is not a setting")), "{e:?}");
+}
+
+#[test]
+fn web_channel_defaults_to_64kb_and_operator_and_agents() {
+    let def = parse(M0).unwrap();
+    assert_eq!(def.channels.web.max_text.bytes(), 64 * 1024);
+    assert_eq!(def.channels.web.allow_from, ["operator", "agents"]);
+    let extra = "[channels.web]\nmax_text = \"1MB\"\nallow_from = [\"operator\", \"ci\"]";
+    let set = parse(&plus(extra)).unwrap();
+    assert_eq!(set.channels.web.max_text.bytes(), 1024 * 1024);
+    assert_eq!(set.channels.web.allow_from, ["operator", "ci"]);
+    let e = errors(&plus("[channels.web]\nmax_text = \"5\""));
+    assert!(e.iter().any(|l| l.starts_with("channels.web.max_text = \"5\":")), "{e:?}");
+    let e = errors(&plus("[channels.web]\nallow_from = \"ci\""));
+    assert!(e.iter().any(|l| l.starts_with("channels.web.allow_from = \"ci\":")), "{e:?}");
 }
 
 #[test]

@@ -39,7 +39,7 @@ pub const TOOLS: [&str; 15] = [
 
 /// The channel adapters of this binary that a definition enables: a
 /// subagent's `parent` too (`core/children.md`, "Parent link").
-pub const CHANNELS: [&str; 4] = ["cli", "dashboard", "parent", "slack"];
+pub const CHANNELS: [&str; 5] = ["cli", "dashboard", "parent", "slack", "web"];
 
 /// A valid definition, with `~` resolved in its paths.
 #[derive(Debug, Clone)]
@@ -271,7 +271,7 @@ mod tests {
         assert!(
             errs.iter()
                 .any(|e| e.contains("\"agent\"")
-                    && e.contains("Valid: cli, dashboard, parent, slack"))
+                    && e.contains("Valid: cli, dashboard, parent, slack, web"))
         );
     }
 

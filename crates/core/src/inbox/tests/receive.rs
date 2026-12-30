@@ -104,6 +104,30 @@ fn allow_from_matches_the_id_part_of_a_sender_and_agents_matches_items_from_flee
 }
 
 #[test]
+fn web_allow_from_drops_a_sender_it_does_not_list_and_agents_matches_an_agent_item() {
+    let mut fx = Fx::with("[channels.web]\nallow_from = [\"operator\", \"agents\"]");
+    let from = |key: &str, sender: &str, meta: serde_json::Value| {
+        let mut it = item("chat:dm/pm", key, "hi");
+        it.sender = Some(sender.into());
+        it.meta = meta;
+        it
+    };
+    let verdict = |fx: &mut Fx, it| {
+        let seq = fx.receive(it).unwrap();
+        fx.verdict(seq).verdict
+    };
+    let operator = serde_json::json!({"sender_kind": "operator"});
+    assert_eq!(verdict(&mut fx, from("k1", "operator", operator.clone())), WakeVerdict::Wake);
+    let agent = serde_json::json!({"sender_kind": "agent"});
+    assert_eq!(verdict(&mut fx, from("k2", "ci", agent)), WakeVerdict::Wake);
+    let external = serde_json::json!({"sender_kind": "external"});
+    let seq = fx.receive(from("k3", "app-1 (bot)", external)).unwrap();
+    let w = fx.verdict(seq);
+    let reason = "sender app-1 (bot) is not in channels.web.allow_from";
+    assert_eq!((w.verdict, w.reason.as_str()), (WakeVerdict::Drop, reason));
+}
+
+#[test]
 fn given_a_body_over_a_cap_then_the_body_is_cut_and_ends_with_the_marker_and_the_file_holds_the_full_body()
  {
     let mut fx = Fx::with("[limits]\ntool_output_lines = 3");

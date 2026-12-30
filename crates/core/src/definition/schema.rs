@@ -49,6 +49,8 @@ const FIELDS: &[&str] = &[
     "channels.<family>.*",
     "channels.cli.max_text",
     "channels.cli.follow_buffer",
+    "channels.web.max_text",
+    "channels.web.allow_from",
     "operator.address",
     "operator.slack",
     "hooks.<point>",
@@ -101,9 +103,9 @@ const FIELDS: &[&str] = &[
 ];
 
 /// The channel families a definition can configure (README glossary,
-/// "channel"). `cli` has its own fields; the others belong to adapter
+/// "channel"). `cli` and `web` have their own fields; the others belong to
 /// specs of later milestones and keep their keys as written.
-pub const CHANNEL_FAMILIES: [&str; 4] = ["agent", "cli", "dashboard", "slack"];
+pub const CHANNEL_FAMILIES: [&str; 5] = ["agent", "cli", "dashboard", "slack", "web"];
 
 /// Every field name of `agentd/definition.md`, "Fields", patterns included.
 #[must_use]
@@ -297,6 +299,10 @@ mod tests {
         assert_eq!(lookup(&["channels", "slack"]), Lookup::Table);
         assert_eq!(lookup(&["channels", "slack", "allow_from"]), Lookup::Leaf);
         assert_eq!(lookup(&["channels", "slack", "token"]), Lookup::Open);
+        assert_eq!(lookup(&["channels", "web"]), Lookup::Table);
+        assert_eq!(lookup(&["channels", "web", "max_text"]), Lookup::Leaf);
+        assert_eq!(lookup(&["channels", "web", "allow_from"]), Lookup::Leaf);
+        assert_eq!(lookup(&["channels", "web", "token"]), Lookup::Open);
         assert_eq!(lookup(&["channels", "cli", "token"]), Lookup::Unknown(None));
         assert!(matches!(lookup(&["channels", "cli", "allow_from"]), Lookup::Unknown(Some(_))));
         assert_eq!(lookup(&["channels", "irc"]), Lookup::Unknown(None));

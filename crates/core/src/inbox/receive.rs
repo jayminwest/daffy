@@ -39,18 +39,27 @@ fn allows(entry: &str, sender: &str, item: &InboxItem) -> bool {
     let id = sender.split_once(" (").map_or(sender, |(id, _)| id);
     entry == sender
         || entry == id
-        || (entry == AGENTS && item.meta.get("agent").is_some_and(serde_json::Value::is_string))
+        || (entry == AGENTS && is_agent(item))
+}
+
+/// Whether `item` is from a fleet agent: Slack's `meta.agent` (its bot
+/// map) or a `web` item's `meta.sender_kind` (`agentd/channels/web.md`,
+/// "Meta").
+fn is_agent(item: &InboxItem) -> bool {
+    item.meta.get("agent").is_some_and(serde_json::Value::is_string)
+        || item.meta.get("sender_kind").and_then(serde_json::Value::as_str) == Some("agent")
 }
 
 /// `sender <sender> is not in channels.<family>.allow_from`, or `None` when
 /// the family has no `allow_from` or the sender is in it.
 fn not_allowed(def: &Definition, item: &InboxItem) -> Option<String> {
     let family = item.source.family();
-    let allow = def.channels.families.get(family)?.allow_from.as_ref()?;
+    let allow = def.channels.allow_from(family)?;
     let sender = item.sender.as_deref();
     if sender.is_some_and(|s| allow.iter().any(|a| allows(a, s, item))) {
         return None;
     }
+    let family = if family == "chat" { "web" } else { family };
     Some(format!("sender {} is not in channels.{family}.allow_from", sender.unwrap_or("(none)")))
 }
 

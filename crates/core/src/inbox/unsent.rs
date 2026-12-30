@@ -16,7 +16,7 @@ use crate::log::{Event, EventKind, Result, Store};
 /// operator at the VM reads the log. Not `subagent`: a parent need not
 /// answer a report. No internal family: a timer or a result has no one to
 /// answer.
-pub const REPLY_FAMILIES: &[&str] = &["slack", "dashboard", "agent", "parent"];
+pub const REPLY_FAMILIES: &[&str] = &["slack", "dashboard", "agent", "parent", "chat"];
 
 /// What one turn of the tail did.
 #[derive(Debug, Default)]

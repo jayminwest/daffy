@@ -122,13 +122,22 @@ pub fn post(
     done.result()
 }
 
+/// The message of `key`, if the key committed (O22).
+///
+/// # Errors
+///
+/// `fleet.db` failures.
+pub fn posted_message(db: &FleetDb, key: &IdemKey) -> Result<Option<MessageId>, FleetError> {
+    posted(db.db(), key)
+}
+
 /// Whether `key` already committed: the send's idempotency check (O22).
 ///
 /// # Errors
 ///
 /// `fleet.db` failures.
 pub fn verify(db: &FleetDb, key: &IdemKey) -> Result<bool, FleetError> {
-    Ok(posted(db.db(), key)?.is_some())
+    Ok(posted_message(db, key)?.is_some())
 }
 
 /// `conversation`'s newest `limit` messages: its top level when `thread` is

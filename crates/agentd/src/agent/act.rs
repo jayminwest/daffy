@@ -105,6 +105,7 @@ impl Agent {
         self.router.load(&new.loaded.def);
         self.cli.load(&new.loaded.def);
         self.slack.load(&new.loaded.def);
+        self.web.load(&new.loaded.def);
         self.now = new;
         let inbox: Arc<dyn InboxHandle> = self.shared.clone();
         if let Err(e) = self.router.start_all(&inbox, &["cli"]) {

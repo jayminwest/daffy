@@ -152,7 +152,7 @@ fn msg(id: &str, text: &str, thread: Option<&str>) -> Inbound {
 
 /// Every `inbox_received` of the adapter's family: (seq, item).
 fn items<F: Fixture>(fx: &F) -> Result<Vec<(Seq, InboxItem)>, String> {
-    let family = fx.channel().family();
+    let family = fx.channel().address_family();
     let store = fx.store();
     let store = store.lock().map_err(|_| "the store lock is poisoned".to_owned())?;
     let events = store.read(..).map_err(|e| e.to_string())?;

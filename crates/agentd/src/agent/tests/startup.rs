@@ -201,3 +201,18 @@ async fn slack_enabled_without_fleetd_exits_2_and_appends_nothing() {
     assert!(err.hint.contains("channels.enabled"), "{err:?}");
     assert_eq!(count(), before);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn web_enabled_without_fleetd_exits_2_and_appends_nothing() {
+    let h = Harness::new("channels.enabled = [\"cli\", \"web\"]\n");
+    let count = || Store::open(&h.data().join(DB), h.clock()).unwrap().read(..).unwrap().len();
+    let before = count();
+    let err = h.try_start(&faux(Vec::new())).err().unwrap();
+    assert_eq!(err.code, exit::USAGE, "{err:?}");
+    assert!(
+        err.error.contains("web is in channels.enabled, but agentd has no --fleetd"),
+        "{err:?}"
+    );
+    assert!(err.hint.contains("channels.enabled"), "{err:?}");
+    assert_eq!(count(), before);
+}

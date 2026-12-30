@@ -53,6 +53,8 @@ const MAP: &[(&str, Primitive, &str)] = &[
     ("channels.<family>.*", T, "adapter spec"),
     ("channels.cli.max_text", T, "agentd/channels/cli.md"),
     ("channels.cli.follow_buffer", T, "agentd/channels/cli.md"),
+    ("channels.web.max_text", T, "agentd/channels/web.md"),
+    ("channels.web.allow_from", T, "agentd/channels/web.md"),
     ("operator.address", T, "core/channels.md"),
     ("operator.slack", T, "agentd/channels/slack.md"),
     ("hooks.<point>", H, "core/hooks.md"),

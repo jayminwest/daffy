@@ -32,7 +32,6 @@ use daffy_core::channels::{
     VerifyResult,
 };
 use daffy_core::definition::Definition;
-use daffy_core::fleet::dashboard_channel;
 use daffy_core::log::payloads::AlertRaised;
 use daffy_core::slack::{FAMILY, MAX_TEXT, meta_schema};
 use daffy_core::{Clock, Timestamp};
@@ -41,6 +40,7 @@ use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
 use self::web::{Web, WebError};
+use super::inbound::Dispatcher;
 
 /// `#name` → conversation id, from `conversations.list`.
 const NAMES_FOR: Duration = Duration::from_mins(10);
@@ -89,33 +89,23 @@ impl Config {
 #[derive(Debug, Clone)]
 struct Settings {
     operator: Option<String>,
-    wait: Duration,
-    down_alert: Duration,
-    /// The families of fleetd's inbound queue in `channels.enabled`, in
-    /// [`INBOUND`] order.
-    inbound: Vec<&'static str>,
+    /// Whether `channels.enabled` has `slack`: the inbound task learns the
+    /// bot user id only then.
+    slack: bool,
 }
 
 impl Settings {
     fn of(def: &Definition) -> Self {
         Self {
             operator: def.operator.slack.clone(),
-            wait: def.definition.sync_wait,
-            down_alert: def.channels.down_alert,
-            inbound: INBOUND
-                .into_iter()
-                .filter(|f| def.channels.enabled.iter().any(|e| e == f))
-                .collect(),
+            slack: def.channels.enabled.iter().any(|f| f == FAMILY),
         }
     }
 
     fn slack(&self) -> bool {
-        self.inbound.contains(&FAMILY)
+        self.slack
     }
 }
-
-/// The families that come in through fleetd's inbound queue.
-const INBOUND: [&str; 2] = [FAMILY, dashboard_channel::FAMILY];
 
 /// Values that expire, by key.
 struct Cache<V> {
@@ -161,6 +151,10 @@ struct Inner {
 /// The `slack` adapter.
 pub struct SlackChannel {
     inner: Arc<Inner>,
+    /// The inbound task shared with the other channels of fleetd's queue
+    /// (`crate::channels::inbound`).
+    dispatcher: Arc<Dispatcher>,
+    /// Learns the bot user id.
     task: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -168,7 +162,14 @@ impl SlackChannel {
     /// The adapter; [`Channel::start`] starts the inbound task on `runtime`.
     #[must_use]
     pub fn new(config: Config, def: &Definition, clock: Arc<dyn Clock>, runtime: Handle) -> Self {
-        let inner = Inner {
+        let dispatcher = Arc::new(Dispatcher::new(
+            config.fleetd_url.clone(),
+            config.alert.clone(),
+            clock.clone(),
+            runtime.clone(),
+            def,
+        ));
+        let inner = Arc::new(Inner {
             web: Web::new(&config.slack_url),
             http: reqwest::Client::new(),
             config,
@@ -179,8 +180,15 @@ impl SlackChannel {
             members: Cache::new(MEMBERS_FOR),
             users: Cache::new(USERS_FOR),
             bot: RwLock::default(),
-        };
-        Self { inner: Arc::new(inner), task: Mutex::default() }
+        });
+        dispatcher.add(inner.clone());
+        Self { inner, dispatcher, task: Mutex::default() }
+    }
+
+    /// The inbound task this adapter hosts for every channel of fleetd's
+    /// queue: the `web` adapter registers its handler here.
+    pub(crate) fn dispatcher(&self) -> Arc<Dispatcher> {
+        self.dispatcher.clone()
     }
 
     /// Takes the `slack` fields of the definition loaded at a step boundary.
@@ -193,16 +201,19 @@ impl SlackChannel {
             Ok(mut s) => *s = new,
             Err(poisoned) => *poisoned.into_inner() = new,
         }
+        self.dispatcher.load(def);
     }
 
     /// Starts the inbound task unless it runs. `false`: agentd has no
     /// `--fleetd`, so nothing comes in.
     pub(crate) fn inbound(&self, inbox: Arc<dyn InboxHandle>) -> bool {
-        let Some(fleetd) = self.inner.config.fleetd_url.clone() else { return false };
+        if !self.dispatcher.start(inbox) {
+            return false;
+        }
         let mut task = lock(&self.task);
         if task.is_none() {
             let inner = self.inner.clone();
-            *task = Some(self.inner.runtime.spawn(inbound::run(inner, fleetd, inbox)));
+            *task = Some(self.inner.runtime.spawn(inbound::learn_bot(inner)));
         }
         true
     }

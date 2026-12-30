@@ -75,10 +75,16 @@ struct Fake {
 const MAX_TEXT: usize = 64;
 
 impl Fake {
+    /// The address family of the fake: `web` serves `chat` addresses.
+    fn address_family(&self) -> &'static str {
+        if self.family == "web" { "chat" } else { self.family }
+    }
+
     fn source(&self, m: &Inbound) -> Source {
+        let family = self.address_family();
         match (&m.thread, self.threads) {
-            (Some(t), true) => Source::new(format!("{}:#c/{t}", self.family)),
-            _ => Source::new(format!("{}:#c", self.family)),
+            (Some(t), true) => Source::new(format!("{family}:#c/{t}")),
+            _ => Source::new(format!("{family}:#c")),
         }
     }
 
@@ -117,6 +123,10 @@ impl Fake {
 impl Channel for Fake {
     fn family(&self) -> &'static str {
         self.family
+    }
+
+    fn address_family(&self) -> &'static str {
+        Fake::address_family(self)
     }
 
     fn start(&self, inbox: Arc<dyn InboxHandle>) -> Result<(), AdapterError> {
