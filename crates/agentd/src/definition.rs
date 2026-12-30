@@ -39,7 +39,7 @@ pub const TOOLS: [&str; 15] = [
 
 /// The channel adapters of this binary that a definition enables: a
 /// subagent's `parent` too (`core/children.md`, "Parent link").
-pub const CHANNELS: [&str; 5] = ["cli", "dashboard", "parent", "slack", "web"];
+pub const CHANNELS: [&str; 4] = ["cli", "dashboard", "parent", "web"];
 
 /// A valid definition, with `~` resolved in its paths.
 #[derive(Debug, Clone)]
@@ -262,14 +262,12 @@ mod tests {
 
     #[test]
     fn tools_and_channels_must_exist_in_this_binary() {
-        let text = format!(
-            "{BASE}tools.enabled = [\"read\", \"fly\"]\nchannels.enabled = [\"agent\"]\n\
-             operator.slack = \"U0123\"\n"
-        );
+        let text =
+            format!("{BASE}tools.enabled = [\"read\", \"fly\"]\nchannels.enabled = [\"agent\"]\n");
         let errs = errors(&text, Some("a"));
         assert!(errs.iter().any(|e| e.contains("\"fly\"") && e.contains("bash, cancel_timer")));
         let bad_ch = |e: &String| {
-            e.contains("\"agent\"") && e.contains("Valid: cli, dashboard, parent, slack, web")
+            e.contains("\"agent\"") && e.contains("Valid: cli, dashboard, parent, web")
         };
         assert!(errs.iter().any(bad_ch));
     }

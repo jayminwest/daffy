@@ -98,13 +98,12 @@ impl Agent {
 
     /// Puts `new` in effect for the loop and the tasks around it, and
     /// starts the inbound side of each channel it enables that has none
-    /// yet (`core/channels.md`, `start_all()`): a sync that adds `slack`
-    /// gets its inbound task without a restart.
+    /// yet (`core/channels.md`, `start_all()`): a sync that adds `web` or
+    /// `dashboard` gets its inbound task without a restart.
     pub(crate) fn install(&mut self, new: Defined) {
         self.shared.set_current(new.current());
         self.router.load(&new.loaded.def);
         self.cli.load(&new.loaded.def);
-        self.slack.load(&new.loaded.def);
         self.web.load(&new.loaded.def);
         self.now = new;
         let inbox: Arc<dyn InboxHandle> = self.shared.clone();

@@ -10,7 +10,7 @@ use axum::Router;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::get;
 use daffy_core::Hash;
 use daffy_core::definition;
 use daffy_core::fleet::definitions::stamp;
@@ -22,21 +22,18 @@ use tokio::sync::Notify;
 use super::{Agent, BASE, Harness, events, settle};
 use crate::definition::FILE;
 
-/// The bot user id the fake's `auth.test` gives (it serves Slack too).
-const BOT: &str = "UBOT";
-
 /// Short sync settings, so a test runs in seconds.
 const FAST: &str = "definition.sync_wait = \"1s\"\ndefinition.retry = \"100ms\"\n\
                     definition.check_every = \"300ms\"\n";
 
-/// A fleetd with the versions of one agent, and the agent's Slack.
+/// A fleetd with the versions of one agent and an empty inbound queue.
 #[derive(Clone, Default)]
 struct Fake {
     versions: Arc<Mutex<Vec<String>>>,
     saved: Arc<Notify>,
     /// The `after` of each request.
     afters: Arc<Mutex<Vec<u64>>>,
-    /// The `GET /v1/inbound` polls (the slack inbound task).
+    /// The `GET /v1/inbound` polls (the shared inbound task).
     inbound: Arc<Mutex<u32>>,
 }
 
@@ -57,10 +54,6 @@ impl Fake {
         let app = Router::new()
             .route("/v1/definition", get(answer))
             .route("/v1/inbound", get(inbound))
-            .route(
-                "/api/auth.test",
-                post(|| async { axum::Json(json!({"ok": true, "user_id": BOT})) }),
-            )
             .with_state(self.clone());
         tokio::spawn(async move { axum::serve(listener, app).await });
         addr
@@ -144,44 +137,39 @@ async fn a_saved_version_reaches_the_file_and_loads_at_the_next_boundary() {
     assert_eq!(fake.afters.lock().unwrap()[0], 0);
 }
 
-/// daffy-fe3145: an agent with neither `slack` nor `dashboard` polls the
-/// inbound queue too: its `procedure` notices come in there. daffy-0b67: a
-/// synced version that enables `slack` puts the task to Slack's work (it
-/// learns the bot) at the boundary that loads it, with no restart.
+/// daffy-fe3145: an agent with no channel polls the inbound queue too: its
+/// `procedure` notices come in there. A synced version that enables `web`
+/// keeps the task running at the boundary that loads it, with no restart.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_with_no_channel_polls_the_queue_and_a_version_that_enables_slack_uses_it() {
+async fn an_agent_with_no_channel_polls_the_queue_and_a_version_that_enables_web_keeps_it() {
     let fake = Fake::default();
     let addr = fake.serve(local()).await;
     let h = Harness::new(FAST);
     *h.fleetd.lock().unwrap() = Some(format!("http://{addr}"));
-    *h.slack.lock().unwrap() = Some(format!("http://{addr}"));
-    let mut agent = h.start(Vec::new());
-    until("an inbound poll", || *fake.inbound.lock().unwrap() > 0).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(agent.slack.bot(), None, "slack is not enabled yet");
-    let slack = "operator.slack = \"U0123\"\nchannels.enabled = [\"cli\", \"slack\"]\n";
-    let text = fake.save(&format!("{BASE}{FAST}{slack}"));
-    until("the file", || file(&h) == text).await;
-    assert_eq!(settle(&mut agent).await, ["load_definition"]);
-    until("the bot id", || agent.slack.bot().as_deref() == Some(BOT)).await;
-}
-
-/// A synced version that removes `slack` keeps the inbound task: the
-/// queue still carries `procedure` notices (daffy-fe3145; it stopped the
-/// task before, daffy-8512). daffy-8d74: the adapter reaches Slack at the
-/// harness's URL.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_version_that_removes_slack_keeps_the_inbound_task() {
-    let fake = Fake::default();
-    let addr = fake.serve(local()).await;
-    let slack = "operator.slack = \"U0123\"\nchannels.enabled = [\"cli\", \"slack\"]\n";
-    let h = Harness::new(&format!("{FAST}{slack}"));
-    *h.fleetd.lock().unwrap() = Some(format!("http://{addr}"));
-    *h.slack.lock().unwrap() = Some(format!("http://{addr}"));
     let mut agent = h.start(Vec::new());
     let polls = || *fake.inbound.lock().unwrap();
     until("an inbound poll", || polls() > 0).await;
-    until("the bot id", || agent.slack.bot().as_deref() == Some(BOT)).await;
+    let web = "channels.enabled = [\"cli\", \"web\"]\n";
+    let text = fake.save(&format!("{BASE}{FAST}{web}"));
+    until("the file", || file(&h) == text).await;
+    assert_eq!(settle(&mut agent).await, ["load_definition"]);
+    let loaded = polls();
+    until("a poll after the boundary", || polls() > loaded + 1).await;
+}
+
+/// A synced version that removes `web` keeps the inbound task: the queue
+/// still carries `procedure` notices (daffy-fe3145; it stopped the task
+/// before, daffy-8512).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_version_that_removes_web_keeps_the_inbound_task() {
+    let fake = Fake::default();
+    let addr = fake.serve(local()).await;
+    let web = "channels.enabled = [\"cli\", \"web\"]\n";
+    let h = Harness::new(&format!("{FAST}{web}"));
+    *h.fleetd.lock().unwrap() = Some(format!("http://{addr}"));
+    let mut agent = h.start(Vec::new());
+    let polls = || *fake.inbound.lock().unwrap();
+    until("an inbound poll", || polls() > 0).await;
     let text = fake.save(&format!("{BASE}{FAST}"));
     until("the file", || file(&h) == text).await;
     assert_eq!(settle(&mut agent).await, ["load_definition"]);

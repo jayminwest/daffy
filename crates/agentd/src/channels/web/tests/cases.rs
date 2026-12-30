@@ -320,20 +320,20 @@ fn channel_down_names_the_integration_proxy_for_a_503() {
 }
 
 #[test]
-fn release_1_starts_slack_and_web_together_and_keeps_both_items() {
-    let def = definition_enabling("\"slack\", \"web\"", "operator.slack = \"U0123\"");
+fn web_and_dashboard_items_share_one_task_and_each_is_built_by_its_family() {
+    let def = definition_enabling("\"dashboard\", \"web\"", "");
     let mut fx = WebFx::build(def, false);
-    let slack = json!({"type": "message", "channel": "C1", "channel_type": "channel",
-                       "user": "U0123", "text": "hi", "ts": "1767225000.000001",
-                       "addressed": "mention"});
-    fx.deliver_within("slack", &slack, 10).unwrap();
-    let chat = fx.event("m1", "dm/pm", "operator:op", "hi web", "dm", None);
+    let chat = fx.event("m1", "dm/pm", "operator:op", "from the page", "dm", None);
     fx.deliver(&chat).unwrap();
-    let got = fx.received();
-    assert_eq!(got.len(), 2);
-    let families: Vec<&str> = got.iter().map(|(i, _)| i.source.family()).collect();
-    assert!(families.contains(&"slack"), "{families:?}");
-    assert!(families.contains(&"chat"), "{families:?}");
+    let dash = json!({"msg_id": "0123456789abcdef0123456789abcdef", "text": "from the dashboard",
+                      "user": "usr-op", "email": "op@x.y", "sent_at": 42});
+    fx.deliver_within("dashboard", &dash, 10).unwrap();
+    let got: Vec<_> =
+        fx.received().into_iter().map(|(i, _)| (i.source.family().to_owned(), i.body)).collect();
+    assert_eq!(
+        got,
+        [("web".into(), "from the page".into()), ("dashboard".into(), "from the dashboard".into())]
+    );
 }
 
 #[test]

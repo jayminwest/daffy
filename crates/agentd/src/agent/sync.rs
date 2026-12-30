@@ -31,7 +31,7 @@ use super::Shared;
 use crate::definition::FILE;
 
 /// Time a sync request may take past its `wait` before it counts as failed.
-const SLACK: Duration = Duration::from_secs(30);
+const POLL_MARGIN: Duration = Duration::from_secs(30);
 
 /// A 200 answer: fleetd's latest version.
 #[derive(Debug, Clone, Deserialize)]
@@ -218,7 +218,7 @@ async fn get(
     wait: Duration,
 ) -> Result<Option<Sent>, String> {
     let url = format!("{url}?after={after}&wait={}", wait.as_secs());
-    let mut get = http.get(url).timeout(wait + SLACK);
+    let mut get = http.get(url).timeout(wait + POLL_MARGIN);
     if let Some(name) = child {
         get = get.header(daffy_core::proxy::AGENT, name);
     }

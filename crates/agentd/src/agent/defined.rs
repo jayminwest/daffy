@@ -130,7 +130,7 @@ impl Defined {
         let registry = registry(&loaded, p.store, p.router, &zone, p.clock, p.effects, p.codemode)?;
         let agent = lock(p.store).agent().map_err(|e| e.to_string())?.name;
         let provider = p.model.provider(def, &agent)?;
-        let prefix = compaction::prefix(def, &loaded.version, &registry, None);
+        let prefix = compaction::prefix(def, &loaded.version, &registry);
         let context = context_fn(def, &p.codemode.launch);
         Ok(Self { loaded, hooks, registry, enabled, zone, provider, prefix, context })
     }
