@@ -67,6 +67,8 @@ shows the value and an example with a unit.
 | `channels.<family>.*` | per adapter | per adapter | adapter spec |
 | `channels.cli.max_text` | size | no | `agentd/channels/cli.md` |
 | `channels.cli.follow_buffer` | integer | no | `agentd/channels/cli.md` |
+| `channels.web.max_text` | size | no | `agentd/channels/web.md` |
+| `channels.web.allow_from` | list of sender ids | no | `agentd/channels/web.md` |
 | `operator.address` | address | no | `core/channels.md` |
 | `operator.slack` | Slack user id | if `slack` is enabled | `agentd/channels/slack.md` |
 | `hooks.<point>` | list of hook tables, each with `cmd` or `js` | no | `core/hooks.md` |

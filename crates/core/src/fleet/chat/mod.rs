@@ -41,7 +41,7 @@ mod tests;
 use super::Schema;
 
 pub use blobs::{AttachError, fetch_blob, store_blob};
-pub use messages::{Message, SendError, get_message, list_messages, post, verify};
+pub use messages::{Message, SendError, get_message, list_messages, post, posted_message, verify};
 pub use policy::{
     AttachRefused, AttachmentMeta, BlobDisplay, ChatCaller, MAX_ATTACHMENTS, MAX_BLOB_BYTES,
     MAX_TEXT_BYTES, MessageBody, RedactRefused, RoomRefused, SendRefused, StoredBody, blob_display,

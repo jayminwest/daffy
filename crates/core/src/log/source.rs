@@ -10,6 +10,7 @@ pub const ITEM_FAMILIES: &[&str] = &[
     "cli",
     "agent",
     "slack",
+    "chat",
     "dashboard",
     "timer",
     "system",
@@ -95,7 +96,7 @@ mod tests {
     fn only_the_closed_families_are_item_sources() {
         for ok in ["cli", "slack:#daffy/1712.33", "agent:pm", "timer", "system", "tool:12"]
             .into_iter()
-            .chain(["subsession:31", "subagent:lead", "parent"])
+            .chain(["subsession:31", "subagent:lead", "parent", "chat:dm/pm"])
         {
             assert!(Source::new(ok).is_item(), "{ok}");
         }

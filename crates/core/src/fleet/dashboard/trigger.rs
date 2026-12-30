@@ -161,7 +161,7 @@ fn channels(
             ChannelRow {
                 family: family.clone(),
                 down_since: down.iter().filter(|(f, _)| f == family).map(|(_, t)| *t).min(),
-                allow_from: def.channels.families.get(family).and_then(|f| f.allow_from.clone()),
+                allow_from: def.channels.allow_from(family).map(<[String]>::to_vec),
                 send_to: def
                     .channels
                     .send_to

@@ -30,6 +30,7 @@ use daffy_core::{Clock, Seq};
 
 use crate::channels::cli::CliChannel;
 use crate::channels::slack::SlackChannel;
+use crate::channels::web::WebChatChannel;
 use crate::definition::{self, Env, Source};
 use crate::files::Tracker;
 
@@ -91,6 +92,7 @@ pub struct Agent {
     pub(crate) router: Arc<Router>,
     pub(crate) cli: Arc<CliChannel>,
     pub(crate) slack: Arc<SlackChannel>,
+    pub(crate) web: Arc<WebChatChannel>,
     pub(crate) sleep: Arc<dyn Sleep>,
     pub(crate) disk: DiskCheck,
     /// Who runs tool effects and the units they start, for each new

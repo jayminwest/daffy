@@ -45,6 +45,7 @@ impl Address {
         }
         let (detail, thread) = match rest {
             None => (None, None),
+            Some(rest) if family == "chat" => chat_parts(rest).ok_or_else(bad)?,
             Some(rest) => {
                 let (d, t) = rest.split_once('/').map_or((rest, None), |(d, t)| (d, Some(t)));
                 if !part(d) || t.is_some_and(|t| !part(t)) {
@@ -98,6 +99,26 @@ impl Address {
     }
 }
 
+/// `chat`'s detail and thread (`agentd/channels/web.md`, "Addresses"):
+/// `dm/<agent>` is the whole detail, and a DM's `/<thread>` parses too so
+/// the adapter can refuse it with the fix; a room is `<room>` or
+/// `<room>/<thread>`, `<thread>` being the root message's id.
+fn chat_parts(rest: &str) -> Option<(Option<String>, Option<String>)> {
+    let part = |p: &str| !p.is_empty() && !p.chars().any(|c| c.is_whitespace() || c.is_control());
+    if let Some(after) = rest.strip_prefix("dm/") {
+        let (agent, thread) = after.split_once('/').map_or((after, None), |(a, t)| (a, Some(t)));
+        if !part(agent) || thread.is_some_and(|t| !part(t)) {
+            return None;
+        }
+        return Some((Some(format!("dm/{agent}")), thread.map(str::to_owned)));
+    }
+    let (d, t) = rest.split_once('/').map_or((rest, None), |(d, t)| (d, Some(t)));
+    if !part(d) || t.is_some_and(|t| !part(t)) {
+        return None;
+    }
+    Some((Some(d.to_owned()), t.map(str::to_owned)))
+}
+
 impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.family)?;
@@ -126,6 +147,10 @@ mod tests {
             ("slack:@me", "slack", Some("@me"), None),
             ("dashboard", "dashboard", None, None),
             ("operator", "operator", None, None),
+            ("chat:dm/pm", "chat", Some("dm/pm"), None),
+            ("chat:dm/pm/9", "chat", Some("dm/pm"), Some("9")),
+            ("chat:daffy", "chat", Some("daffy"), None),
+            ("chat:daffy/398", "chat", Some("daffy"), Some("398")),
         ];
         for (s, family, detail, thread) in cases {
             let a = Address::parse(s).unwrap();

@@ -49,6 +49,8 @@ const FIELDS: &[&str] = &[
     "channels.<family>.*",
     "channels.cli.max_text",
     "channels.cli.follow_buffer",
+    "channels.web.max_text",
+    "channels.web.allow_from",
     "operator.address",
     "operator.slack",
     "hooks.<point>",
@@ -101,9 +103,9 @@ const FIELDS: &[&str] = &[
 ];
 
 /// The channel families a definition can configure (README glossary,
-/// "channel"). `cli` has its own fields; the others belong to adapter
+/// "channel"). `cli` and `web` have their own fields; the others belong to
 /// specs of later milestones and keep their keys as written.
-pub const CHANNEL_FAMILIES: [&str; 4] = ["agent", "cli", "dashboard", "slack"];
+pub const CHANNEL_FAMILIES: [&str; 5] = ["agent", "cli", "dashboard", "slack", "web"];
 
 /// Every field name of `agentd/definition.md`, "Fields", patterns included.
 #[must_use]
@@ -292,16 +294,25 @@ mod tests {
 
     #[test]
     fn looks_up_patterns() {
-        assert_eq!(lookup(&["hooks", "pre_step"]), Lookup::Leaf);
-        assert_eq!(lookup(&["hooks", "pre_stop"]), Lookup::Unknown(None));
-        assert_eq!(lookup(&["channels", "slack"]), Lookup::Table);
-        assert_eq!(lookup(&["channels", "slack", "allow_from"]), Lookup::Leaf);
-        assert_eq!(lookup(&["channels", "slack", "token"]), Lookup::Open);
-        assert_eq!(lookup(&["channels", "cli", "token"]), Lookup::Unknown(None));
+        let cases: &[(&[&str], Lookup)] = &[
+            (&["hooks", "pre_step"], Lookup::Leaf),
+            (&["hooks", "pre_stop"], Lookup::Unknown(None)),
+            (&["channels", "slack"], Lookup::Table),
+            (&["channels", "slack", "allow_from"], Lookup::Leaf),
+            (&["channels", "slack", "token"], Lookup::Open),
+            (&["channels", "web"], Lookup::Table),
+            (&["channels", "web", "max_text"], Lookup::Leaf),
+            (&["channels", "web", "allow_from"], Lookup::Leaf),
+            (&["channels", "web", "token"], Lookup::Open),
+            (&["channels", "cli", "token"], Lookup::Unknown(None)),
+            (&["channels", "irc"], Lookup::Unknown(None)),
+            (&["tools", "bash"], Lookup::Table),
+            (&["thinking"], Lookup::Leaf),
+            (&["reasoning"], Lookup::Leaf),
+        ];
+        for (path, want) in cases {
+            assert_eq!(lookup(path), *want, "{path:?}");
+        }
         assert!(matches!(lookup(&["channels", "cli", "allow_from"]), Lookup::Unknown(Some(_))));
-        assert_eq!(lookup(&["channels", "irc"]), Lookup::Unknown(None));
-        assert_eq!(lookup(&["tools", "bash"]), Lookup::Table);
-        assert_eq!(lookup(&["thinking"]), Lookup::Leaf);
-        assert_eq!(lookup(&["reasoning"]), Lookup::Leaf);
     }
 }

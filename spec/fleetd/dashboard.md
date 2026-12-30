@@ -259,6 +259,8 @@ part of the loop the field changes, not the file that owns it.
 | `channels.<family>.*` | Trigger |
 | `channels.cli.max_text` | Trigger |
 | `channels.cli.follow_buffer` | Trigger |
+| `channels.web.max_text` | Trigger |
+| `channels.web.allow_from` | Trigger |
 | `operator.address` | Trigger |
 | `operator.slack` | Trigger |
 | `hooks.<point>` | Harness |

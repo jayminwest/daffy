@@ -63,8 +63,9 @@ pub(super) async fn verify(
     let Ok(key) = IdemKey::parse(&body.key) else {
         return Json(json!({"happened": false})).into_response();
     };
-    match chat.read(move |db| chat::verify(db, &key)).await {
-        Ok(happened) => Json(json!({"happened": happened})).into_response(),
+    match chat.read(move |db| chat::posted_message(db, &key)).await {
+        Ok(Some(id)) => Json(json!({"happened": true, "id": id})).into_response(),
+        Ok(None) => Json(json!({"happened": false})).into_response(),
         Err(e) => refuse::body(&e),
     }
 }

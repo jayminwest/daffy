@@ -186,9 +186,36 @@ pub struct Channels {
     pub ambient_wake: Option<Duration>,
     /// `[channels.cli]` (`agentd/channels/cli.md`).
     pub cli: CliChannel,
+    /// `[channels.web]` (`agentd/channels/web.md`).
+    pub web: WebChannel,
     /// `[channels.<family>]` of every other family that the file sets.
     #[serde(flatten)]
     pub families: BTreeMap<String, Family>,
+}
+
+impl Channels {
+    /// The `allow_from` list that governs an item of the source family
+    /// `source_family` (`core/inbox.md`): `channels.web.allow_from` for
+    /// `chat` items and the `web` channel (`agentd/channels/web.md`,
+    /// "Addresses"), else the family's table. `None`: no list, so every
+    /// sender is allowed.
+    #[must_use]
+    pub fn allow_from(&self, source_family: &str) -> Option<&[String]> {
+        if matches!(source_family, "chat" | "web") {
+            return Some(&self.web.allow_from);
+        }
+        self.families.get(source_family)?.allow_from.as_deref()
+    }
+}
+
+/// `[channels.web]` (`agentd/channels/web.md`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WebChannel {
+    /// The largest text, in bytes, that `send` accepts.
+    pub max_text: Size,
+    /// Senders that may reach the agent: `operator`, an agent's name, or
+    /// `agents` for every fleet agent.
+    pub allow_from: Vec<String>,
 }
 
 /// `[channels.<family>]` of a family other than `cli`.

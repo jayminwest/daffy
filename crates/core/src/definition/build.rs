@@ -13,7 +13,7 @@ use super::read::Reader;
 use super::{
     Background, Bash, Channels, Children, CliChannel, Codemode, Context, Definition,
     DefinitionSync, Family, FieldError, Files, Hooks, Limits, Loop, Operator, Plugins, Provider,
-    Replication, RequireView, State, Tools, hooks, reasoning,
+    Replication, RequireView, State, Tools, WebChannel, hooks, reasoning,
 };
 use crate::channels::Address;
 use crate::fleet::AgentName;
@@ -381,7 +381,7 @@ fn channels(r: &mut Reader<'_>) -> Channels {
     let send_to = r.list("channels.send_to", &[], "[\"slack:#daffy\"]");
     let send_to = send_to.into_iter().filter(|a| address_ok(r, "channels.send_to", a)).collect();
     let mut families = BTreeMap::new();
-    for fam in super::CHANNEL_FAMILIES.into_iter().filter(|f| *f != "cli") {
+    for fam in super::CHANNEL_FAMILIES.into_iter().filter(|f| !matches!(*f, "cli" | "web")) {
         let Some(t) = r.get(&format!("channels.{fam}")).and_then(Value::as_table).cloned() else {
             continue;
         };
@@ -403,7 +403,18 @@ fn channels(r: &mut Reader<'_>) -> Channels {
             max_text: r.size("channels.cli.max_text", Size(100 * KB)),
             follow_buffer: r.int("channels.cli.follow_buffer", 10_000u32),
         },
+        web: web(r),
         families,
+    }
+}
+
+/// agentd/channels/web.md: `max_text` is 64 KiB by default, the fleet's
+/// `chat.max_text`, and `allow_from` the operator and every fleet agent.
+fn web(r: &mut Reader<'_>) -> WebChannel {
+    const DEFAULT: [&str; 2] = ["operator", crate::inbox::AGENTS];
+    WebChannel {
+        max_text: r.size("channels.web.max_text", Size(64 * KB)),
+        allow_from: r.list("channels.web.allow_from", &DEFAULT, "[\"operator\", \"agents\"]"),
     }
 }
 

@@ -196,20 +196,17 @@ impl Router {
             parsed
         };
         permit_send(Kind::of(&self.agent), &address.to_string()).map_err(ChannelError::Refused)?;
-        let family = address.family();
+        let family = address.family().to_owned();
         let link =
             subagent::links(lock(&self.store)?.db(), &self.agent)?.contains(&address.to_string());
-        if !link && !config.enabled.iter().any(|f| f == family) {
+        let adapter = self.adapters.values().find(|a| a.address_family() == family).cloned();
+        let enabled_family = adapter.as_ref().map_or(family.as_str(), |a| a.family());
+        if !link && !config.enabled.iter().any(|f| f == enabled_family) {
             let enabled = config.enabled.join(", ");
-            return Err(ChannelError::NotEnabled { family: family.to_owned(), enabled });
+            return Err(ChannelError::NotEnabled { family: enabled_family.to_owned(), enabled });
         }
-        match self.adapters.get(family) {
-            Some(adapter) => Ok((adapter.clone(), address)),
-            None => Err(ChannelError::NoAdapter {
-                family: family.to_owned(),
-                adapters: self.families(),
-            }),
-        }
+        let adapters = self.families();
+        adapter.map(|a| (a, address)).ok_or(ChannelError::NoAdapter { family, adapters })
     }
 
     /// The list of the "no operator address" error: each enabled family
@@ -261,11 +258,11 @@ impl Router {
         let (adapter, address) = self.resolve(to)?;
         let max = adapter.max_text();
         if text.len() > max {
-            let family = address.family().to_owned();
+            let family = adapter.family().to_owned();
             return Err(ChannelError::TooLong { family, len: text.len(), max });
         }
         if !files.is_empty() && !adapter.files() {
-            return Err(ChannelError::NoFiles { family: address.family().to_owned() });
+            return Err(ChannelError::NoFiles { family: adapter.family().to_owned() });
         }
         let msg = Outgoing { text: text.to_owned(), files: attachments(files)? };
         let id = adapter.send(&address, &msg, &self.key(step_id)).map_err(adapter_error)?;
@@ -342,9 +339,11 @@ fn lock(store: &Mutex<Store>) -> Result<MutexGuard<'_, Store>, LogError> {
     store.lock().map_err(|_| LogError::Storage { detail: "the store lock is poisoned".into() })
 }
 
-/// SQL: whether the `source` column is in a channel family.
+/// SQL: whether the `source` column is in a channel family. The `web`
+/// adapter's addresses are `chat:<room>` (`agentd/channels/web.md`).
 fn channel_family_sql() -> String {
-    let list: Vec<String> = CHANNEL_FAMILIES.iter().map(|f| format!("'{f}'")).collect();
+    let mut list: Vec<String> = CHANNEL_FAMILIES.iter().map(|f| format!("'{f}'")).collect();
+    list.push("'chat'".to_owned());
     format!("substr(source, 1, instr(source || ':', ':') - 1) IN ({})", list.join(", "))
 }
 

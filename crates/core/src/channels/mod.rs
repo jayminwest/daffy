@@ -117,6 +117,13 @@ pub trait Channel: Send + Sync {
     /// The family this adapter serves, for example `cli`.
     fn family(&self) -> &'static str;
 
+    /// The family of the addresses this adapter serves, when it differs
+    /// from [`Channel::family`]: `web` serves the `chat` addresses
+    /// (`agentd/channels/web.md`, "Addresses"). Default: [`Channel::family`].
+    fn address_family(&self) -> &'static str {
+        self.family()
+    }
+
     /// Starts the inbound side, which calls `inbox` for each message.
     ///
     /// # Errors
