@@ -254,7 +254,7 @@ without NixOS's `PATH`, so `remote::Ssh` puts `/run/wrappers/bin` and
 `/run/current-system/sw/bin` first in every VM command. Each test is one function with a stable name
 (`--list`, `--only <name,...>`), text output or `--json`, exit 1 on a
 failure. Tiers: read-only by default; `--write` adds the tests that post
-(notify, model calls, Slack, where the operator posts the message the
+(notify, model calls, where the operator posts the message the
 test prints); `--destructive` adds the kill switch (always turned off
 again), a restore of agent-2, a pause and hold of daffy-pm with a child
 (`child-cascade`) and `--deploy <sha12>` with a reboot. Every
@@ -697,21 +697,15 @@ Every core module builds on these. Reuse them; do not add parallel types.
   (`U0123` of `U0123 (Sam)`); `inbox::AGENTS` (`agents`) matches an item
   whose `meta.agent` is set (by an adapter, from fleetd's data).
 
-- `slack` (`agentd/channels/slack.md`, `fleetd/slack.md`): the pure rules
-  of both sides. `verify_signature`/`sign` (HMAC-SHA256 over `sha2`, 5 min
-  skew), `route(event, bot, in_thread)` ("Addressed": `Own`, `Skip`,
-  `Deliver(Addressed)`; a top-level message for no one is `Ambient`),
-  `manifest`/`authorize_url`/`redirect_url`,
-  `item(event, agents, names) -> InboxItem` and `meta_schema`. `tables`:
-  the feature's `SCHEMA` (`slack_config`, `slack_apps`,
-  `slack_seen`, `slack_threads`, `slack_links`, `slack_installs`) and its
-  reads and writes; `receive` is
-  step 5 of "Event requests" in one transaction. No bot token is ever
-  written. The queue left this module (`fleet::inbound`, below).
+- `slack` (removed in Release 2, daffy-bfd5d8; `fleetd/chat.md`, "Port
+  8001 and the two releases"): Slack's pure rules (`verify_signature`,
+  `route`, `manifest`, `item`) and its tables (`slack_config`, `slack_apps`,
+  `slack_seen`, `slack_threads`, `slack_links`, `slack_installs`) are
+  deleted; web chat (`fleet::chat`, below) replaces them.
 - `fleet::inbound` (`fleetd/chat.md`, "Inbound queue"): the queue on its own,
   not Slack's (daffy-4d0fb9). `enqueue`, `pending`, `ack` scoped to the
   agent, `depth`, its `SCHEMA` (`inbound`: `kind` is the item's family,
-  `chat`, `dashboard`, `procedure`, `slack` in Release 1), its wire types
+  `chat`, `dashboard`, `procedure`; `slack` was removed in Release 2), its wire types
   (`Item`, `Batch`, `Ack`), and `answered`, the error text of a poll or ack
   that came back with a status (the exe.dev integration proxy's for 502,
   503 and 504, fleetd's own otherwise).
@@ -727,8 +721,9 @@ Every core module builds on these. Reuse them; do not add parallel types.
   `sweep` of the blobs no live message names) and `messages(conv, thread,
   before, limit)`. Pure: `route`/`room_delivery` (self-delivery suppression,
   `Mention`/`Broadcast`/`Thread`/`Ambient`, `Ambient` -> `Defer`, S3),
-  `check_attachments` (10 files, 20 MB), `tolerates_legacy_slack` and
-  `public_port_routes` (O13). The `ui` for `/chat/*` is the dashboard's
+  `check_attachments` (10 files, 20 MB) and
+  `public_port_routes` (O13). Release 1's `tolerates_legacy_slack` is gone
+  in Release 2. The `ui` for `/chat/*` is the dashboard's
   (`features/dashboard/chat/`, above).
 - `fleet::dashboard_channel` (`fleetd/dashboard.md`, "The dashboard
   channel"): the `dashboard` family's rules for both sides. `send(db,
@@ -808,8 +803,9 @@ Every core module builds on these. Reuse them; do not add parallel types.
 - `compaction` (`spec/core/compaction.md`): `identity(def, slack_bot)`
   (with a spawn tool enabled, it ends with the A18 "Choosing a kind"
   text and the A21/A22 caps),
-  `prefix(def, version, registry, slack_bot)` (agentd re-renders the
-  identity at a boundary once `SlackChannel::bot()` learns its id) and `run_direct(store, Direct, prefix, stderr)`
+  `prefix(def, version, registry, slack_bot)` (the legacy `slack_bot`
+  input goes with Slack in Release 2, daffy-bfd5d8; agentd re-renders the
+  identity at a boundary when a channel learns its bot identity) and `run_direct(store, Direct, prefix, stderr)`
   (`Init` from `agentd init` after `state::init`; `Emergency` with its
   handoff). `trigger`: `should_compact` (ModelSwitch, Operator, Threshold;
   after a compaction that left the context over `compact_at`, Threshold
@@ -964,8 +960,7 @@ Every core module builds on these. Reuse them; do not add parallel types.
   `latest`/`get`/`list`, and `check(db, name, text, &Rules)`: the save
   checks (`maxFile`, `procedure::parse`, meta `name`, `vm.size` in
   `sizes`, `limits.timeout` within `maxTimeout`, each named agent in
-  `agents`, each `trigger.slack` agent with a `registered` row in
-  `slack_apps`, and `procedure::check_script`: the file compiles in
+  `agents`, and `procedure::check_script`: the file compiles in
   `QuickJS` as a module with a default export, none of it run; field
   `script`), every error a `MetaError`. fleetd never edits the text.
   `remove` (`rm`: `deleted_at`, `ProcedureDeleted`; `Busy`, `conflict`,
@@ -1345,34 +1340,10 @@ module adds its own line.
   with `Config::of(data, binary, operator_uid)`; the loop calls `load(def)` at each
   boundary and `committed()` after each commit to wake `follow` streams
   (else they poll every `POLL`).
-- `channels::slack` (`agentd/channels/slack.md`): `SlackChannel`. Slack
-  calls go to `Config.slack_url` (`https://slack-<agent>.int.exe.xyz`, the
-  integration adds the token; `web.rs`: form posts, 404 = no integration,
-  429 retried after `Retry-After` up to 3 times). `send` resolves
-  `#name`/`@U…`, checks the operator is a member (cached 60 s), posts with
-  the key in `metadata`; `verify` reads `conversations.history`/`replies`
-  from 1 min before `started`. The trait is sync: each call runs its
-  future on a scoped thread with `Handle::block_on`, so it works from a
-  tool thread and from recovery inside `block_on`. `start` spawns
-  `inbound::run`: `auth.test` until it gives `bot()` (no item needed),
-  long-poll `<fleetd>/v1/inbound`, `users.info` names
-  (1 h), receive on a blocking thread, then ack; backoff 1 s to 60 s and
-  `Downtime` → `channel_down` through `Config.alert`. Startup step 8
-  (`channels()`) adds it to the router (fleetd URL from `--fleetd`; `slack`
-  enabled without it exits 2 there; `Options.slack` replaces `slack_url`,
-  so tests reach a fake or a closed port, never DNS); the loop calls
-  `load(def)` at each boundary, which never stops the inbound task:
-  startup step 15 starts it for every agent with `--fleetd` (not a
-  child) whatever `channels.enabled` says, because the queue carries
-  `procedure` notices too (daffy-fe3145). The task serves the kinds of
-  the queue: `chat` items through `chat::item`, `slack` items through
-  `slack::item`, `dashboard` items through
-  `fleet::dashboard_channel::item`, `procedure` items through
-  `fleet::procedures::notify::item`; an item of another kind is acked
-  unread. `channel_down` names the first queue family enabled, none if
-  neither is. `auth.test` waits while `slack` is not enabled. From
-  daffy-4d0fb9 the task is `channels::inbound`, shared by the adapters that
-  receive through fleetd (`fleetd/chat.md`, "Inbound queue").
+- `channels::slack` (removed in Release 2, daffy-bfd5d8; `fleetd/chat.md`,
+  "Port 8001 and the two releases"): `SlackChannel` is deleted; web chat
+  (`channels::web`, below) replaces it. The shared inbound task it once
+  hosted is `channels::inbound` (daffy-4d0fb9).
 - `channels::web` (`agentd/channels/web.md`): `WebChatChannel`. Addresses
   are `chat:dm/<agent>`, `chat:<room>` and `chat:<room>/<thread>`, and
   `operator` is `chat:dm/<this agent>`. `send` uploads each file to
@@ -1382,11 +1353,10 @@ module adds its own line.
   the VM holds no credential. `start` uses the shared inbound task, which
   downloads each attachment to `<data>/chat-in/<msg>/` before
   `inbox::receive`, so `read` in the same wake finds it, and acks after the
-  commit. `files()` is true. Release 1 tolerates legacy `slack` fields
-  (`tolerates_legacy_slack`).
+  commit. `files()` is true. Release 2 dropped the legacy `slack` fields.
 - `channels::dashboard` (`fleetd/dashboard.md`): `DashboardChannel` over
-  the `SlackChannel`, whose inbound task it starts (`SlackChannel::inbound`;
-  no `--fleetd` exits 2 at step 8 as for `slack`). `send` is a no-op that
+  the shared inbound task (`channels::inbound`; no `--fleetd` exits 2 at
+  step 8). `send` is a no-op that
   returns the idempotency key as `SentId`; `verify` is `NotHappened`, so
   recovery reruns it (policy rerun). It does not run the contract suite:
   its medium is the agent's own log.
@@ -1636,7 +1606,7 @@ module adds its own line.
   `/var/lib/fleetd`), `--listen` (`0.0.0.0:8000`), `--public-listen`
   (`0.0.0.0:8001`), `--operator <user>` (the socket's one peer uid;
   default fleetd's own), and `Settings`: `--public-url` (default
-  `https://<hostname>.exe.xyz`), `--slack-url`, `--exe-api-url`,
+  `https://<hostname>.exe.xyz`), `--exe-api-url`,
   `--upstream` (the `llm` integration's `/openrouter/v1/messages`),
   `--replica-wait` (`5s`), `--vm-poll` (`60s`), `--silent-after` (`90s`),
   `--alert-quiet` (`10m`), `--notify-url` (the `notify` integration),
@@ -2047,19 +2017,12 @@ module adds its own line.
   its error fails the op; all: each row has its `error`), `tools_list`,
   `tools_grants`, `tools_grant`, `tools_revoke`, `tools_calls`, by
   `operator`, over `gateway::admin`.
-- `features/slack/` (`fleetd/slack.md`): public `POST /slack/events/{agent}`
-  (`events.rs`: challenge during create, app row, signature, then
-  `tables::receive`; a DB error is 500 so Slack retries) and `GET
-  /slack/oauth` (`install.rs`); ops `slack_config_token`,
-  `slack_add` (steps 1-3, answers the link), `slack_wait` (until the
-  install ends; `timeout`), `slack_status`. `api.rs` is the three Slack
-  methods fleetd calls. Install links and outcomes are rows
-  (`slack_links`, `slack_installs`), so they survive a restart; a watch
-  wakes `slack_wait` after each outcome is stored. The bot token lives only between `oauth.v2.access` and `ExeApi::exec`. 10 bad
-  signatures in 10 min raise `slack_bad_signature` (once per crossing).
-  The two `/v1/inbound` routes left this feature for `features/inbound/`,
-  and its `SCHEMA` lost `inbound` (daffy-4d0fb9). Release 2 deletes the
-  whole feature (`fleetd/chat.md`, "Port 8001 and the two releases").
+- `features/slack/` (removed in Release 2, daffy-bfd5d8; `fleetd/chat.md`,
+  "Port 8001 and the two releases"): the `POST /slack/events/{agent}` and
+  `GET /slack/oauth` routes, the `slack_*` ops and the Slack tables
+  (`slack_config`, `slack_apps`, `slack_seen`, `slack_threads`,
+  `slack_links`, `slack_installs`) are deleted. The public listener on port
+  8001 serves `POST /proc/<name>` only.
 - `features/inbound/` (`fleetd/chat.md`, "Inbound queue"): the queue's own
   feature, not Slack's (daffy-4d0fb9): agent routes `GET /v1/inbound?wait`
   (`Fleet::queued()`, a `Notify` every enqueuing feature wakes) and `POST
@@ -2130,7 +2093,7 @@ module adds its own line.
   Ops `proc_run`, `proc_cancel`; `redo.rs`: `proc_resume`, `proc_fork`
   (`fleet::procedures::{resume, fork}`, then a wake). `start_run(fleet, procedure, trigger,
   actor, input, depth)` is the one entry of every trigger (schedule,
-  events, Slack, the agent tool and the URL call it too). `schedule.rs`:
+  events, the agent tool and the URL call it too). `schedule.rs`:
   its own `FEATURE` (table `schedule_state`) and, with `proc.enable`, a
   look every 15 s: `schedule::due`, `mark` each entry, then `start_run`
   (trigger `schedule`, by `fleetd`); marked first, so a crash loses a
@@ -2168,11 +2131,10 @@ module adds its own line.
   written in that transaction; `features/supervision/push.rs` sends it
   with the alert rows (`alerts::next` walks both kinds; quiet key
   `proc:<name>` + status in `alert_pushes`), so it is retried and
-  survives a restart (daffy-c785a4). `slack(fleet, tx, (agent, bot),
-  event)` is called by `features/slack/events.rs` in the `slack_seen`
-  transaction. Ops `proc_token_add`, `proc_token_ls`, `proc_token_rm`.
+  survives a restart (daffy-c785a4). Ops `proc_token_add`, `proc_token_ls`,
+  `proc_token_rm`.
   The core's `queue_in(tx, …)` is the queue's one check inside a caller's
-  transaction; fleet and Slack triggers use it so a row and its runs
+  transaction; every trigger uses it so a row and its runs
   commit together. agentd reads family `procedure` with
   `notify::item` in its inbound task.
 
@@ -2210,9 +2172,7 @@ Each feature is one module and touches no other feature's files.
   fleetd's socket (`--fleet`, default `/var/lib/fleetd`; no answer is
   `fleetd_down`, exit 9), for every command that runs on the fleet VM.
   `def.rs` is `daffy def`, `replica.rs` `daffy restore` and `daffy replica
-  rebuild`, `slack.rs` `daffy slack` (`add` asks `slack_add`, prints the
-  link on stderr, then waits on `slack_wait` with a 31 min answer
-  timeout), `supervise.rs` `daffy fleet` (one op per command), `tools.rs`
+  rebuild`, `supervise.rs` `daffy fleet` (one op per command), `tools.rs`
   `daffy tools` (one `tools_*` op per command; `backend add` and `refresh`
   wait 10 min for fleetd), `files.rs`
   `daffy files` (no socket: `core::files` on this VM's disk). Contract:

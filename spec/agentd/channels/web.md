@@ -19,7 +19,7 @@ the source VM (`fleetd/auth.md`, "Caller").
 | `chat:<room>` | a room's top-level feed | an item of the room that is not in a thread |
 | `chat:<room>/<thread>` | a thread in a room; `<thread>` is the root message's id | an item in that thread |
 
-- A DM has no threads in Release 1: `ChatRoute`'s thread page is a room's
+- A DM has no threads: `ChatRoute`'s thread page is a room's
   (`fleetd/chat.md`, "/chat/* pages"). `chat:dm/<agent>/<thread>` gives
   `Error`: `a DM has no threads. Send to chat:dm/<agent>.`
 - A room name is a slug, `[a-z0-9-]+`. An agent that is not a member of the
@@ -84,10 +84,9 @@ POST /v1/inbound/ack {ids}        → 200
    fleetd sends the item again, and the dedupe key drops it. A second
    download of the same item writes the same paths again.
 
-An item whose `kind` is none of `chat`, `procedure`, `dashboard` and `slack`
-(`slack` in Release 1 only) is acked
-without a `receive`: this binary cannot build it, and an item left in the
-queue comes back at once on every poll.
+An item whose `kind` is none of `chat`, `procedure` and `dashboard` is
+acked without a `receive`: this binary cannot build it, and an item left in
+the queue comes back at once on every poll.
 
 On a transport error or 5xx: retry with backoff, 1 s doubled, ceiling 60 s.
 The error names what answered: fleetd for its own status, and the exe.dev
@@ -175,9 +174,9 @@ operator and `agents`.
 question "did this key commit in `fleet.db`?", which is the same answer the
 browser's form gets (`fleetd/chat.md`, "IdemKey").
 
-`max_text` is `channels.web.max_text`. In Release 1 there is no such field
-("Config"), and the limit is 64 KiB, the fleet's `daffy.fleet.chatMaxText`,
-so the adapter and fleetd refuse the same text.
+`max_text` is `channels.web.max_text` (default `64KB`), the same limit
+fleetd uses (`daffy.fleet.chatMaxText`), so the adapter and fleetd refuse
+the same text.
 
 ### Visibility (P12)
 
@@ -186,23 +185,15 @@ The adapter checks no membership: every conversation is in the operator's
 another agent's DM only if it is in `channels.send_to` or was delivered an
 item from it, and the operator reads that DM like any other.
 
-### Release 1 legacy Slack tolerance
+### Slack removal (Release 2)
 
-The cutover is expand-then-contract (`fleetd/chat.md`, "Port 8001 and the two
-releases"; O13):
-
-- **Release 1** (`tolerates_legacy_slack(Expand)`): a definition with
-  `channels.enabled = ["slack"]`, `operator.slack` or `channels.slack.*` still
-  parses and still runs, and one agent may enable both `slack` and `web`
-  while the operator migrates it. Nothing about `web` needs Slack to be gone.
-- A Slack item and a chat item are different sources with different dedupe
-  keys, so nothing is deduped across them: an agent in both receives both
-  until its Slack app is removed.
-- **Release 2**: `slack` and `operator.slack` leave the schema
-  (`agentd/definition.md`, "Fields"), and a definition that still names them
-  fails at load with `slack is gone: daffy's web chat replaced it. Send to
-  chat:dm/<agent> instead of operator.slack, and remove "slack" from
-  channels.enabled.` The `slack` adapter is deleted with the rest of Slack.
+The cutover was expand-then-contract (`fleetd/chat.md`, "Port 8001 and the
+two releases"; O13). Release 2 is now implemented: `slack` and
+`operator.slack` left the schema (`agentd/definition.md`, "Fields"), and a
+definition that still names them fails at load with `slack is gone: daffy's
+web chat replaced it. Send to chat:dm/<agent> instead of operator.slack,
+and remove "slack" from channels.enabled.` The `slack` adapter is deleted
+with the rest of Slack.
 
 ## Functions
 
@@ -246,7 +237,7 @@ releases"; O13):
 | Crash after fleetd stored the message, before `step_completed` | Recovery calls `verify`, which finds the key: `Ok, verified: true`. |
 | A text over `max_text` | `Error` with the limit, and nothing is posted. |
 | A DM address with a thread | `Error`: `a DM has no threads. Send to chat:dm/<agent>.` |
-| Release 2 with `slack` in the definition | The definition fails at load with the text of "Release 1 legacy Slack tolerance". Nothing else starts. |
+| A definition that names `slack` | The definition fails at load with the text of "Slack removal (Release 2)". Nothing else starts. |
 
 ## Tests
 
@@ -283,19 +274,16 @@ fake chat API. Then:
 - Given a 503 from the integration proxy on the poll, then after
   `channels.down_alert` the `channel_down` text names the proxy and keeps its
   body.
-- Given Release 1 and a definition that enables `slack` and `web`, then both
-  adapters start, and a Slack item and a chat item are two items.
-- Given Release 2 and a definition with `operator.slack`, then the load fails
+- Given a definition with `operator.slack`, then the load fails with the text
+  naming `chat:dm/<agent>`.
   with the text naming `chat:dm/<agent>`.
 
 ## Config
 
-No definition fields in Release 1. `channels.web.max_text` (default `64KB`)
-and `channels.web.allow_from` (default: the operator and `agents`) land with
-the adapter's schema, in `agentd/definition.md`, "Fields" and
-`crates/core/src/definition/schema.rs` (`CHANNEL_FAMILIES`, `FIELDS`), in the
-same change (`daffy-69f1a0`). Until then the adapter uses 64 KiB and the
-default `allow_from` above.
+`channels.web.max_text` (default `64KB`) and `channels.web.allow_from`
+(default: the operator and `agents`) are the adapter's fields in
+`agentd/definition.md`, "Fields" (`crates/core/src/definition/schema.rs`,
+`CHANNEL_FAMILIES`, `FIELDS`).
 
 ## Not in scope
 
@@ -305,4 +293,4 @@ default `allow_from` above.
   presence, and read receipts for agents.
 - Threads in a DM (Release 1 has room threads only).
 - Notices off the web UI: `fleetd/chat.md`, "`/chat/*` pages".
-- Slack, after Release 2: `fleetd/chat.md`, "Port 8001 and the two releases".
+- Slack: removed in Release 2 (`fleetd/chat.md`, "Port 8001 and the two releases").

@@ -72,7 +72,7 @@ that an agent could need to change.
 Errors: an error that the model sees names the fix. If the valid values are
 known, the error lists them. A missing setting fails with an error, not a
 silent default. Example: `no operator address. Send to one of: cli,
-slack:#daffy`.
+chat:dm/pm`.
 
 The same rule applies to every error that a person or an agent reads:
 stderr, exit messages, CLI output, alerts. Each one says what failed, the
@@ -139,13 +139,13 @@ Use these words exactly. Do not introduce synonyms in code or docs.
 | pass | one VM's part of a run: the script from its top, the journal answering what earlier passes did. A resume is a new pass. |
 | journal | a run's calls in order, kept in fleetd: each `agent()`, `step()` and `execute()` with its args and its result (K3). |
 | run call | one entry of a journal, numbered `n`. An agent call's executions each have a log of their own, `run-<id>/c<n>-<k>` (`run-<id>/e<epoch>-c<n>-<k>` from epoch 2). |
-| trigger | what starts a run: manual, schedule, agent, url or fleet (K9). `slack` goes with Slack in Release 2 of `pl-112b69`. |
+| trigger | what starts a run: manual, schedule, agent, url or fleet (K9). |
 | trigger URL | PROPOSED pending Q9: `POST /proc/<name>` on fleetd's public port, with a token of the procedure (K14). |
 | inbox | The single queue of items for an agent. Every input arrives here. |
 | inbox item | One input: a message, a timer firing, a background tool result, a system notice. |
-| channel | An adapter that connects an agent to one medium for messages: `cli`, `web`, `dashboard`, and `slack` in Release 1 (`pl-112b69`). Slack's own channels are "Slack conversations". |
+| channel | An adapter that connects an agent to one medium for messages: `cli`, `web`, `dashboard`. |
 | address | Where `send` delivers a message: `<family>` or `<family>:<detail>`, or `operator`. |
-| source | Where an inbox item or event came from, for example `slack:#daffy`, `dashboard`, `agent:pm`, `timer`. Also the reply address. |
+| source | Where an inbox item or event came from, for example `chat:dm/pm`, `dashboard`, `agent:pm`, `timer`. Also the reply address. |
 | sender | Who wrote an inbox item, set by the channel adapter from the medium. Several senders can share one source. |
 | wake_policy | Decides `wake`, `defer` or `drop` for an inbox item. MVP: per row for `system` items (`core/inbox.md`), `wake` for all others. |
 | alert | A message to the operator about a fault: an `alert_raised` event, a `system` item and a line on agentd's stderr. From M3, fleetd also sends it to the operator (`core/log.md`, "Alerts"). |

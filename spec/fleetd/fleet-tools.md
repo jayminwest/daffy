@@ -104,7 +104,7 @@ Never in an answer:
 |---|---|
 | definitions (TOML), hooks, identity text | the operator's; only version numbers (`running`, `latest`) |
 | log contents: events, inbox items, messages, `state.md`, archive, tool outputs, scripts | another agent's work and its senders' words; R4's log access is a later step |
-| secrets and endpoints: Slack app secrets, integration URLs, backend URLs other than `fleet`, the exe.dev token | invariant 5 of `fleetd/supervision.md` |
+| secrets and endpoints: integration secrets, integration URLs, backend URLs other than `fleet`, the exe.dev token | invariant 5 of `fleetd/supervision.md` |
 | `login_refused` rows, dashboard users' emails | an actor `dashboard:<email>` is shown as `dashboard`; `alert_acks.by` too |
 | journal lines beyond what an alert's text already holds | `probe_unit` output stays in fleetd |
 

@@ -184,11 +184,6 @@ pub fn item_source(e: &Event) -> (&str, &str) {
     (e.payload["source"].as_str().unwrap_or(""), e.payload["sender"].as_str().unwrap_or(""))
 }
 
-/// An item's `dedupe_key`: one per Slack message (`<conversation>:<ts>`).
-pub fn dedupe_key(e: &Event) -> &str {
-    e.payload["dedupe_key"].as_str().unwrap_or("")
-}
-
 /// How the first `send` step to `to` ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Send {
@@ -222,11 +217,6 @@ pub fn send_to_any(events: &[Event], to: &[&str]) -> Send {
         .map_or(Send::Running, |e| Send::Done(e.payload["outcome"].as_str().unwrap_or("").into()))
 }
 
-/// The conversation and thread of `slack:<C>/<ts>`.
-pub fn slack_thread(source: &str) -> Option<(&str, &str)> {
-    source.strip_prefix("slack:")?.split_once('/')
-}
-
 /// Model steps in `events` and their summed `cache_read_tokens`.
 pub fn model_cache(events: &[Event]) -> (u64, u64) {
     events
@@ -235,18 +225,6 @@ pub fn model_cache(events: &[Event]) -> (u64, u64) {
         .fold((0, 0), |(n, read), e| {
             (n + 1, read + e.payload["output"]["usage"]["cache_read_tokens"].as_u64().unwrap_or(0))
         })
-}
-
-/// Each agent's bot user id from `daffy slack status --json`.
-pub fn bots(data: &Value) -> BTreeMap<String, String> {
-    data["apps"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|a| {
-            Some((a["agent"].as_str()?.to_owned(), a["bot_user_id"].as_str()?.to_owned()))
-        })
-        .collect()
 }
 
 /// The view of `agent` in `daffy fleet status --json`.
@@ -319,8 +297,6 @@ pub fn clip(s: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
     use crate::live::remote::quote;
 
@@ -341,9 +317,6 @@ mod tests {
         assert_eq!(curl_status("{\"a\":1}\n200"), ("{\"a\":1}", 200));
         assert_eq!(curl_status("\n404"), ("", 404));
         assert_eq!(curl_status("line1\nline2\n000\n"), ("line1\nline2", 0));
-        assert_eq!(slack_thread("slack:C0AB/1712.33"), Some(("C0AB", "1712.33")));
-        assert_eq!(slack_thread("operator"), None);
-        assert_eq!(bots(&json!({"apps": [{"agent": "a", "bot_user_id": "B1"}, {"agent": "b", "bot_user_id": null}]})).len(), 1);
         assert_eq!(quote("agent-1"), "agent-1");
         assert_eq!(quote("it's x"), r"'it'\''s x'");
         assert_eq!(quote(""), "''");

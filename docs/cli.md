@@ -15,7 +15,7 @@ Daffy binary is `spec/cli.md`; the `daffy` commands are in
 | `-q, --quiet` | Silence progress and confirmations. Never silences errors or a command's main output |
 | `--verbose` | Extra diagnostics on stderr |
 | `--data <dir>` | The agent's data directory. Default `/var/lib/daffy` if that directory exists (an agent VM), else `~/.daffy`. The socket is `<dir>/agentd.sock` |
-| `--fleet <dir>` | fleetd's data directory, for `daffy def`, `daffy proc`, `daffy fleet`, `daffy slack` and `daffy tools`. Default `/var/lib/fleetd`. The socket is `<dir>/fleetd.sock` |
+| `--fleet <dir>` | fleetd's data directory, for `daffy def`, `daffy proc`, `daffy fleet` and `daffy tools`. Default `/var/lib/fleetd`. The socket is `<dir>/fleetd.sock` |
 
 No arguments prints help. Unknown commands and flags are usage errors with
 a "did you mean" suggestion.
@@ -148,20 +148,6 @@ Run these on the fleet VM (`spec/agentd/replication.md`, "Restore" and
 | `daffy replica rebuild <agent>` | replaces a corrupt replica with an empty one of the same epoch; the agent sends its whole log again. Prints `epoch <n>: the replica is empty; <agent> sends its log again` | `{agent, epoch}` |
 
 An agent without a replica exits 3.
-
-### Slack (`daffy slack`)
-
-Run these on the fleet VM (`spec/fleetd/slack.md`, "Commands").
-
-| Command | Does | `--json` data |
-|---|---|---|
-| `daffy slack config-token` | reads the Slack configuration refresh token from stdin (not shown at a terminal), checks it with one rotation and stores the next one. Prints nothing | `{}` |
-| `daffy slack add <agent> [--name <n>]` | makes the agent's Slack app, prints the install link on stderr (also with `--quiet`/`--json`), waits for the click, registers the bot token in exe.dev as `slack-<agent>` and prints `slack-<agent> registered. Invite @<n> …`. A registered agent prints that at once | `{agent, message}` |
-| `daffy slack status` | one line per agent: `<agent>  <app id>  <state>  bot <id>  last event <time>  queue <n>  bad signatures <n>` | `{apps}` |
-
-An agent not in fleetd exits 3; a used configuration token exits 1 and says
-how to make a new one; no click in 30 min exits 10. The app is kept: the
-next `add` prints a new link.
 
 ### Fleet (`daffy fleet`)
 
@@ -328,8 +314,8 @@ with one envelope line with `success: false`.
 | 4 | conflict | The thing exists or is in the wrong state (`already paused`, `not paused`, `compact --emergency` on an agent that is not paused) |
 | 5 | invalid | Input was understood but rejected |
 | 8 | agentd_down | agentd is not running, or did not answer. The hint names the socket and `agentd --data <dir>` |
-| 9 | fleetd_down | fleetd is not running, or did not answer (`daffy def`, `daffy proc`, `daffy fleet`, `daffy slack`, `daffy tools`). The hint names the socket and `--fleet <dir>` |
-| 10 | timeout | A wait ended with nothing done: `daffy slack add` after 30 min with no click |
+| 9 | fleetd_down | fleetd is not running, or did not answer (`daffy def`, `daffy proc`, `daffy fleet`, `daffy tools`). The hint names the socket and `--fleet <dir>` |
+| 10 | timeout | A wait ended with nothing done |
 
 Add a code only when a caller needs to tell the failure apart from the
 others. Never renumber.

@@ -23,7 +23,6 @@ mod primitives;
 mod procs;
 mod quiz;
 mod shell;
-mod slack;
 mod token;
 mod tool_exec;
 
@@ -238,10 +237,10 @@ fn list_names_every_test() {
 
 fn log_data() -> serde_json::Value {
     json!({"events": [
-        {"seq": 10, "kind": "inbox_received", "payload": {"source": "slack:C1/100.1", "sender": "U9 (operator)", "body": "hi N1"}},
+        {"seq": 10, "kind": "inbox_received", "payload": {"source": "chat:dm/pm", "sender": "operator", "body": "hi N1"}},
         {"seq": 11, "kind": "step_started", "step_id": 11, "payload": {"kind": {"type": "model"}, "input": {}}},
         {"seq": 12, "kind": "step_completed", "step_id": 11, "payload": {"outcome": "ok", "output": {"type": "model", "usage": {"cache_read_tokens": 0}}}},
-        {"seq": 13, "kind": "step_started", "step_id": 13, "payload": {"kind": {"type": "tool", "name": "send"}, "input": {"to": "slack:C1/100.1", "text": "N1"}}},
+        {"seq": 13, "kind": "step_started", "step_id": 13, "payload": {"kind": {"type": "tool", "name": "send"}, "input": {"to": "chat:dm/pm", "text": "N1"}}},
         {"seq": 14, "kind": "step_completed", "step_id": 13, "payload": {"outcome": "ok", "output": {"type": "tool"}}},
         {"seq": 15, "kind": "step_completed", "step_id": 11, "payload": {"outcome": "ok", "output": {"type": "model", "usage": {"cache_read_tokens": 700}}}}
     ]})
@@ -253,9 +252,9 @@ fn log_readers_match_items_sends_and_cache() {
     assert_eq!(ev.len(), 6);
     let items = parse::items_with(&ev, "N1");
     assert_eq!(items.len(), 1);
-    assert_eq!(parse::item_source(items[0]), ("slack:C1/100.1", "U9 (operator)"));
-    assert_eq!(parse::send_to(&ev, "slack:C1/100.1"), Send::Done("ok".into()));
-    assert_eq!(parse::send_to(&ev[..4], "slack:C1/100.1"), Send::Running);
+    assert_eq!(parse::item_source(items[0]), ("chat:dm/pm", "operator"));
+    assert_eq!(parse::send_to(&ev, "chat:dm/pm"), Send::Done("ok".into()));
+    assert_eq!(parse::send_to(&ev[..4], "chat:dm/pm"), Send::Running);
     assert_eq!(parse::send_to(&ev, "operator"), Send::None);
     assert_eq!(parse::model_cache(&ev), (2, 700));
 }
@@ -364,10 +363,10 @@ fn public_port_wants_404_on_v1_and_fleetd_behind_it() {
     let o = opts();
     let pass = Fake::default().on("local", "/v1/definition", &[ok("\n404")]).on(
         "local",
-        "/slack/oauth",
-        &[ok("\n400")],
+        "/proc/vm-live-probe",
+        &[ok("\n405")],
     );
-    assert!(read::public_port(&ctx(&pass, &o)).unwrap().contains("/slack/oauth 400"));
+    assert!(read::public_port(&ctx(&pass, &o)).unwrap().contains("GET /proc/<name> 405"));
     let open = Fake::default().on("local", "/v1/definition", &[ok("{}\n401")]);
     assert!(
         read::public_port(&ctx(&open, &o)).unwrap_err().detail.contains("answered 401, not 404")
@@ -454,14 +453,6 @@ fn deploy_needs_a_build() {
     let o = opts();
     assert!(destructive::deploy(&ctx(&fake, &o)).unwrap_err().skip);
     assert!(fake.calls.borrow().is_empty());
-}
-
-#[test]
-fn slack_tests_skip_without_a_conversation() {
-    let fake = Fake::default();
-    let o = opts();
-    assert!(write::slack_mention(&ctx(&fake, &o)).unwrap_err().skip);
-    assert!(write::slack_agents(&ctx(&fake, &o)).unwrap_err().skip);
 }
 
 #[test]

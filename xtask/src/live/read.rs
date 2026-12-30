@@ -11,10 +11,10 @@ pub const FLEETD: &str = "https://fleetd.int.exe.xyz/v1";
 const LLM_MODELS: &str = "https://llm.int.exe.xyz/v1/models";
 pub const EXE_API: &str = "https://daffy-exe-api.int.exe.xyz/exec";
 
-/// Credentials that must not be on an agent VM: Slack bot, app and config
-/// tokens (`xoxb-`, `xoxp-`, `xoxe-`, `xapp-`), an `OpenRouter` key, a GitHub
-/// token. Each has a bracket, so the pattern (in sudo's journal line) does
-/// not match itself.
+/// Credentials that must not be on an agent VM: a Slack token from before
+/// Release 2 (`xoxb-`, `xoxp-`, `xoxe-`, `xapp-`), an `OpenRouter` key, a
+/// GitHub token. Each has a bracket, so the pattern (in sudo's journal line)
+/// does not match itself.
 pub const SECRET: &str = "xox[bpe]-|xap[p]-|sk-or-v[1]-|gh[p]_[A-Za-z0-9]{30}|github_pa[t]_";
 
 /// `curl` with a timeout that prints the body, then the status on its own line.
@@ -270,7 +270,7 @@ pub fn inbound_peer_header(c: &Ctx) -> Check {
                 "{vm} claimed {claimed} and got 200 with {items} item(s), not 204"
             ))
             .hint(format!(
-                "if {vm} has rows waiting (daffy slack status: queue), run again once its agentd acked them; else the edge passed a forged X-Exedev-Source-Vm"
+                "if {vm} has rows waiting (daffy status: pending_items), run again once its agentd acked them; else the edge passed a forged X-Exedev-Source-Vm"
             )))
         }
         _ => Err(Fail::new(format!("{vm}: GET /v1/inbound answered {code}: {}", clip(body, 200)))),
@@ -287,15 +287,18 @@ pub fn public_port(c: &Ctx) -> Check {
             "{base}/v1/definition answered {code}, not 404: {}",
             clip(body, 200)
         ))
-        .hint("port 8001 must serve only /slack/*; check `share port` names 8001"));
+        .hint("port 8001 must serve only POST /proc/<name>; check `share port` names 8001"));
     }
-    let oauth = c.run(&Target::Local, &curl("-o /dev/null", &format!("{base}/slack/oauth")))?;
-    let (_, code) = curl_status(&oauth.stdout);
+    // GET on the trigger URL is 405 from fleetd, not a 404 the edge makes.
+    let proc = c.run(&Target::Local, &curl("-o /dev/null", &format!("{base}/proc/vm-live-probe")))?;
+    let (_, code) = curl_status(&proc.stdout);
     if code == 404 || code == 0 {
-        return Err(Fail::new(format!("{base}/slack/oauth answered {code}: the public port does not reach fleetd, so the 404 proves nothing"))
-            .hint(format!("ssh exe.dev share port {} 8001; ssh exe.dev share set-public {}", c.fleet(), c.fleet())));
+        return Err(Fail::new(format!(
+            "{base}/proc/vm-live-probe answered {code}: the public port does not reach fleetd, so the 404 proves nothing"
+        ))
+        .hint(format!("ssh exe.dev share port {} 8001; ssh exe.dev share set-public {}", c.fleet(), c.fleet())));
     }
-    Ok(format!("/v1/definition 404 with a forged header; /slack/oauth {code} (fleetd answers)"))
+    Ok(format!("/v1/definition 404 with a forged header; GET /proc/<name> {code} (fleetd answers)"))
 }
 
 pub fn web_proxy_header(c: &Ctx) -> Check {
@@ -405,18 +408,4 @@ pub fn exe_api_probe(c: &Ctx) -> Check {
         }
     }
     Ok(format!("systemctl show and journalctl exit 0 through daffy-exe-api; {}", seen.join(", ")))
-}
-
-pub fn slack_apps(c: &Ctx) -> Check {
-    let status = c.daffy(c.fleet(), "slack status")?;
-    let bots = parse::bots(&status);
-    let mut seen = Vec::new();
-    for agent in c.agents() {
-        let bot = bots.get(agent).ok_or_else(|| {
-            Fail::new(format!("{agent} has no Slack bot"))
-                .hint(format!("on the fleet VM: daffy slack add {agent}, then click the link"))
-        })?;
-        seen.push(format!("{agent} bot {bot}"));
-    }
-    Ok(seen.join(", "))
 }

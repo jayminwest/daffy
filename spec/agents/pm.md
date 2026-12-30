@@ -17,8 +17,8 @@ its tools. M6 proves it (`milestones.md`).
 - Role `agent`, tag `daffy-agent`, made as in `agentd/vm.md`, "New VM".
 - Integrations attached to the VM: `fleetd`, `daffy-builds` (by tag),
   `github-daffy-pm` (`github`, repo `<owner>/daffy`, read-write,
-  `agentd/git.md`). During the Release 1 web-chat transition (`pl-112b69`),
-  legacy `slack-daffy-pm` may remain attached until Release 2 removes Slack.
+  `agentd/git.md`). Release 2 (`pl-112b69`) removed Slack, including the old
+  `slack-daffy-pm` integration.
 
 ### Definition
 

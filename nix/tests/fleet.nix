@@ -50,7 +50,6 @@ let
     silentAfter = { flag = "--silent-after"; value = "2m"; };
     alertQuiet = { flag = "--alert-quiet"; value = "5m"; };
     providerDownAfter = { flag = "--provider-down-after"; value = "1m"; };
-    slackUrl = { flag = "--slack-url"; value = "http://slack.example.com"; };
     exeApiUrl = { flag = "--exe-api-url"; value = "http://daffy-exe-api.int.exe.xyz"; };
     notifyUrl = { flag = "--notify-url"; value = "http://notify.int.exe.xyz/"; };
     diskAlert = { flag = "--disk-alert"; value = "20%"; };
@@ -353,7 +352,7 @@ pkgs.testers.runNixOSTest {
         assert status == 404 and "not_found" in body, (status, body)
         status, body = code(edge, f"{f}:8000/v1/definition?after=0&wait=0", "-H 'X-Exedev-Source-Vm: pm'")
         assert status == 200 and json.loads(body)["version"] == 1, (status, body)
-        # Port 8000 has no Slack route: a person with no login gets the 401
+        # Port 8000 has no /slack/* route: a person with no login gets the 401
         # page (fleetd/auth.md, "Answers"), an operator the 404.
         status, body = code(edge, f"{f}:8000/slack/oauth")
         assert status == 401 and "No exe.dev login" in body, (status, body)
@@ -397,10 +396,10 @@ pkgs.testers.runNixOSTest {
         f = "http://${nodes.fleet.networking.primaryIPAddress}:8001"
         status, _ = code(edge, f"{f}/v1/definition?after=0&wait=0", "-H 'X-Exedev-Source-Vm: pm'")
         assert status == 404, status
-        status, body = code(edge, f"{f}/slack/oauth")
-        assert status == 400 and "install link is not valid" in body, (status, body)
-        status, body = code(edge, f"{f}/slack/events/pm", "-X POST --data-binary '{}'")
-        assert status == 404 and "no Slack app here" in body, (status, body)
+        status, _ = code(edge, f"{f}/slack/oauth")
+        assert status == 404, status
+        status, _ = code(edge, f"{f}/slack/events/pm", "-X POST --data-binary '{}'")
+        assert status == 404, status
 
     with check("an agent VM provisions from the real fleetd through the edge"):
         pm.wait_for_unit("multi-user.target")
