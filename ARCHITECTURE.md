@@ -800,12 +800,10 @@ Every core module builds on these. Reuse them; do not add parallel types.
   `PluginErrorKind` and the `Runner` trait, the one way the core reaches
   a JS runtime; agentd's `plugin::Plugins` implements it. `NoRuntime`
   fails every run.
-- `compaction` (`spec/core/compaction.md`): `identity(def, slack_bot)`
+- `compaction` (`spec/core/compaction.md`): `identity(def)`
   (with a spawn tool enabled, it ends with the A18 "Choosing a kind"
   text and the A21/A22 caps),
-  `prefix(def, version, registry, slack_bot)` (the legacy `slack_bot`
-  input goes with Slack in Release 2, daffy-bfd5d8; agentd re-renders the
-  identity at a boundary when a channel learns its bot identity) and `run_direct(store, Direct, prefix, stderr)`
+  `prefix(def, version, registry)` and `run_direct(store, Direct, prefix, stderr)`
   (`Init` from `agentd init` after `state::init`; `Emergency` with its
   handoff). `trigger`: `should_compact` (ModelSwitch, Operator, Threshold;
   after a compaction that left the context over `compact_at`, Threshold
