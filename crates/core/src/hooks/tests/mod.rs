@@ -132,8 +132,8 @@ fn model_step() -> Subject {
 
 fn item(body: &str) -> Subject {
     Subject::Item {
-        source: Source::new("slack:#daffy"),
-        item: json!({"source": "slack:#daffy", "sender": "ada"}),
+        source: Source::new("chat:#room"),
+        item: json!({"source": "chat:#room", "sender": "ada"}),
         body: body.into(),
         wake: WakeVerdict::Wake,
     }

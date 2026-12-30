@@ -93,7 +93,7 @@ fn turn(fx: &mut Fx, n: usize) {
 }
 
 fn now_prefix(fx: &Fx) -> crate::log::payloads::Prefix {
-    prefix(&fx.def, "v2", &registry(&fx.def), None)
+    prefix(&fx.def, "v2", &registry(&fx.def))
 }
 
 /// The bytes the head search summed before it shared one tool-call map: each
@@ -379,7 +379,7 @@ fn should_compact_checks_model_switch_then_operator_then_threshold() {
     );
     let text = def_text("").replace("model = \"m\"", "model = \"m2\"");
     let switched = parse(&text);
-    let p = prefix(&switched, &definition::version(&text), &registry(&switched), None);
+    let p = prefix(&switched, &definition::version(&text), &registry(&switched));
     assert_eq!(
         should_compact(&fx.store, &switched, &p, true).unwrap(),
         Some(CompactionReason::ModelSwitch)
@@ -420,7 +420,7 @@ fn a_model_switch_moves_the_head_to_compaction_started() {
     let Plan::Complete(done) = plan(&fx.store, started, &fx.def, &Zone::utc()).unwrap() else {
         panic!("complete")
     };
-    let p = prefix(&new, "v2", &registry(&new), None);
+    let p = prefix(&new, "v2", &registry(&new));
     let o = opened(&fx);
     complete(&mut fx.store, &o, done, p, &new).unwrap();
     assert_eq!(fx.store.head().unwrap(), started);
@@ -454,7 +454,7 @@ fn a_prefix_without_an_upstream_falls_back_to_the_definitions_pin_for_its_model(
         &def_text("[children]\nmodels = [\"m2\", \"m\"]\nupstreams = { m = \"bedrock\" }")
             .replace("model = \"m\"", "model = \"m2\""),
     );
-    let mut old = prefix(&parse(&def_text("")), "v1", &registry(&new), None);
+    let mut old = prefix(&parse(&def_text("")), "v1", &registry(&new));
     assert_eq!(old_upstream(&new, &old).as_deref(), Some("anthropic"));
     old.upstream = None;
     assert_eq!(old_upstream(&new, &old).as_deref(), Some("bedrock"));

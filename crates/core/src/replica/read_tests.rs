@@ -183,10 +183,10 @@ fn the_inbox_page_is_newest_first_and_the_summary_counts_from_a_time_on() {
     log.append(delivered(&[old], "<envelope>old</envelope>")).unwrap();
     clock.advance(Duration::from_hours(25));
     let since = crate::Timestamp(clock.now().as_millis() - 3_600_000);
-    let a = log.append(from("slack:C1/1.0", "a")).unwrap();
+    let a = log.append(from("chat:#c/1.0", "a")).unwrap();
     let b = log.append(from("timer", "b")).unwrap();
     log.append(delivered(&[a, b], "<envelope>a b</envelope>")).unwrap();
-    let spam = log.append(from("slack:C2/2.0", "c")).unwrap();
+    let spam = log.append(from("chat:#d/2.0", "c")).unwrap();
     let wake = WakeDecided { item: spam, verdict: WakeVerdict::Drop, reason: "spam".into() };
     log.append(NewEvent::new(EventKind::WakeDecided(wake))).unwrap();
     let later = log.append(from("timer", "d")).unwrap();
@@ -209,7 +209,7 @@ fn the_inbox_page_is_newest_first_and_the_summary_counts_from_a_time_on() {
     let sum = inbox_summary(&path, since).unwrap();
     assert_eq!((sum.waiting, sum.deferred, sum.received, sum.dropped), (2, 1, 5, 1));
     let families: Vec<_> = sum.families.iter().map(|(f, n)| (f.as_str(), *n)).collect();
-    assert_eq!(families, [("slack", 2), ("timer", 2), ("cli", 1)], "most first, then by name");
+    assert_eq!(families, [("chat", 2), ("timer", 2), ("cli", 1)], "most first, then by name");
     let last = sum.last.unwrap();
     assert_eq!((last.items, last.text.as_str()), (vec![a, b], "<envelope>a b</envelope>"));
 }

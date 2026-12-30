@@ -6,7 +6,7 @@ use super::{Faults, Fx};
 
 #[test]
 fn a_fake_adapter_with_threads_passes_the_contract() {
-    let failures = run(|| Fx::slack(Faults::default()));
+    let failures = run(|| Fx::web(Faults::default()));
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
@@ -39,7 +39,7 @@ fn a_rerun_adapter_that_claims_happened_fails_the_rerun_checks() {
 
 /// The checks that `faults` fails, by their spec test names.
 fn failed(faults: Faults) -> Vec<String> {
-    run(|| Fx::slack(faults))
+    run(|| Fx::web(faults))
 }
 
 fn assert_fails(faults: Faults, check: &str) {

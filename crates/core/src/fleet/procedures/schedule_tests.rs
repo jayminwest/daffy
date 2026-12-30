@@ -7,7 +7,6 @@ use super::*;
 use crate::fleet::procedures::{Rules, add, save, set_enabled};
 use crate::fleet::{BASE, DB, definitions};
 use crate::procedure::runs;
-use crate::slack::tables as slack;
 use crate::{Clock, FakeClock, Seq};
 
 fn ts(text: &str) -> Timestamp {
@@ -40,15 +39,8 @@ impl T {
         let clock = Arc::new(FakeClock::new(ts("00:00:00")));
         let c: Arc<dyn Clock> = clock.clone();
         let mut db = FleetDb::open(&dir.path().join(DB), c).unwrap();
-        db.migrate(&[
-            BASE,
-            definitions::SCHEMA,
-            super::super::SCHEMA,
-            runs::SCHEMA,
-            slack::SCHEMA,
-            SCHEMA,
-        ])
-        .unwrap();
+        db.migrate(&[BASE, definitions::SCHEMA, super::super::SCHEMA, runs::SCHEMA, SCHEMA])
+            .unwrap();
         add(&mut db, "nightly", &text(extra), &Actor::Operator, "", &Rules::default()).unwrap();
         let mut t = Self { db, clock };
         assert_eq!(t.tick("00:00:30"), []);

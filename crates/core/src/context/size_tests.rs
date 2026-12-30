@@ -77,7 +77,7 @@ fn usage_from_before_the_compaction_does_not_count() {
     let mut fx = Fx::new();
     fx.model_used(Outcome::Ok, tool_use("toolu_1"), usage(250_000, 0, 0, 100));
     assert_eq!(size_of(&fx), 250_100);
-    let p = compaction::prefix(&fx.def, "sha256:000000000000", &registry(&fx.def), None);
+    let p = compaction::prefix(&fx.def, "sha256:000000000000", &registry(&fx.def));
     let direct = Direct::Emergency { handoff: "h".into() };
     compaction::run_direct(&mut fx.store, direct, p, &mut std::io::sink()).unwrap();
     assert_eq!(size_of(&fx), whole_request(&fx));

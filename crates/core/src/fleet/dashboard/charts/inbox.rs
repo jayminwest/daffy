@@ -24,7 +24,7 @@ const DELAYS: [(&str, Option<i64>); 6] = [
 ];
 
 /// The `inbox_received` items of the replica `db` in `window` per day, a
-/// series per source family (`cli`, `slack`, `timer`, ...: the part of
+/// series per source family (`cli`, `chat`, `timer`, ...: the part of
 /// the source before `:`), from its `inbox` projection: one row per item
 /// with its receipt time.
 ///

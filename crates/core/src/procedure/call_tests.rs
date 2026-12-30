@@ -8,7 +8,7 @@ use crate::definition::Reasoning;
 const BASE: &str = "name = \"pm\"\nidentity = \"you plan\"\nmodel = \"m\"\nversion = 4\n\
                     provider.upstream = \"x\"\n\
                     tools.enabled = [\"read\", \"send\", \"set_timer\", \"codemode\"]\n\
-                    channels.enabled = [\"slack\"]\noperator.slack = \"U1\"\n";
+                    channels.enabled = [\"web\"]\noperator.address = \"chat:dm/pm\"\n";
 
 fn opts(v: &serde_json::Value) -> Opts {
     Opts::from_json(v).unwrap()

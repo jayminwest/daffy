@@ -30,7 +30,7 @@ pub use file::{Procedure, parse};
 pub use journal::{decide, fork};
 pub use meta::{
     FLEET_KINDS, FleetTrigger, Limits, MAX_NAME, Meta, MetaError, Notify, OnLost, Schedule,
-    SlackTrigger, Target, Trigger, Vm, is_name, render,
+    Target, Trigger, Vm, is_name, render,
 };
 pub use script::{SCRIPT, check_script};
 

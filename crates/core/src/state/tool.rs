@@ -112,7 +112,7 @@ impl Tool for SearchTool {
                     "text": {"type": "string", "description": "The words to find."},
                     "since": {"type": "string", "description": "Only hits at or after: RFC 3339, YYYY-MM-DD HH:MM or YYYY-MM-DD in your time zone."},
                     "until": {"type": "string", "description": "Only hits at or before, in the same forms as since."},
-                    "sources": {"type": "array", "items": {"type": "string"}, "description": "Only these source families: cli, slack, agent, timer, system, agentd."},
+                    "sources": {"type": "array", "items": {"type": "string"}, "description": "Only these source families: cli, chat, agent, timer, system, agentd."},
                     "include_generated": {"type": "boolean", "description": "Include text that compaction generated. Default false."},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "At most this many hits."}
                 },

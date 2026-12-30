@@ -10,7 +10,7 @@ use crate::log::payloads::{
 };
 use crate::log::{EventKind, NewEvent, StepLink, Store};
 use crate::tools::schema;
-use crate::{Clock, FakeClock, Seq, replica, slack};
+use crate::{Clock, FakeClock, Seq, replica};
 
 const ID: &str = "0123456789abcdef0123456789abcdef";
 
@@ -29,7 +29,7 @@ impl World {
         let dir = tempfile::tempdir().unwrap();
         let clock: Arc<dyn Clock> = Arc::new(FakeClock::default());
         let mut db = FleetDb::open(&dir.path().join(DB), clock.clone()).unwrap();
-        db.migrate(&[BASE, slack::tables::SCHEMA]).unwrap();
+        db.migrate(&[BASE, inbound::SCHEMA]).unwrap();
         Self { dir, db, clock }
     }
 
@@ -170,9 +170,9 @@ fn the_transcript_has_the_operators_items_and_the_agents_sends_to_the_dashboard_
         send_step(&mut log, "dashboard", "hello", Some((Outcome::Ok, "sent to dashboard as k")));
     send_step(
         &mut log,
-        "slack:#daffy",
+        "chat:#room",
         "elsewhere",
-        Some((Outcome::Ok, "sent to slack:#daffy as x")),
+        Some((Outcome::Ok, "sent to chat:#room as x")),
     );
     let op = send_step(
         &mut log,
@@ -180,7 +180,7 @@ fn the_transcript_has_the_operators_items_and_the_agents_sends_to_the_dashboard_
         "via operator",
         Some((Outcome::Ok, "sent to dashboard as k2")),
     );
-    send_step(&mut log, "operator", "to slack", Some((Outcome::Ok, "sent to slack:C1 as y")));
+    send_step(&mut log, "operator", "to chat", Some((Outcome::Ok, "sent to chat:#room as y")));
     let failed = send_step(&mut log, "dashboard", "x", Some((Outcome::Error, "too long")));
     let sending = send_step(&mut log, "dashboard", "now", None);
     let all = transcript(&w.replica(), None, 10).unwrap();

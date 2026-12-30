@@ -49,7 +49,7 @@ impl Fx {
         let def = parse(&text);
         let state_path = dir.path().join("state.md");
         store.transaction(|tx| state::init(tx, &state_path, ToolUser::Agentd)).unwrap();
-        let prefix = compaction::prefix(&def, &definition::version(&text), &registry(&def), None);
+        let prefix = compaction::prefix(&def, &definition::version(&text), &registry(&def));
         compaction::run_direct(&mut store, Direct::Init, prefix, &mut std::io::sink()).unwrap();
         Self { _dir: dir, store, def, clock }
     }
@@ -206,7 +206,7 @@ fn a_newer_binary_with_other_texts_builds_the_same_bytes() {
     let before = fx.bytes();
     let mut newer = registry(&fx.def);
     newer.add(Box::new(Newer)).unwrap();
-    let fresh = compaction::prefix(&fx.def, "sha256:000000000000", &newer, None);
+    let fresh = compaction::prefix(&fx.def, "sha256:000000000000", &newer);
     assert_ne!(fresh.tools.as_bytes(), fx.request().tools.get().as_bytes());
     assert_eq!(fx.bytes(), before);
 }

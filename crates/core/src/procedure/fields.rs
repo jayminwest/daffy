@@ -8,7 +8,7 @@ use super::cron;
 use super::literal::{Lit, Node, Pos};
 use super::meta::{
     FLEET_KINDS, FleetTrigger, Limits, MAX_NAME, Meta, MetaError, Notify, OnLost, Schedule,
-    SlackTrigger, Target, Trigger, Vm, is_name,
+    Target, Trigger, Vm, is_name,
 };
 use crate::definition::suggest;
 use crate::fleet::AgentName;
@@ -16,14 +16,13 @@ use crate::timefmt::Zone;
 use crate::units;
 
 const TOP: &[&str] = &["name", "description", "trigger", "limits", "vm", "on_lost", "notify"];
-const TRIGGER: &[&str] = &["schedule", "agents", "url", "fleet", "slack"];
+const TRIGGER: &[&str] = &["schedule", "agents", "url", "fleet"];
 const LIMITS: &[&str] =
     &["timeout", "cost", "parallel", "max_calls", "concurrency", "queue_max", "max_passes"];
 const VM: &[&str] = &["size"];
 const NOTIFY: &[&str] = &["succeeded", "failed", "cancelled"];
 const SCHEDULE: &[&str] = &["cron", "tz", "catch_up"];
 const FLEET: &[&str] = &["kind", "code", "agent", "procedure"];
-const SLACK: &[&str] = &["agent", "channel", "match"];
 
 /// Every dotted field of meta, for "did you mean".
 fn all_fields() -> Vec<String> {
@@ -258,9 +257,6 @@ impl Walk {
         if let Some((f, n)) = obj.get("fleet") {
             ok &= self.entries(&f, n, Self::fleet).map(|v| t.fleet = v).is_some();
         }
-        if let Some((f, n)) = obj.get("slack") {
-            ok &= self.entries(&f, n, Self::slack).map(|v| t.slack = v).is_some();
-        }
         ok.then_some(t)
     }
 
@@ -332,30 +328,6 @@ impl Walk {
             code: code.map_or(Some(None), |c| c.map(Some))?,
             agent: agent.map_or(Some(None), |a| a.map(Some))?,
             procedure: procedure.map_or(Some(None), |p| p.map(Some))?,
-        })
-    }
-
-    fn slack(&mut self, field: &str, node: &Node) -> Option<SlackTrigger> {
-        let obj = self.object(field, node, SLACK)?;
-        let agent =
-            self.required(&obj, "agent", "an agent's name").and_then(|(f, n)| self.agent(&f, n));
-        let valid = "a Slack conversation id, for example \"C0123456789\"";
-        let channel = self.required(&obj, "channel", valid).and_then(|(f, n)| {
-            let s = self.string(&f, n)?;
-            let id = s.starts_with(['C', 'G', 'D'])
-                && s.len() > 1
-                && s.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
-            if id {
-                return Some(s);
-            }
-            self.err(&f, n.pos, format!("{s:?} is not a conversation id"), Some(valid));
-            None
-        });
-        let pattern = obj.get("match").map(|(f, n)| self.string(&f, n));
-        Some(SlackTrigger {
-            agent: agent?,
-            channel: channel?,
-            pattern: pattern.map_or(Some(None), |p| p.map(Some))?,
         })
     }
 

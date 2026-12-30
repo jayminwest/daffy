@@ -16,7 +16,6 @@ test-support = []
 base64.workspace = true
 jiff.workspace = true
 nix.workspace = true
-regex-lite.workspace = true
 rquickjs.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

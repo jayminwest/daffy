@@ -69,7 +69,7 @@ fn a_fresh_seed_has_the_parents_tools_and_no_history() {
     let seed = seed(&fx.store, &fx.def, &s, None).unwrap().0;
     let parent = fx.request();
     assert_eq!(seed.tools, parent.tools.get(), "the tools array, byte for byte");
-    assert_eq!(seed.identity, compaction::identity(&fx.def, None));
+    assert_eq!(seed.identity, compaction::identity(&fx.def));
     assert_eq!((seed.state.as_str(), seed.handoff.as_str()), (EMPTY_STATE, EMPTY_HANDOFF));
     assert_eq!(seed.model, "cheap");
     assert_eq!(seed.messages.len(), 1);

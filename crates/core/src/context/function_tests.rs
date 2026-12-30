@@ -66,7 +66,7 @@ fn two() -> Arc<Fake> {
 /// `fx`'s prefix, with `context.js` run by `runner`.
 fn render(fx: &Fx, runner: &Arc<Fake>) -> Render {
     let def = parse(&def_text("[context]\njs = 'return { system: input.default };'"));
-    let prefix = compaction::prefix(&fx.def, "v2", &registry(&fx.def), None);
+    let prefix = compaction::prefix(&fx.def, "v2", &registry(&fx.def));
     let runner: Arc<dyn Runtime> = runner.clone();
     Render { prefix, function: ContextFn::of(&def, runner) }
 }
@@ -95,7 +95,7 @@ fn system_json(fx: &Fx) -> Json {
 #[test]
 fn a_function_that_returns_the_default_gives_the_bytes_of_no_function() {
     let mut fx = Fx::new();
-    let p = compaction::prefix(&fx.def, "v2", &registry(&fx.def), None);
+    let p = compaction::prefix(&fx.def, "v2", &registry(&fx.def));
     emergency(&mut fx, p);
     round(&mut fx, 1);
     let plain = fx.bytes();
@@ -194,7 +194,7 @@ fn the_input_has_the_parts_of_the_prefix() {
 #[test]
 fn a_failed_function_gives_the_default_blocks_and_one_alert_in_the_same_transaction() {
     let mut fx = Fx::new();
-    let p = compaction::prefix(&fx.def, "v2", &registry(&fx.def), None);
+    let p = compaction::prefix(&fx.def, "v2", &registry(&fx.def));
     emergency(&mut fx, p);
     let plain = fx.bytes();
     let r = render(&fx, &fake(|_| Err(ErrorKind::Exception)));

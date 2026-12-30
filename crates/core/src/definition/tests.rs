@@ -185,12 +185,9 @@ fn an_unknown_field_with_no_close_name_has_no_valid_part() {
 #[test]
 fn unknown_tables_families_and_hook_points_are_errors() {
     let e = errors(&plus("[channels.slak]\nallow_from = []"));
-    assert!(
-        e[0].starts_with(
-            "channels.slak = { allow_from = [] }: unknown field. Valid: channels.slack"
-        ),
-        "{e:?}"
-    );
+    assert!(e[0].starts_with("channels.slak = { allow_from = [] }: unknown field."), "{e:?}");
+    let e = errors(&plus("[channels.slack]\nallow_from = []"));
+    assert!(e[0].starts_with("channels.slack = { allow_from = [] }: unknown field."), "{e:?}");
     let e = errors(&plus("[[hooks.pre_stpe]]\nname = \"x\"\ncmd = [\"/x\"]"));
     assert!(e[0].contains("Valid: hooks.pre_step"), "{e:?}");
     let e = errors(&plus("[channels.cli]\nallow_from = [\"me\"]"));
@@ -299,16 +296,16 @@ fn wrong_types_name_the_field_and_a_valid_value() {
         (M0.replace("America/Los_Angeles", "pst"), "timezone = \"pst\": is not valid"),
         (with("", "base_url = \"openrouter\""), "provider.base_url = \"openrouter\": is not valid"),
         (
-            M0.replace("address = \"cli\"", "address = \"Slack:\""),
-            "operator.address = \"Slack:\": is not an address",
+            M0.replace("address = \"cli\"", "address = \"Chat:\""),
+            "operator.address = \"Chat:\": is not an address",
         ),
         (
             M0.replace("address = \"cli\"", "address = \"operator\""),
             "operator.address = \"operator\": is not an address",
         ),
         (
-            plus("[channels]\nsend_to = [\"slack:#a/\"]"),
-            "channels.send_to = \"slack:#a/\": is not an address",
+            plus("[channels]\nsend_to = [\"chat:#a/\"]"),
+            "channels.send_to = \"chat:#a/\": is not an address",
         ),
         (plus("[files]\ngit = \"yes\""), "files.git = \"yes\": must be true or false"),
         (
@@ -328,16 +325,16 @@ fn wrong_types_name_the_field_and_a_valid_value() {
 fn fields_of_later_milestones_are_valid() {
     let text = plus(
         "[tools.background]\nmemory_max = \"2GB\"\ncpu_quota = \"50%\"\n\
-         [channels.slack]\nallow_from = [\"U0123\"]\ntoken_env = \"SLACK_TOKEN\"\nthreads = { reply = true }",
+         [channels.dashboard]\nallow_from = [\"operator\"]\ntoken_env = \"DASH_TOKEN\"\nthreads = { reply = true }",
     );
     let def = parse(&with("version = 4", "")).unwrap();
     assert_eq!(def.version, Some(4));
     let def = parse(&text).unwrap();
     assert_eq!(def.tools.background.memory_max.bytes(), 2 << 30);
     assert_eq!(def.tools.background.cpu_quota.get(), 50);
-    let slack = &def.channels.families["slack"];
-    assert_eq!(slack.allow_from.as_deref(), Some(&["U0123".to_owned()][..]));
-    assert_eq!(slack.settings["token_env"], "SLACK_TOKEN");
+    let dashboard = &def.channels.families["dashboard"];
+    assert_eq!(dashboard.allow_from.as_deref(), Some(&["operator".to_owned()][..]));
+    assert_eq!(dashboard.settings["token_env"], "DASH_TOKEN");
 }
 
 #[test]
@@ -482,12 +479,12 @@ fn diff_names_the_changed_fields() {
     let old = parse(M0).unwrap();
     let new = parse(
         &M0.replace("claude-opus-5.5", "claude-sonnet-5")
-            .replace("[operator]", "[tools.bash]\ntimeout = \"1m\"\n[[hooks.on_start]]\nname = \"h\"\ncmd = [\"/h\"]\n[channels.slack]\nallow_from = [\"U1\"]\n[operator]"),
+            .replace("[operator]", "[tools.bash]\ntimeout = \"1m\"\n[[hooks.on_start]]\nname = \"h\"\ncmd = [\"/h\"]\n[channels.dashboard]\nallow_from = [\"operator\"]\n[operator]"),
     )
     .unwrap();
     assert_eq!(
         diff(&old, &new),
-        ["channels.slack.allow_from", "hooks.on_start", "model", "tools.bash.timeout"]
+        ["channels.dashboard.allow_from", "hooks.on_start", "model", "tools.bash.timeout"]
     );
     assert_eq!(diff(&new, &old), diff(&old, &new));
     assert_eq!(diff(&old, &old), Vec::<String>::new());
@@ -498,12 +495,10 @@ fn every_field_is_a_field_of_the_definition() {
     let def =
         parse(&plus("[compaction]\nprompt = \"p\"\n[limits]\nturn_steps = 50\ndaily_cost = \"5\"\n[children]\nmodels = [\"m\"]\n[context]\njs = \"return 1\""))
             .unwrap();
-    let operator = Operator { slack: Some("U0123".into()), ..def.operator.clone() };
     let def = Definition {
         thinking: Some(serde_json::json!({})),
         reasoning: Some(Reasoning::High),
         version: Some(1),
-        operator,
         ..def
     };
     let names = schema::leaves(&def);
@@ -530,14 +525,13 @@ fn budget_resume_is_operator_or_auto() {
 }
 
 #[test]
-fn operator_slack_is_a_user_id_and_required_with_slack() {
-    let def = parse(&plus("slack = \"U0123\"")).unwrap();
-    assert_eq!(def.operator.slack.as_deref(), Some("U0123"));
-    let errs = parse(&plus("slack = \"operator\"")).unwrap_err();
+fn slack_is_rejected_as_a_field_and_as_a_channel_family() {
+    let errs = parse(&plus("slack = \"U0123\"")).unwrap_err();
     assert!(errs.iter().any(|e| e.field == "operator.slack"), "{errs:?}");
-    let slack_on = plus("[channels]\nenabled = [\"cli\", \"slack\"]");
-    let errs = parse(&slack_on).unwrap_err();
-    assert!(errs.iter().any(|e| e.field == "operator.slack"), "{errs:?}");
+    let errs = parse(&plus("[channels.slack]\nallow_from = [\"U1\"]")).unwrap_err();
+    assert!(errs.iter().any(|e| e.field == "channels.slack"), "{errs:?}");
+    let errs = parse(&plus("[channels]\nenabled = [\"cli\", \"slack\"]")).unwrap_err();
+    assert!(errs.iter().any(|e| e.field == "channels.enabled"), "{errs:?}");
 }
 
 #[test]
@@ -575,14 +569,4 @@ fn web_channel_defaults_to_64kb_and_operator_and_agents() {
     assert!(e.iter().any(|l| l.starts_with("channels.web.max_text = \"5\":")), "{e:?}");
     let e = errors(&plus("[channels.web]\nallow_from = \"ci\""));
     assert!(e.iter().any(|l| l.starts_with("channels.web.allow_from = \"ci\":")), "{e:?}");
-}
-
-#[test]
-fn slack_allow_from_defaults_to_the_operator_and_agents() {
-    let def = parse(&plus("slack = \"U0123\"")).unwrap();
-    let slack = &def.channels.families["slack"];
-    assert_eq!(slack.allow_from.as_deref(), Some(&["U0123".to_owned(), "agents".to_owned()][..]));
-    let set = parse(&plus("slack = \"U0123\"\n[channels.slack]\nallow_from = [\"U9\"]")).unwrap();
-    assert_eq!(set.channels.families["slack"].allow_from.as_deref(), Some(&["U9".to_owned()][..]));
-    assert!(!parse(M0).unwrap().channels.families.contains_key("slack"));
 }

@@ -164,7 +164,7 @@ pub fn seed(
                 thinking: def.thinking.clone(),
                 reasoning: spawn.reasoning,
                 cache_ttl: ttl.as_str().to_owned(),
-                identity: compaction::identity(def, None),
+                identity: compaction::identity(def),
                 state: EMPTY_STATE.to_owned(),
                 handoff: EMPTY_HANDOFF.to_owned(),
                 tools: at.prefix.tools,

@@ -26,7 +26,7 @@ pub struct Listed {
     pub label: String,
     pub description: String,
     /// The kinds of trigger its latest meta has, besides manual:
-    /// `schedule`, `agent`, `url`, `fleet`, `slack`.
+    /// `schedule`, `agent`, `url`, `fleet`.
     pub triggers: Vec<String>,
     pub last_run: Option<RunRow>,
     /// The next fire of its schedule ([`next_fire`]).
@@ -156,7 +156,6 @@ fn triggers(m: &Meta) -> Vec<String> {
         ("agent", !t.agents.is_empty()),
         ("url", t.url),
         ("fleet", !t.fleet.is_empty()),
-        ("slack", !t.slack.is_empty()),
     ]
     .into_iter()
     .filter(|(_, on)| *on)

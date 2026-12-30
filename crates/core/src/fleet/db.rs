@@ -112,8 +112,8 @@ impl FleetDb {
         if !path.exists() {
             OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
         }
-        // A file restored by hand may have another mode; the DB holds Slack
-        // app secrets (fleetd/slack.md).
+        // A file restored by hand may have another mode; the DB holds fleet
+        // state and message text.
         fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let conn = Connection::open_with_flags(path, flags)?;

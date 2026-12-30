@@ -265,7 +265,7 @@ fn read_match(r: &mut Reader<'_>, at: &str, v: &Value) -> HookMatch {
         |k: &str, example: &str| t.get(k).and_then(|v| r.list_in(&format!("{at}.{k}"), v, example));
     let tools = list("tools", "[\"bash\"]");
     let steps = list("steps", "[\"model\", \"tool\"]");
-    let sources = list("sources", "[\"slack\"]");
+    let sources = list("sources", "[\"chat\"]");
     if let Some(bad) = steps.iter().flatten().find(|s| !matches!(s.as_str(), "model" | "tool")) {
         let v = Value::String(bad.clone());
         r.fail(&format!("{at}.steps"), Some(&v), "is not a step kind", "model, tool");

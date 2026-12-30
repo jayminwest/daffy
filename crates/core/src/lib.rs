@@ -34,7 +34,6 @@ pub mod provider;
 pub mod proxy;
 pub mod relay;
 pub mod replica;
-pub mod slack;
 pub mod state;
 pub mod step;
 #[cfg(any(test, feature = "test-support"))]

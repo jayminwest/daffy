@@ -313,7 +313,7 @@ fn request_bytes_are_the_model_steps_of_the_window_with_their_compactions() {
     let first = model_step(&mut fx, at(TODAY - 2, 1), 1000);
     model_step(&mut fx, at(TODAY - 2, 2), 2000);
     let prefix =
-        compaction::prefix(&fx.def, &definition::version(&def_text("")), &registry(&fx.def), None);
+        compaction::prefix(&fx.def, &definition::version(&def_text("")), &registry(&fx.def));
     let emergency = Direct::Emergency { handoff: "h".into() };
     compaction::run_direct(&mut fx.store, emergency, prefix, &mut std::io::sink()).unwrap();
     let last = model_step(&mut fx, at(TODAY, 1), 500);

@@ -169,9 +169,9 @@ fn chat_shows_cli_items_and_ok_sends_to_cli_only() {
     );
     send_step(
         &mut store,
-        json!({"to": "slack:#c", "text": "x"}),
+        json!({"to": "chat:#room", "text": "x"}),
         Outcome::Ok,
-        "sent to slack:#c as p1",
+        "sent to chat:#room as p1",
         false,
     );
     send_step(&mut store, json!({"to": "cli", "text": "lost"}), Outcome::Error, "boom", false);

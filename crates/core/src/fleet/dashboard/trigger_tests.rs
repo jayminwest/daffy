@@ -38,17 +38,14 @@ fn the_view_is_what_woke_the_agent_what_waits_and_its_channels() {
     item(&mut fx, "second");
     let d = InboxDelivered { items: vec![a], now: fx.clock.now(), more: 1, text: "env".into() };
     let delivered = fx.append(EventKind::InboxDelivered(d), StepLink::None);
-    let down = AlertRaised::channel_down("slack", fx.clock.now(), "401");
+    let down = AlertRaised::channel_down("agent", fx.clock.now(), "401");
     alerts::raise(&mut db, Some("pm"), "channel_down", &down.text).unwrap();
     let text = def_text("").replace(
         "enabled = [\"cli\"]\nsend_to = [\"cli\"]",
-        "enabled = [\"cli\", \"slack\"]\nsend_to = [\"cli\", \"slack:C1\"]\n\
-         [channels.slack]\nallow_from = [\"U1\"]",
+        "enabled = [\"cli\", \"agent\"]\nsend_to = [\"cli\", \"agent:pm\"]\n\
+         [channels.agent]\nallow_from = [\"operator\"]",
     );
-    let def = parse(
-        &format!("{text}[operator]\nslack = \"U1\"\n")
-            .replace("[operator]\naddress = \"cli\"\n", ""),
-    );
+    let def = parse(&text);
     let v = trigger_view(&fx.store, db.db(), &subject("pm"), &def).unwrap();
     let woke = v.woke.unwrap();
     assert_eq!(woke.seq, delivered);
@@ -62,9 +59,9 @@ fn the_view_is_what_woke_the_agent_what_waits_and_its_channels() {
         .collect();
     assert_eq!(
         rows,
-        [("cli", false, vec!["cli".to_owned()]), ("slack", true, vec!["slack:C1".to_owned()])]
+        [("cli", false, vec!["cli".to_owned()]), ("agent", true, vec!["agent:pm".to_owned()])]
     );
-    assert_eq!(v.channels[1].allow_from, Some(vec!["U1".to_owned()]));
+    assert_eq!(v.channels[1].allow_from, Some(vec!["operator".to_owned()]));
 }
 
 #[test]

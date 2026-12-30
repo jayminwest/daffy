@@ -56,7 +56,6 @@ const MAP: &[(&str, Primitive, &str)] = &[
     ("channels.web.max_text", T, "agentd/channels/web.md"),
     ("channels.web.allow_from", T, "agentd/channels/web.md"),
     ("operator.address", T, "core/channels.md"),
-    ("operator.slack", T, "agentd/channels/slack.md"),
     ("hooks.<point>", H, "core/hooks.md"),
     ("hooks.timeout", H, "core/hooks.md"),
     ("hooks.idle_max_continues", H, "core/hooks.md"),
@@ -108,7 +107,7 @@ const MAP: &[(&str, Primitive, &str)] = &[
 
 /// The primitive whose page shows `field`: a row of "Fields" (patterns
 /// included, `hooks.<point>`), or a name a pattern row stands for
-/// (`hooks.pre_step`, `channels.slack.allow_from`, `channels.slack.token`).
+/// (`hooks.pre_step`, `channels.agent.allow_from`, `channels.agent.token`).
 /// `None` for a name that is no field.
 #[must_use]
 pub fn primitive_of(field: &str) -> Option<Primitive> {

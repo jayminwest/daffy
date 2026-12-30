@@ -153,7 +153,7 @@ fn an_on_receive_drop_stops_the_chain_and_is_the_decision() {
     let fx = Fixture::new();
     let drop = fx.script("triage", &says("drop", "spam"));
     let after = fx.script("after", &says_marked("wake", "after"));
-    let toml = sh_hook("on_receive", "triage", &drop, "match = { sources = [\"slack\"] }")
+    let toml = sh_hook("on_receive", "triage", &drop, "match = { sources = [\"chat\"] }")
         + &sh_hook("on_receive", "after", &after, "");
     let gate = fx.hooks(&toml).run_gate(HookPoint::OnReceive, &item("buy now"));
     assert_eq!((gate.verdict, gate.reason.as_str()), (Verdict::Drop, "spam"));

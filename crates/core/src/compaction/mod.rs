@@ -64,14 +64,13 @@ impl Direct {
 
 /// The identity text (`core/context.md`, "Prefix source"): the agent's
 /// `name`, `role`, the enabled channel families, the operator address, the
-/// allowed send addresses, with `slack` enabled the Slack user ids of the
-/// agent's bot (`slack_bot`, once agentd knows it) and of the operator, and
-/// the `identity` text. A subagent's identity names its parent and the cap of its
-/// `send` to it (M7, A14, A22). With a spawn tool enabled, the "Choosing a
-/// kind" text and the caps follow ([`children`]). Rendered once, at
-/// compaction, and stored in [`Prefix::identity`].
+/// allowed send addresses, and the `identity` text. A subagent's identity
+/// names its parent and the cap of its `send` to it (M7, A14, A22). With a
+/// spawn tool enabled, the "Choosing a kind" text and the caps follow
+/// ([`children`]). Rendered once, at compaction, and stored in
+/// [`Prefix::identity`].
 #[must_use]
-pub fn identity(def: &Definition, slack_bot: Option<&str>) -> String {
+pub fn identity(def: &Definition) -> String {
     let list = |items: &[String]| {
         if items.is_empty() { "none".to_owned() } else { items.join(", ") }
     };
@@ -86,12 +85,11 @@ pub fn identity(def: &Definition, slack_bot: Option<&str>) -> String {
         None => role,
     };
     format!(
-        "You are the agent {}.\n{role}Channels: {}\nOperator address: {}\nYou can send to: {}\n{}\n{}{}",
+        "You are the agent {}.\n{role}Channels: {}\nOperator address: {}\nYou can send to: {}\n\n{}{}",
         def.name,
         list(&def.channels.enabled),
         def.operator.address.as_deref().unwrap_or("none"),
         list(&def.channels.send_to),
-        slack_ids(def, slack_bot),
         def.identity,
         children(def),
     )
@@ -139,28 +137,11 @@ fn subagent_of(name: &str) -> Option<(String, String)> {
     Some((path.subagent_name()?.to_owned(), path.parent()?.to_string()))
 }
 
-/// The Slack line of the identity text, with its newline; empty without
-/// `slack`.
-fn slack_ids(def: &Definition, bot: Option<&str>) -> String {
-    let Some(operator) = def.operator.slack.as_deref() else { return String::new() };
-    if !def.channels.enabled.iter().any(|f| f == "slack") {
-        return String::new();
-    }
-    let you = bot.map(|b| format!("yours is {b}, ")).unwrap_or_default();
-    format!("Slack user ids: {you}the operator's is {operator}. Mention a user as <@id>.\n")
-}
-
 /// The prefix rendered from the current definition (its version is
-/// `definition`), the current binary's tools array and the agent's Slack
-/// bot user id, if known. Call it in the transaction of
-/// `compaction_completed`; it stays fixed until the next one.
+/// `definition`) and the current binary's tools array. Call it in the
+/// transaction of `compaction_completed`; it stays fixed until the next one.
 #[must_use]
-pub fn prefix(
-    def: &Definition,
-    definition: &str,
-    registry: &Registry,
-    slack_bot: Option<&str>,
-) -> Prefix {
+pub fn prefix(def: &Definition, definition: &str, registry: &Registry) -> Prefix {
     Prefix {
         definition: definition.to_owned(),
         model: ModelId(def.model.clone()),
@@ -168,7 +149,7 @@ pub fn prefix(
         thinking: def.thinking.clone(),
         reasoning: def.reasoning,
         cache_ttl: CacheTtl::from_duration(def.cache_ttl).unwrap_or_default().as_str().to_owned(),
-        identity: identity(def, slack_bot),
+        identity: identity(def),
         tools: String::from_utf8_lossy(&registry.array()).into_owned(),
         system: None,
         plugin: None,

@@ -231,7 +231,7 @@ fn since_until_sources_and_limit_filter_hits() {
     let old = fx.store.append(inbox("invoice from acme", "cli")).unwrap();
     fx.hour();
     let mid = fx.clock.now();
-    let slack = fx.store.append(inbox("invoice from acme again", "slack:#ops")).unwrap();
+    let chat = fx.store.append(inbox("invoice from acme again", "chat:#ops")).unwrap();
     fx.hour();
     let new = fx.store.append(inbox("acme invoice paid", "cli")).unwrap();
 
@@ -241,11 +241,11 @@ fn since_until_sources_and_limit_filter_hits() {
         s
     };
     let mut q = SearchQuery::new("acme invoice", 10);
-    assert_eq!(all(&q), [old, slack, new]);
+    assert_eq!(all(&q), [old, chat, new]);
     q.since = Some(mid);
-    assert_eq!(all(&q), [slack, new]);
+    assert_eq!(all(&q), [chat, new]);
     q.until = Some(mid);
-    assert_eq!(all(&q), [slack]);
+    assert_eq!(all(&q), [chat]);
     let mut q = SearchQuery::new("acme invoice", 10);
     q.sources = vec!["cli".into()];
     assert_eq!(all(&q), [old, new]);

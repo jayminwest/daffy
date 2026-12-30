@@ -150,7 +150,7 @@ fn a_subagent_sends_to_parent_only_and_a_subsession_sends_nothing() {
     permit_send(Kind::Subagent, "parent").unwrap();
     permit_send(Kind::Agent, "cli").unwrap();
     assert_eq!(permit_send(Kind::Subagent, "cli").unwrap_err(), "send to parent only");
-    assert_eq!(permit_send(Kind::Subagent, "slack:#daffy").unwrap_err(), "send to parent only");
+    assert_eq!(permit_send(Kind::Subagent, "chat:#room").unwrap_err(), "send to parent only");
     assert!(permit_send(Kind::Subsession, "parent").unwrap_err().contains("through its result"));
     assert_eq!(
         gateway_write("github.create_issue"),
