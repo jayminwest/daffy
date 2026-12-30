@@ -127,13 +127,8 @@ impl WebFx {
         let mut config = SlackConfig::of("pm", Some(url), alert);
         config.slack_url = format!("http://127.0.0.1:{}", daffy_core::testing::unused_port());
         let slack = Arc::new(SlackChannel::new(config, def, clock.clone(), rt.handle().clone()));
-        let web = Arc::new(WebChatChannel::new(
-            "pm",
-            data,
-            slack.dispatcher(),
-            def,
-            rt.handle().clone(),
-        ));
+        let handle = rt.handle().clone();
+        let web = Arc::new(WebChatChannel::new("pm", data, slack.dispatcher(), def, handle));
         (slack, web)
     }
 

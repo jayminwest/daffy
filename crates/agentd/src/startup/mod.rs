@@ -369,13 +369,8 @@ fn channels(
         url.clone_into(&mut config.slack_url);
     }
     let slack = Arc::new(SlackChannel::new(config, def, clock.clone(), runtime.clone()));
-    let web = Arc::new(WebChatChannel::new(
-        &def.name,
-        data,
-        slack.dispatcher(),
-        def,
-        runtime.clone(),
-    ));
+    let web = WebChatChannel::new(&def.name, data, slack.dispatcher(), def, runtime.clone());
+    let web = Arc::new(web);
     let mut router = Router::new(store.clone(), def).map_err(|e| fail("step 8 (channels)", e))?;
     router.add(cli.clone() as Arc<dyn Channel>).map_err(|e| fail("step 8 (channels)", e))?;
     router.add(slack.clone() as Arc<dyn Channel>).map_err(|e| fail("step 8 (channels)", e))?;

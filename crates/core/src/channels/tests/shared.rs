@@ -128,14 +128,8 @@ fn the_web_adapter_serves_chat_addresses() {
     let extra = "channels.enabled = [\"web\"]\nchannels.send_to = [\"chat:daffy\"]\n\
         operator.address = \"chat:dm/pm\"";
     let mut fx = Fx::new("web", true, Faults::default(), extra);
-    assert_eq!(
-        send(router(&fx, &[]), "chat:daffy", "hello", 7).unwrap(),
-        "sent to chat:daffy as p1"
-    );
-    assert_eq!(
-        send(router(&fx, &[]), "operator", "hello", 8).unwrap(),
-        "sent to chat:dm/pm as p2"
-    );
+    assert_eq!(send(router(&fx, &[]), "chat:daffy", "hello", 7).unwrap(), "sent to chat:daffy as p1");
+    assert_eq!(send(router(&fx, &[]), "operator", "hello", 8).unwrap(), "sent to chat:dm/pm as p2");
     let e = send(router(&fx, &[]), "chat:other", "hello", 9).unwrap_err();
     assert_eq!(
         e,

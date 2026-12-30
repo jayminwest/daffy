@@ -37,9 +37,7 @@ pub const AGENTS: &str = "agents";
 /// sender, its id part (`U0123` of `U0123 (Jaymin)`), or [`AGENTS`].
 fn allows(entry: &str, sender: &str, item: &InboxItem) -> bool {
     let id = sender.split_once(" (").map_or(sender, |(id, _)| id);
-    entry == sender
-        || entry == id
-        || (entry == AGENTS && is_agent(item))
+    entry == sender || entry == id || (entry == AGENTS && is_agent(item))
 }
 
 /// Whether `item` is from a fleet agent: Slack's `meta.agent` (its bot

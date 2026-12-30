@@ -78,10 +78,9 @@ impl Api {
         let mut tries = 0;
         let mut backoff = FIRST_BACKOFF;
         loop {
-            let res = build()
-                .send()
-                .await
-                .map_err(|e| ApiError::Other(format!("cannot reach fleetd: {}", e.without_url())))?;
+            let res = build().send().await.map_err(|e| {
+                ApiError::Other(format!("cannot reach fleetd: {}", e.without_url()))
+            })?;
             let status = res.status().as_u16();
             let retry = status == 429 || (500..600).contains(&status);
             if !retry || tries >= RETRIES {
@@ -223,11 +222,7 @@ fn retry_after(res: &reqwest::Response) -> Duration {
 /// The `X-Daffy-Filename` value of `name`: printable ASCII, with `"` and
 /// `\` replaced by `_`; `attachment` when empty.
 fn header_name(name: &str) -> String {
-    let safe: String = name
-        .chars()
-        .map(|c| {
-            if (c.is_ascii_graphic() && !matches!(c, '"' | '\\')) || c == ' ' { c } else { '_' }
-        })
-        .collect();
+    let ok = |c: char| (c.is_ascii_graphic() && !matches!(c, '"' | '\\')) || c == ' ';
+    let safe: String = name.chars().map(|c| if ok(c) { c } else { '_' }).collect();
     if safe.is_empty() { "attachment".to_owned() } else { safe }
 }

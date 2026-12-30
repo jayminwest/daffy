@@ -254,11 +254,7 @@ async fn run(d: Weak<Dispatcher>, fleetd: String, inbox: Arc<dyn InboxHandle>) {
 }
 
 /// One poll: its items received and acked.
-async fn poll(
-    d: &Dispatcher,
-    fleetd: &str,
-    inbox: &Arc<dyn InboxHandle>,
-) -> Result<(), String> {
+async fn poll(d: &Dispatcher, fleetd: &str, inbox: &Arc<dyn InboxHandle>) -> Result<(), String> {
     let wait = d.timing().wait;
     let url = format!("{fleetd}/v1/inbound?wait={}", wait.as_secs());
     let res = d

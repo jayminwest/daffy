@@ -196,19 +196,17 @@ impl Router {
             parsed
         };
         permit_send(Kind::of(&self.agent), &address.to_string()).map_err(ChannelError::Refused)?;
-        let family = address.family();
+        let family = address.family().to_owned();
         let link =
             subagent::links(lock(&self.store)?.db(), &self.agent)?.contains(&address.to_string());
         let adapter = self.adapters.values().find(|a| a.address_family() == family).cloned();
-        let enabled_family = adapter.as_ref().map_or(family, |a| a.family());
+        let enabled_family = adapter.as_ref().map_or(family.as_str(), |a| a.family());
         if !link && !config.enabled.iter().any(|f| f == enabled_family) {
             let enabled = config.enabled.join(", ");
             return Err(ChannelError::NotEnabled { family: enabled_family.to_owned(), enabled });
         }
-        adapter.map(|a| (a, address)).ok_or_else(|| ChannelError::NoAdapter {
-            family: family.to_owned(),
-            adapters: self.families(),
-        })
+        let adapters = self.families();
+        adapter.map(|a| (a, address)).ok_or_else(|| ChannelError::NoAdapter { family, adapters })
     }
 
     /// The list of the "no operator address" error: each enabled family

@@ -162,10 +162,7 @@ impl Inner {
     }
 
     fn not_an_agent(&self, to: &Address) -> AdapterError {
-        AdapterError(format!(
-            "{to} names no agent. Send to chat:dm/{} or chat:<room>.",
-            self.agent
-        ))
+        AdapterError(format!("{to} names no agent. Send to chat:dm/{} or chat:<room>.", self.agent))
     }
 
     /// `send`: the `max_text` check, each file uploaded (`POST

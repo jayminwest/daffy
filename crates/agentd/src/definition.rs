@@ -268,11 +268,10 @@ mod tests {
         );
         let errs = errors(&text, Some("a"));
         assert!(errs.iter().any(|e| e.contains("\"fly\"") && e.contains("bash, cancel_timer")));
-        assert!(
-            errs.iter()
-                .any(|e| e.contains("\"agent\"")
-                    && e.contains("Valid: cli, dashboard, parent, slack, web"))
-        );
+        let bad_ch = |e: &String| {
+            e.contains("\"agent\"") && e.contains("Valid: cli, dashboard, parent, slack, web")
+        };
+        assert!(errs.iter().any(bad_ch));
     }
 
     #[test]

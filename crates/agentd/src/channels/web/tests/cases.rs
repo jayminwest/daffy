@@ -209,12 +209,12 @@ fn a_missing_blob_gives_the_fetch_line_and_is_acked() {
     let mut fx = WebFx::new();
     let missing = "0".repeat(64);
     let mut e = fx.event("m1", "dm/pm", "operator:op", "see this", "dm", None);
-    e["attachments"] = json!([{"hash": missing, "name": "b.png", "mime": "image/png", "bytes": 4}]);
+    let blob = json!({"hash": missing, "name": "b.png", "mime": "image/png", "bytes": 4});
+    e["attachments"] = json!([blob]);
     fx.deliver_within("web", &e, 20).unwrap();
     let (item, _) = fx.received().pop().unwrap();
-    let want = format!(
-        "see this\nattachment b.png could not be fetched: no such attachment: {missing}."
-    );
+    let msg = "attachment b.png could not be fetched: no such attachment:";
+    let want = format!("see this\n{msg} {missing}.");
     assert_eq!(item.body, want);
     assert_eq!(item.meta["blobs"][0]["fetched"], false);
     assert!(item.meta["blobs"][0]["path"].is_null());
