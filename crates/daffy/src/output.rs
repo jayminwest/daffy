@@ -23,7 +23,7 @@ pub mod exit {
     pub const AGENTD_DOWN: u8 = 8;
     /// fleetd is not running (`fleetd/supervision.md`): the fleet VM's commands.
     pub const FLEETD_DOWN: u8 = 9;
-    /// A wait ended with nothing done (`daffy slack add`: nobody clicked).
+    /// A wait ended with nothing done (`daffy proc` or a tools refresh timed out).
     pub const TIMEOUT: u8 = 10;
 }
 

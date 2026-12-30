@@ -94,7 +94,7 @@ fn compacted(text: &str) -> [NewEvent; 3] {
     let done = CompactionCompleted {
         started: Seq(3),
         new_head: Seq(3),
-        prefix: compaction::prefix(&def, "v1", &registry, None),
+        prefix: compaction::prefix(&def, "v1", &registry),
         state_version: Seq(2),
         handoff: "next: draft the dashboard spec outline for the operator.".into(),
         fork_steps: 3,
@@ -220,10 +220,10 @@ async fn fixture(work: &Path) -> World {
     pm.extend(read_pair(read, &work.join("spec/milestones.md")));
     let step = u64::try_from(pm.len()).unwrap() + 1;
     pm.extend(poisoned(step));
-    pm.push(inbox("slack:C0123/1742.10", "U0123", "@pm also check the cachix seed"));
+    pm.push(inbox("chat:dm/pm", "operator", "@pm also check the cachix seed"));
     pm.push(tool_step());
     pm.extend(super::dashboard_children::fixture(&w));
-    // The operator's item (seq 5) went to the context; the Slack one waits.
+    // The operator's item (seq 5) went to the context; the chat one waits.
     let text = "<envelope now=\"2026-01-01 00:01 +00:00 (Thu)\" last_activity=\"1m ago\">\n\
                 <item id=\"5\" source=\"dashboard\" from=\"op@example.com\"\n      \
                 sent=\"2026-01-01 00:00 +00:00 (1m ago)\">\n\
@@ -237,7 +237,7 @@ async fn fixture(work: &Path) -> World {
     w.replica("code-3", vec![loaded(1)]);
     let triage = vec![
         loaded(1),
-        inbox("slack:C0456/1658.01", "U0456", "filed a seed from the drain report"),
+        inbox("chat:daffy/1658.01", "triage", "filed a seed from the drain report"),
         inbox("agent:ci-watch", "ci-watch", "build green on main. NixOS VM tests 41/41."),
     ];
     w.replica("triage", triage);
@@ -418,7 +418,7 @@ async fn every_page_of_the_shots_renders_from_the_fixture_fleet() {
             assert!(page.contains(version), "{name}\n{page}");
         }
         if path == "/agents/pm/trigger" {
-            // The items beside the envelope pm got: the Slack one waits.
+            // The items beside the envelope pm got: the chat one waits.
             assert!(page.contains("<div id=\"envelope\">\n<pre class=\"code\">"), "{page}");
             assert!(page.contains("<tr id=\"item-18\" class=\"warn\">"), "{page}");
             assert!(page.contains("id=\"send-hint\" class=\"small gray\">pm is "), "{page}");

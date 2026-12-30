@@ -32,7 +32,7 @@ pub struct Options {
     pub data: PathBuf,
     /// The private port: agents and, from M4, the dashboard.
     pub listen: SocketAddr,
-    /// The public port: Slack only.
+    /// The public port: the procedures' trigger URLs only.
     pub public_listen: SocketAddr,
     /// The only uid the control socket answers (`exedev`).
     pub operator_uid: u32,

@@ -229,17 +229,17 @@ mod tests {
     #[test]
     fn a_channel_is_up_or_down_since_its_alert_with_its_senders_and_addresses() {
         let rows = [ChannelRow {
-            family: "slack".into(),
+            family: "web".into(),
             down_since: Some(Timestamp(1_793_122_860_000)),
             allow_from: None,
-            send_to: vec!["slack:C1".into()],
+            send_to: vec!["web".into()],
         }];
         let html = channels(&rows).into_string();
         assert!(
             html.contains(
-                "<tr><td class=\"id\">slack</td><td class=\"st\" data-head=\"State\"><span class=\"red\">down \
+                "<tr><td class=\"id\">web</td><td class=\"st\" data-head=\"State\"><span class=\"red\">down \
                  since 2026-10-27 17:41 +00:00</span></td><td class=\"code\" data-head=\"Allowed senders\">\
-                 <span class=\"gray\">-</span></td><td class=\"code\" data-head=\"Sends to\">slack:C1</td></tr>"
+                 <span class=\"gray\">-</span></td><td class=\"code\" data-head=\"Sends to\">web</td></tr>"
             ),
             "{html}"
         );

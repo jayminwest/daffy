@@ -7,9 +7,7 @@
 //!   row starts the procedures whose `trigger.fleet` it matches, and a
 //!   `run_ended` row notifies the run's targets.
 //!
-//! The Slack trigger is in the `slack` feature's event request ([`slack`]),
-//! so it queues in the transaction of the event's `slack_seen` row. The
-//! rules are `daffy_core::fleet::procedures::{triggers, hook, notify,
+//! The rules are `daffy_core::fleet::procedures::{triggers, hook, notify,
 //! follow}`; runs queue through the one trigger check, `queue`.
 
 mod follow;
@@ -18,10 +16,8 @@ mod url;
 use std::sync::Arc;
 
 use daffy_core::control::ErrorBody;
-use daffy_core::fleet::procedures::hook;
-use daffy_core::fleet::procedures::triggers::{self, Queue};
-use daffy_core::fleet::procedures::{self as procs, ProcedureError};
-use daffy_core::fleet::{Actor, FleetError, FleetTx};
+use daffy_core::fleet::Actor;
+use daffy_core::fleet::procedures::{ProcedureError, hook, triggers};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -104,34 +100,6 @@ fn token_rm(fleet: &Fleet, v: Value) -> Result<Value, ErrorBody> {
     let a: Prefix = args(v)?;
     write(fleet, |db| hook::revoke_token(db, &a.name, &a.prefix, &Actor::Operator))?;
     Ok(json!({ "procedure": a.name, "prefix": a.prefix }))
-}
-
-/// The Slack trigger, in the transaction that inserted the event's
-/// `slack_seen` row: a run of each procedure whose `trigger.slack` matches
-/// `event`, which `agent`'s app (bot `bot`) got. Whether it queued one;
-/// the caller wakes the dispatch ([`queued`]) after the commit. With
-/// procedures off, nothing.
-///
-/// # Errors
-///
-/// A failed write: the event is not taken, and Slack retries it.
-pub(crate) fn slack(
-    fleet: &Fleet,
-    tx: &mut FleetTx<'_>,
-    (agent, bot): (&str, &str),
-    event: &Value,
-) -> Result<bool, FleetError> {
-    let s = fleet.settings();
-    if !s.proc.enable {
-        return Ok(false);
-    }
-    let q = Queue { max_depth: s.proc.max_depth, quiet: s.alert_quiet };
-    let seed = &mut crate::features::proc_runner::seed;
-    match procs::triggers::slack(tx, (agent, bot), event, q, seed) {
-        Ok(done) => Ok(!done.runs.is_empty()),
-        Err(ProcedureError::Fleet(e)) => Err(e),
-        Err(e) => Err(FleetError::Storage { detail: e.to_string() }),
-    }
 }
 
 /// After a transaction that queued runs: wakes the dispatch.

@@ -22,7 +22,6 @@ use crate::github::{self, GithubCommand, KeyCommand};
 use crate::output::{Ctx, Failure, Output, exit};
 use crate::proc::{self, ProcCommand};
 use crate::replica::{self, ReplicaCommand};
-use crate::slack::{self, SlackCommand};
 use crate::supervise::{self, FleetCommand};
 use crate::tools::{self, ToolsCommand};
 
@@ -87,11 +86,6 @@ pub enum Command {
     Replica {
         #[command(subcommand)]
         command: ReplicaCommand,
-    },
-    /// Each agent's Slack app, through fleetd (on the fleet VM)
-    Slack {
-        #[command(subcommand)]
-        command: SlackCommand,
     },
     /// Supervise the fleet: status, kill switch, budget, holds, alerts (on the fleet VM)
     Fleet {
@@ -188,7 +182,6 @@ impl Command {
             Self::Proc { command } => command.name(),
             Self::Restore { .. } => "restore",
             Self::Replica { command } => command.name(),
-            Self::Slack { command } => command.name(),
             Self::Fleet { command } => command.name(),
             Self::Tools { command } => command.name(),
             Self::Git { command } => command.name(),
@@ -313,10 +306,6 @@ fn dispatch(
                 }
                 Command::Restore { agent } => replica::restore(agent, &fleet),
                 Command::Replica { command } => replica::execute(command, &fleet),
-                Command::Slack { command } => {
-                    let mut input = input;
-                    slack::execute(command, &fleet, &mut *input, &mut ctx)
-                }
                 Command::Fleet { command } => supervise::execute(command, &fleet, &mut ctx),
                 Command::Tools { command } => tools::execute(command, &fleet, &mut ctx),
                 Command::Git { command } => git::execute(command, &fleet, &mut ctx),

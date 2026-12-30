@@ -1,5 +1,5 @@
 //! fleetd: the daemon on the fleet VM (`spec/fleetd/`). It owns `fleet.db`
-//! and serves agents (private port), Slack (public port) and the operator
+//! and serves agents (private port), procedure triggers (public port) and the operator
 //! (control socket). Domain logic is in `daffy_core::fleet` and the core
 //! modules each feature calls; this crate is the IO around it.
 //!
@@ -54,7 +54,7 @@ pub const BINARY: &str = concat!("fleetd ", version!());
 #[command(
     name = "fleetd",
     version = VERSION,
-    about = "Serve a fleet of agents: model proxy, definitions, replicas, supervision, Slack."
+    about = "Serve a fleet of agents: model proxy, definitions, replicas, supervision."
 )]
 struct Cli {
     /// fleetd's data directory
@@ -63,13 +63,13 @@ struct Cli {
     /// The private port: the agent API (/v1/)
     #[arg(long, value_name = "ADDR", default_value = "0.0.0.0:8000")]
     listen: SocketAddr,
-    /// The public port: Slack's events and install redirect
+    /// The public port: the procedures' trigger URLs (POST /proc/<name>)
     #[arg(long, value_name = "ADDR", default_value = "0.0.0.0:8001")]
     public_listen: SocketAddr,
     /// The only user the control socket answers (the fleet VM's `exedev`); default: fleetd's own
     #[arg(long, value_name = "USER")]
     operator: Option<String>,
-    /// The public port as Slack reaches it; default: https://<host name>.exe.xyz
+    /// The public port as triggers reach it; default: https://<host name>.exe.xyz
     #[arg(long, value_name = "URL")]
     public_url: Option<String>,
     /// exe.dev user ids that may use the dashboard (`daffy.fleet.operators`), with those of
@@ -79,9 +79,6 @@ struct Cli {
     /// The dashboard's origin, for the write check; default: https://<host name>.exe.xyz:8000
     #[arg(long, value_name = "URL")]
     dashboard_url: Option<String>,
-    /// Slack's web API and install pages
-    #[arg(long, value_name = "URL", default_value = "https://slack.com")]
-    slack_url: String,
     /// The daffy-exe-api integration (exe.dev's /exec)
     #[arg(long, value_name = "URL", default_value = "https://daffy-exe-api.int.exe.xyz")]
     exe_api_url: String,
@@ -241,15 +238,11 @@ fn size(s: &str) -> Result<Size, String> {
 /// "NixOS options") that features read. Each feature adds its fields.
 #[derive(Debug, Clone)]
 pub struct Settings {
-    /// The public port's URL, as Slack and the operator's browser reach it:
-    /// `https://<fleet>.exe.xyz`, no trailing `/` (`fleetd/slack.md`).
+    /// The public port's URL, as `POST /proc/<name>` callers reach it:
+    /// `https://<fleet>.exe.xyz`, no trailing `/` (`fleetd/procedures.md`).
     pub public_url: String,
-    /// Slack: `https://slack.com` (`/api/<method>`, `/oauth/v2/authorize`).
-    pub slack_url: String,
     /// The `daffy-exe-api` integration (`agentd/vm.md`, "Integrations").
     pub exe_api_url: String,
-    /// How long `daffy slack add` waits for the operator's click.
-    pub install_wait: Duration,
     /// The model upstream, the `llm` integration (`fleetd/model-proxy.md`).
     pub upstream: String,
     /// `proxy.replica_wait`: check 4's wait for the replica.
@@ -335,9 +328,7 @@ impl Settings {
             dashboard_url: format!("{public_url}:8000"),
             operators: daffy_core::fleet::auth::Operators::default(),
             public_url,
-            slack_url: "https://slack.com".into(),
             exe_api_url: "https://daffy-exe-api.int.exe.xyz".into(),
-            install_wait: Duration::from_mins(30),
             upstream: "https://llm.int.exe.xyz/openrouter/v1/messages".into(),
             replica_wait: Duration::from_secs(5),
             vm_poll: Duration::from_mins(1),
@@ -468,7 +459,6 @@ fn settings(cli: &Cli, host: impl FnOnce() -> Result<String, String>) -> Result<
     Ok(Settings {
         operators,
         dashboard_url: dashboard_url.trim_end_matches('/').to_owned(),
-        slack_url: cli.slack_url.trim_end_matches('/').to_owned(),
         exe_api_url: cli.exe_api_url.trim_end_matches('/').to_owned(),
         upstream: cli.upstream.clone(),
         replica_wait: cli.replica_wait,

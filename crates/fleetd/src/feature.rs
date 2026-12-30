@@ -1,5 +1,5 @@
 //! [`Feature`]: one fleetd capability (definitions, replication, model
-//! proxy, supervision, Slack), and [`Parts`], what it mounts.
+//! proxy, supervision), and [`Parts`], what it mounts.
 //!
 //! A feature is one module under `features/`. It owns its tables (a
 //! [`Schema`]), its start-step-3 recovery, its agent routes, its public
@@ -89,7 +89,7 @@ impl Parts {
     }
 
     /// Routes on the public port (8001), not nested and with no caller
-    /// check: only Slack's paths belong here (`fleetd/slack.md`).
+    /// check: only public routes belong here, such as `POST /proc/<name>`.
     #[must_use]
     pub fn public(mut self, routes: Router) -> Self {
         self.public = self.public.merge(routes);

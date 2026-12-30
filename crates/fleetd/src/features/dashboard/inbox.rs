@@ -143,7 +143,7 @@ pub(super) fn main(
         .code("send")
         .text(" to ")
         .code("dashboard")
-        .text(". Slack and agent traffic is in the inbox items below.");
+        .text(". Chat and agent traffic is in the inbox items below.");
     let mut left = h2("Messages from this dashboard").then(&para(None, Shade::Hint, &only));
     left.push(&transcript(agent, &messages, at));
     let kept = refused.map(|(_, f)| f);

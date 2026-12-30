@@ -10,7 +10,7 @@
 //!
 //! [`start_run`] is the one entry of every trigger: manual here and on
 //! the dashboard (`dashboard::procs`), schedule ([`schedule`], whose
-//! table is its own [`schedule::FEATURE`]); events, Slack, the agent tool
+//! table is its own [`schedule::FEATURE`]); events, the agent tool
 //! and the trigger URL call it too.
 
 mod api;
@@ -271,7 +271,7 @@ pub(crate) fn seed() -> [u8; 32] {
 }
 
 /// Wakes the dispatch after a trigger queued runs in a transaction of its
-/// own (the fleet events follower, Slack).
+/// own (the fleet events follower).
 pub(crate) fn wake(fleet: &Fleet) {
     fleet.shared(Wake::default).0.notify_one();
 }

@@ -190,7 +190,6 @@ impl Scenario {
             stderr: Arc::new(|_: &str| {}),
             env: env(&self.root, self.units.clone()),
             fleetd: None,
-            slack: None,
             exit: Box::new(|| panic!("the stop grace ended the process")),
             disk: |_| Ok(daffy_core::log::DiskSpace { free: 1 << 40, total: 1 << 41 }),
             subsession: None,

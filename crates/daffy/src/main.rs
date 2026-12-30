@@ -18,7 +18,6 @@ mod proc;
 mod proc_logs;
 mod replica;
 mod secret;
-mod slack;
 mod stream;
 mod supervise;
 #[cfg(test)]
