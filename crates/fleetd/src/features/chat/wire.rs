@@ -174,7 +174,7 @@ pub(super) fn place(key: &str) -> Option<Place> {
 ///
 /// `too_long` for an `msg_id` that makes the key over
 /// [`MAX_KEY_BYTES`](daffy_core::fleet::chat::MAX_KEY_BYTES) bytes.
-pub(super) fn key(msg_id: Option<&str>) -> Result<IdemKey, ErrorBody> {
+pub(crate) fn key(msg_id: Option<&str>) -> Result<IdemKey, ErrorBody> {
     let id = msg_id
         .map(str::trim)
         .filter(|id| !id.is_empty())
@@ -187,7 +187,7 @@ pub(super) fn key(msg_id: Option<&str>) -> Result<IdemKey, ErrorBody> {
 /// # Errors
 ///
 /// `attachment_refused` for a value that is no blob's hash.
-pub(super) fn hashes(list: &[String]) -> Result<Vec<BlobHash>, ErrorBody> {
+pub(crate) fn hashes(list: &[String]) -> Result<Vec<BlobHash>, ErrorBody> {
     list.iter().map(|hash| BlobHash::parse(hash).ok_or_else(|| refuse::attachment(hash))).collect()
 }
 
@@ -248,7 +248,7 @@ pub(super) fn filename_safe(name: &str) -> String {
 }
 
 /// The type of a file named `name`: from its extension, else [`OCTET`].
-pub(super) fn guess(name: &str) -> String {
+pub(crate) fn guess(name: &str) -> String {
     let ext = name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase());
     let kind = match ext.as_deref() {
         Some("png") => "image/png",

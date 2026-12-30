@@ -123,6 +123,7 @@ async fn every_page_has_the_header_and_the_menu_with_the_inbox_and_alert_counts(
             "<span id=\"live\" class=\"gray\" data-ping-ms=\"15000\">live: off</span>",
             "<span>op@x.y [",
             "<form method=\"post\" action=\"/__exe.dev/logout\">",
+            "<span><a href=\"/chat\">Chat</a></span>",
             "Inbox</a><span id=\"inbox-count\" class=\"count\">2</span>",
             "Alerts</a><span id=\"alert-count\" class=\"count\">1</span>",
             "<span><a href=\"/events\">Events</a></span>\

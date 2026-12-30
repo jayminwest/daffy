@@ -228,7 +228,7 @@ pub(super) async fn redact_message(
 }
 
 /// The reminder of a redaction: `fleet.db` is not the only copy (O16).
-fn reminder(id: MessageId, agents: &[AgentName]) -> String {
+pub(crate) fn reminder(id: MessageId, agents: &[AgentName]) -> String {
     if agents.is_empty() {
         return format!("redacted {id} in fleet.db. No agent had received it.");
     }

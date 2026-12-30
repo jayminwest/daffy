@@ -32,10 +32,129 @@
   var alls = document.querySelectorAll("input[data-all]");
   for (var a = 0; a < alls.length; a++) alls[a].hidden = false;
 
+  // Chat (/chat/*): the read cursor advances with a POST (a GET changes
+  // nothing), Cmd/Ctrl+Enter sends, a submit does not reload and a pasted
+  // image becomes an attachment. Every part works without this script.
+  var marker = document.getElementById("chat-read");
+  if (marker) {
+    var read = marker.getAttribute("data-read");
+    var through = marker.getAttribute("data-through");
+    if (read && through && window.fetch) {
+      fetch(read, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "through=" + encodeURIComponent(through) +
+          "&back=" + encodeURIComponent(location.pathname),
+        credentials: "same-origin"
+      }).then(function (r) {
+        if (!r.ok) return;
+        var form = document.getElementById("mark-read");
+        if (form) {
+          var prev = form.previousElementSibling;
+          if (prev && prev.tagName === "P" && /^Unread:/.test(prev.textContent)) prev.remove();
+          form.remove();
+        }
+        marker.remove();
+      }).catch(function () {});
+    }
+  }
+
+  function newId() {
+    var bytes = new Uint8Array(16);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+    var hex = "";
+    for (var i = 0; i < bytes.length; i++) hex += (bytes[i] + 256).toString(16).slice(1);
+    return hex;
+  }
+
+  function attach(form, blob, file) {
+    fetch(blob, {
+      method: "POST",
+      headers: {
+        "Content-Type": file.type || "application/octet-stream",
+        "X-Daffy-Filename": encodeURIComponent(file.name || "pasted.png")
+      },
+      body: file,
+      credentials: "same-origin"
+    }).then(function (r) {
+      if (!r.ok) throw new Error("refused");
+      return r.json();
+    }).then(function (a) {
+      if (!a || !a.hash) return;
+      var input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "blob";
+      input.value = a.hash;
+      form.appendChild(input);
+      var box = document.getElementById("composer-files");
+      if (box) {
+        var span = document.createElement("span");
+        span.className = "small gray";
+        span.textContent = a.name || file.name || "pasted.png";
+        box.appendChild(span);
+      }
+    }).catch(function () {});
+  }
+
+  var composers = document.querySelectorAll("[data-chat-composer]");
+  for (var ci = 0; ci < composers.length; ci++) {
+    (function (form) {
+      var area = form.querySelector("textarea[name=text]");
+      var blob = form.getAttribute("data-blob");
+      if (area) {
+        area.addEventListener("keydown", function (e) {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            if (form.requestSubmit) form.requestSubmit();
+            else form.submit();
+          }
+        });
+        area.addEventListener("paste", function (e) {
+          var items = (e.clipboardData && e.clipboardData.items) || [];
+          for (var i = 0; i < items.length; i++) {
+            if (items[i].kind !== "file" || !/^image\//.test(items[i].type)) continue;
+            var file = items[i].getAsFile();
+            if (!file || !blob) continue;
+            e.preventDefault();
+            attach(form, blob, file);
+          }
+        });
+      }
+      form.addEventListener("submit", function (e) {
+        if (!window.fetch || !window.FormData) return;
+        e.preventDefault();
+        fetch(form.action, {
+          method: "POST",
+          body: new FormData(form),
+          credentials: "same-origin"
+        }).then(function (r) {
+          if (!r.ok) throw new Error("refused");
+          if (area) area.value = "";
+          var hashes = form.querySelectorAll("input[name=blob]");
+          for (var i = 0; i < hashes.length; i++) hashes[i].remove();
+          var box = document.getElementById("composer-files");
+          if (box) box.textContent = "";
+          var picker = form.querySelector("input[type=file]");
+          if (picker) picker.value = "";
+          var id = form.querySelector("input[name=msg_id]");
+          if (id) id.value = newId();
+        }).catch(function () {
+          form.submit();
+        });
+      });
+    })(composers[ci]);
+  }
+
   var live = document.getElementById("live");
   if (!live || !window.EventSource) return;
   var ping = Number(live.getAttribute("data-ping-ms")) || 15000;
   var query = new URLSearchParams(location.search);
+
+  // The chat feed: resume the stream after the newest message the page has.
+  var feed = document.getElementById("messages");
+  if (feed && feed.getAttribute("data-after") && !query.has("after")) {
+    query.set("after", feed.getAttribute("data-after"));
+  }
 
   // The list whose new items go on top, and its newest item's seq.
   var list = document.querySelector("[data-follow]");
@@ -93,6 +212,8 @@
     } else if (p.op === "prepend") {
       var into = el.tBodies && el.tBodies.length ? el.tBodies[0] : el;
       into.insertAdjacentHTML("afterbegin", p.html);
+    } else if (p.op === "append") {
+      el.insertAdjacentHTML("beforeend", p.html);
     } else if (p.op === "remove") {
       el.remove();
     }

@@ -23,6 +23,7 @@ pub(in crate::features::dashboard) struct Input {
     form: Option<String>,
     aria: Option<String>,
     required: bool,
+    checked: bool,
 }
 
 impl Input {
@@ -106,6 +107,13 @@ impl Input {
         self
     }
 
+    /// Checked when the form is first drawn.
+    #[must_use]
+    pub fn checked(mut self, on: bool) -> Self {
+        self.checked = on;
+        self
+    }
+
     pub fn html(&self) -> Html {
         let mut out = String::from("<input");
         if !self.kind.is_empty() {
@@ -121,6 +129,9 @@ impl Input {
         attr(&mut out, "aria-label", self.aria.as_deref());
         if self.required {
             out.push_str(" required");
+        }
+        if self.checked {
+            out.push_str(" checked");
         }
         out.push('>');
         Html(out)

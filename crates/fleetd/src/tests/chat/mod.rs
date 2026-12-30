@@ -5,6 +5,7 @@
 
 mod api;
 mod blobs;
+mod pages;
 
 use std::net::SocketAddr;
 use std::path::Path;
@@ -30,6 +31,7 @@ const FEATURES: &[Feature] = &[
     super::SUPERVISION_TABLES,
     features::inbound::FEATURE,
     features::chat::FEATURE,
+    features::dashboard::FEATURE,
 ];
 
 /// fleetd with the chat feature, and agents `pm` and `ci`. `ro-user` is a

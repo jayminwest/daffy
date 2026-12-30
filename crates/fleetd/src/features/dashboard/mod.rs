@@ -59,6 +59,9 @@
 //! - `tools`: `GET /tools`, the gateway's backends and catalog, the
 //!   agent's Tools page (an `AgentPage`), and their actions.
 //! - `procs`: the procedures' actions (Run), mounted by `proc_runner`.
+//! - `chat`: the `/chat/*` pages (DM and room lists, a DM, a room, a
+//!   thread, redaction) and their streams, from `fleetd/chat.md`; the
+//!   site bar's `Chat (n)` is the operator's unread messages.
 //! - [`not_found`]: the 404 page of every other dashboard path, with the
 //!   list of agents (port 8000's fallback).
 //!
@@ -76,6 +79,7 @@ pub(crate) mod actions;
 mod agent;
 mod alerts;
 mod charts;
+mod chat;
 mod child;
 mod children;
 mod context;
@@ -160,6 +164,7 @@ fn mount(fleet: &Fleet) -> Parts {
         .merge(pages::routes())
         .merge(moved::routes())
         .merge(inbox::routes())
+        .merge(chat::routes())
         .merge(live::routes())
         .merge(tools::routes())
         .merge(children::routes())
@@ -214,14 +219,25 @@ impl Dash {
         main: &str,
     ) -> Response {
         let data = self.fleet.data().to_owned();
-        let counts = self.read(move |db| dashboard::counts(db, &data)).await.ok();
+        let fleet = self.fleet.clone();
+        let who = user.id.clone();
+        // The menu's inbox and alert counts, and the operator's unread
+        // chat messages; a read that fails leaves its badge out.
+        let (counts, chat) = blocking(move || {
+            let db = fleet.reader().map_err(|e| error_body(&e))?;
+            let counts = dashboard::counts(db.db(), &data).ok();
+            let chat = chat::unread_total(&db, &who).ok();
+            Ok((counts, chat))
+        })
+        .await
+        .unwrap_or((None, None));
         let head = Head {
             settings: self.fleet.settings(),
             now: self.fleet.clock().now(),
             theme: Theme::of(headers),
             user: Some(user),
         };
-        let nav = Nav { path, counts };
+        let nav = Nav { path, counts, chat };
         html(status, page::render(&head, Some(&nav), title, main))
     }
 

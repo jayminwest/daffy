@@ -25,11 +25,11 @@
 //! `daffy fleet send` use.
 
 mod agent;
-mod api;
+pub(crate) mod api;
 mod blobs;
 mod control;
-mod refuse;
-mod wire;
+pub(crate) mod refuse;
+pub(crate) mod wire;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;

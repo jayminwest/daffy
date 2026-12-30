@@ -26,6 +26,7 @@
 
 pub(super) mod block;
 pub(super) mod chart;
+pub(super) mod chat;
 pub(super) mod control;
 pub(super) mod fields;
 pub(super) mod filters;
@@ -35,6 +36,7 @@ pub(super) mod json;
 pub(super) mod kv;
 pub(crate) mod limits;
 pub(super) mod log;
+mod markdown;
 pub(super) mod notice;
 pub(super) mod table;
 pub(super) mod text;
