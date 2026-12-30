@@ -1,8 +1,7 @@
 //! The event triggers (`fleetd/procedures.md`, "Triggers"): which
-//! procedures a fleet event or a Slack message starts ([`match_fleet`],
-//! [`match_slack`]), the `input` each trigger gives its run
-//! (`core/procedure.md`, "Input"), and the tables of fleetd's
-//! `proc_triggers` feature ([`SCHEMA`]).
+//! procedures a fleet event starts ([`match_fleet`]), the `input` each
+//! trigger gives its run (`core/procedure.md`, "Input"), and the tables
+//! of fleetd's `proc_triggers` feature ([`SCHEMA`]).
 //!
 //! Only a live procedure's latest version is matched: enabled and not
 //! deleted ([`live`]). Every match goes through [`super::queue_in`], so
@@ -67,9 +66,8 @@ pub fn live(db: &Connection) -> Result<Vec<(String, Meta)>> {
     Ok(out)
 }
 
-/// The trigger save checks of procedure `name`'s file `p`: each
-/// `trigger.slack[].match` is a regex, and no `trigger.fleet` entry names
-/// the procedure's own `run_ended` ("Loops").
+/// The trigger save checks of procedure `name`'s file `p`: no
+/// `trigger.fleet` entry names the procedure's own `run_ended` ("Loops").
 #[must_use]
 pub fn check(p: &Procedure, name: &str) -> Vec<MetaError> {
     let mut errors = Vec::new();
@@ -78,13 +76,6 @@ pub fn check(p: &Procedure, name: &str) -> Vec<MetaError> {
             let problem = "names this procedure's own run_ended: each run would start the next";
             let valid = "another procedure's name".to_owned();
             errors.push(p.error(&format!("trigger.fleet[{i}].procedure"), problem, Some(valid)));
-        }
-    }
-    for (i, s) in p.meta.trigger.slack.iter().enumerate() {
-        if let Some(Err(e)) = s.pattern.as_deref().map(regex_lite::Regex::new) {
-            let problem = format!("is not a regex: {e}");
-            let valid = "a regex, for example \"deploy (failed|broke)\"".to_owned();
-            errors.push(p.error(&format!("trigger.slack[{i}].match"), problem, Some(valid)));
         }
     }
     errors
@@ -112,40 +103,6 @@ fn fleet_matches(t: &FleetTrigger, event: &FleetEvent, payload: &Value) -> bool 
         && t.agent.as_ref().is_none_or(|a| event.agent.as_deref() == Some(a.as_str()))
 }
 
-/// Whether a Slack `event` that agent's app (bot `bot`) got can trigger:
-/// a `message`, not its own bot's, and of no subtype that "Addressed"
-/// drops (`fleetd/slack.md`), whatever its `addressed`.
-#[must_use]
-pub fn slack_message(event: &Value, bot: &str) -> bool {
-    let s = |k: &str| event.get(k).and_then(Value::as_str);
-    s("type") == Some("message")
-        && s("user") != Some(bot)
-        && s("subtype").is_none_or(|sub| crate::slack::route::DELIVERED_SUBTYPES.contains(&sub))
-}
-
-/// The procedures whose `trigger.slack` matches a message `event` to
-/// `agent`'s app: the agent and the `channel` are the event's, and `match`,
-/// a regex, finds its `text`. A `match` that is not a regex matches
-/// nothing.
-#[must_use]
-pub fn match_slack(event: &Value, agent: &str, metas: &[(String, Meta)]) -> Vec<String> {
-    let channel = event["channel"].as_str().unwrap_or_default();
-    let text = event["text"].as_str().unwrap_or_default();
-    metas
-        .iter()
-        .filter(|(_, m)| {
-            m.trigger.slack.iter().any(|t| {
-                t.agent.as_str() == agent
-                    && t.channel == channel
-                    && t.pattern
-                        .as_deref()
-                        .is_none_or(|p| regex_lite::Regex::new(p).is_ok_and(|re| re.is_match(text)))
-            })
-        })
-        .map(|(name, _)| name.clone())
-        .collect()
-}
-
 /// The `input` of a trigger URL run: the body as it came, as a string.
 #[must_use]
 pub fn url_input(at: Timestamp, content_type: &str, body: &str) -> Value {
@@ -163,12 +120,6 @@ pub fn fleet_input(at: Timestamp, e: &FleetEvent) -> Value {
             "agent": e.agent, "payload": payload,
         },
     })
-}
-
-/// The `input` of a Slack run: Slack's event object as fleetd got it.
-#[must_use]
-pub fn slack_input(agent: &str, at: Timestamp, event: &Value) -> Value {
-    json!({ "trigger": { "kind": "slack", "agent": agent, "at": rfc3339(at) }, "event": event })
 }
 
 /// The `input` of an agent's `fleet.proc_run`.
@@ -195,7 +146,7 @@ pub fn depth_of(db: &Connection, event: &FleetEvent) -> Result<u32> {
     Ok(depth.map_or(0, |d| d.saturating_add(1)))
 }
 
-/// What one Slack event queued and refused.
+/// What one trigger queued and refused.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Queued {
     pub runs: Vec<RunId>,
@@ -242,30 +193,4 @@ pub fn queue_each(
         }
     }
     Ok(out)
-}
-
-/// The Slack trigger: in the transaction that inserted the event's
-/// `slack_seen` row (so a retry starts no second run), a run of each live
-/// procedure whose `trigger.slack` matches `event`, which `agent`'s app
-/// (bot `bot`) got. The agent's delivery does not change.
-///
-/// # Errors
-///
-/// SQLite failures.
-pub fn slack(
-    tx: &mut FleetTx<'_>,
-    (agent, bot): (&str, &str),
-    event: &Value,
-    q: Queue,
-    seed: &mut dyn FnMut() -> [u8; 32],
-) -> Result<Queued> {
-    if !slack_message(event, bot) {
-        return Ok(Queued::default());
-    }
-    let names = match_slack(event, agent, &live(tx.db())?);
-    if names.is_empty() {
-        return Ok(Queued::default());
-    }
-    let input = slack_input(agent, tx.now(), event);
-    queue_each(tx, &names, "slack", (&input, 0), q, seed)
 }

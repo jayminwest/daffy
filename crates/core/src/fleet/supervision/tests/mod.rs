@@ -436,11 +436,11 @@ fn raise_quiet_writes_one_row_per_alert_quiet() {
     let raised = |f: &mut Fx, agent, code| {
         alerts::raise_quiet(&mut f.db, agent, code, "t", quiet).unwrap().is_some()
     };
-    assert!(raised(&mut f, Some("pm"), "slack_bad_signature"));
+    assert!(raised(&mut f, Some("pm"), "channel_down"));
     f.clock.advance(Duration::from_mins(9));
-    assert!(!raised(&mut f, Some("pm"), "slack_bad_signature"));
+    assert!(!raised(&mut f, Some("pm"), "channel_down"));
     f.clock.advance(Duration::from_mins(2));
-    assert!(raised(&mut f, Some("pm"), "slack_bad_signature"));
+    assert!(raised(&mut f, Some("pm"), "channel_down"));
     // An alert on the fleet (no agent) has its own quiet time.
     assert!(raised(&mut f, None, "disk_low"));
     assert!(!raised(&mut f, None, "disk_low"));

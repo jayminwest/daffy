@@ -1,5 +1,5 @@
 //! Channels (`spec/core/channels.md`): one adapter per medium (`cli`,
-//! `agent`, `slack`, `dashboard`) behind one [`Channel`] contract, and the
+//! `agent`, `web`, `dashboard`) behind one [`Channel`] contract, and the
 //! one `send` tool that reaches all of them.
 //!
 //! - [`Address`]: `<family>[:<detail>[/<thread>]]` or `operator`.

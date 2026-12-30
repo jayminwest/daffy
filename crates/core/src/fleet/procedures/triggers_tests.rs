@@ -10,14 +10,13 @@ use super::follow::{Follow, Followed, follow};
 use super::hook::{self, Gate};
 use super::runner::{self, Terminal};
 use super::store::transaction;
-use super::triggers::{self, Queue};
+use super::triggers;
 use super::*;
 use crate::fleet::supervision::{self, alerts};
 use crate::fleet::{Actor, AgentName, Alert, BASE, DB, FleetDb, definitions, inbound};
 use crate::procedure::journal::RunId;
 use crate::procedure::passes::{self, End};
 use crate::procedure::runs;
-use crate::slack::tables::{self as slack, App, AppState};
 use crate::{Clock, FakeClock, Seq};
 
 const PM_DEF: &str =
@@ -41,7 +40,6 @@ fn fleet() -> T {
         SCHEMA,
         runs::SCHEMA,
         passes::SCHEMA,
-        slack::SCHEMA,
         triggers::SCHEMA,
         supervision::SCHEMA,
     ];
@@ -280,57 +278,12 @@ fn a_failed_run_is_one_push_and_alert_quiet_holds_per_procedure_and_status() {
 }
 
 #[test]
-fn the_save_refuses_a_bad_regex_and_a_procedure_that_follows_its_own_end() {
+fn the_save_refuses_a_procedure_that_follows_its_own_end() {
     let mut t = fleet();
     let text = "export const meta = { name: \"a\", trigger: { fleet: [{ kind: \"run_ended\", procedure: \"a\" }] } };\n\
                 export default async function (input) { return 1; }\n";
     let e = add(&mut t.db, "a", text, &Actor::Operator, "", &Rules::default()).unwrap_err();
     assert!(e.to_string().contains("trigger.fleet[0].procedure"), "{e}");
-    register_slack(&t.db);
-    let text = "export const meta = { name: \"a\", trigger: { slack: [{ agent: \"pm\", channel: \"C1\", match: \"(\" }] } };\n\
-                export default async function (input) { return 1; }\n";
-    let e = add(&mut t.db, "a", text, &Actor::Operator, "", &Rules::default()).unwrap_err();
-    assert!(e.to_string().contains("trigger.slack[0].match"), "{e}");
-}
-
-fn register_slack(db: &FleetDb) {
-    let app = App {
-        agent: "pm".into(),
-        app_id: "A1".into(),
-        client_id: "c".into(),
-        client_secret: "s".into(),
-        signing_secret: "g".into(),
-        bot_user_id: Some("UBOT".into()),
-        installed_by: None,
-        state: AppState::Created,
-    };
-    slack::insert_app(db.db(), &app).unwrap();
-    slack::set_registered(db.db(), "pm").unwrap();
-}
-
-#[test]
-fn a_slack_message_in_the_channel_that_matches_starts_one_run() {
-    let mut t = fleet();
-    register_slack(&t.db);
-    t.add("deploys", "trigger: { slack: [{ agent: \"pm\", channel: \"C1\", match: \"deploy (failed|broke)\" }] }");
-    let q = Queue { max_depth: 3, quiet: QUIET };
-    let mut slack_event = |ev: Value| {
-        transaction(&mut t.db, |tx| triggers::slack(tx, ("pm", "UBOT"), &ev, q, &mut || [1; 32]))
-            .unwrap()
-            .runs
-            .len()
-    };
-    let msg = |channel: &str, user: &str, text: &str| json!({ "type": "message", "channel": channel, "user": user, "text": text, "ts": "1.2" });
-    assert_eq!(slack_event(msg("C1", "UP", "the deploy failed again")), 1);
-    assert_eq!(slack_event(msg("C2", "UP", "deploy failed")), 0, "another channel");
-    assert_eq!(slack_event(msg("C1", "UP", "deploy went fine")), 0, "no match");
-    assert_eq!(slack_event(msg("C1", "UBOT", "deploy failed")), 0, "its own bot's");
-    let mut edited = msg("C1", "UP", "deploy failed");
-    edited["subtype"] = json!("message_changed");
-    assert_eq!(slack_event(edited), 0, "a subtype Addressed drops");
-    let r = run(t.db.db(), 1).unwrap();
-    assert_eq!((r.trigger.as_str(), r.input["trigger"]["agent"].as_str()), ("slack", Some("pm")));
-    assert_eq!(r.input["event"]["text"], "the deploy failed again");
 }
 
 fn start(name: &str) -> Start<'_> {

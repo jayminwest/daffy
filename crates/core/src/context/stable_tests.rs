@@ -28,7 +28,7 @@ fn the_frozen_texts_do_not_change() {
 #[test]
 fn the_handoff_carries_the_generated_label() {
     let mut fx = Fx::new();
-    let p = compaction::prefix(&fx.def, "sha256:000000000000", &registry(&fx.def), None);
+    let p = compaction::prefix(&fx.def, "sha256:000000000000", &registry(&fx.def));
     let handoff = "was fixing the build; next run the tests".to_owned();
     let direct = Direct::Emergency { handoff: handoff.clone() };
     compaction::run_direct(&mut fx.store, direct, p, &mut std::io::sink()).unwrap();
@@ -40,7 +40,7 @@ fn an_in_flight_model_step_rebuilds_its_request_after_a_kill() {
     // M2 done-when 3: the request of a model step that was in flight when
     // agentd died hashes, after the restart, to its stored request_hash.
     let mut fx = Fx::new();
-    let p = compaction::prefix(&fx.def, "sha256:000000000000", &registry(&fx.def), None);
+    let p = compaction::prefix(&fx.def, "sha256:000000000000", &registry(&fx.def));
     let direct = Direct::Emergency { handoff: "h".into() };
     compaction::run_direct(&mut fx.store, direct, p, &mut std::io::sink()).unwrap();
     for n in 0..5 {

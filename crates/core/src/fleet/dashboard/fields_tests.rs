@@ -69,8 +69,8 @@ fn the_map_is_the_table_of_dashboard_md() {
 #[test]
 fn a_concrete_name_has_the_primitive_of_its_pattern_row() {
     assert_eq!(primitive_of("hooks.pre_step"), Some(Primitive::Harness));
-    assert_eq!(primitive_of("channels.slack.allow_from"), Some(Primitive::Trigger));
-    assert_eq!(primitive_of("channels.slack.token"), Some(Primitive::Trigger));
+    assert_eq!(primitive_of("channels.agent.allow_from"), Some(Primitive::Trigger));
+    assert_eq!(primitive_of("channels.agent.token"), Some(Primitive::Trigger));
     assert_eq!(primitive_of("compaction.compact_at"), Some(Primitive::Context));
     assert_eq!(primitive_of("children.models"), Some(Primitive::Model));
     assert_eq!(primitive_of("children.worktree"), Some(Primitive::Harness));
@@ -80,8 +80,8 @@ fn a_concrete_name_has_the_primitive_of_its_pattern_row() {
 }
 
 const RUNNING: &str = "version = 3\nname = \"pm\"\nidentity = \"i\"\nmodel = \"m\"\n\
-    provider.upstream = \"x\"\nmax_tokens = 2000\nchannels.enabled = [\"slack\"]\n\
-    channels.slack.allow_from = [\"U1\"]\noperator.slack = \"U1\"\n";
+    provider.upstream = \"x\"\nmax_tokens = 2000\nchannels.enabled = [\"agent\"]\n\
+    channels.agent.allow_from = [\"operator\"]\noperator.address = \"agent:pm\"\n";
 
 fn row<'a>(rows: &'a [FieldRow], field: &str) -> &'a FieldRow {
     rows.iter().find(|r| r.field == field).unwrap_or_else(|| panic!("no row {field}: {rows:#?}"))
@@ -110,8 +110,8 @@ fn a_row_is_the_running_value_with_its_default_flag_and_a_differing_saved_value(
 #[test]
 fn a_pattern_row_is_one_row_per_table_or_the_pattern_with_none() {
     let trigger = fields(RUNNING, None, Primitive::Trigger);
-    let allow = row(&trigger, "channels.slack.allow_from");
-    assert_eq!(allow.value.as_deref(), Some("[\"U1\"]"));
+    let allow = row(&trigger, "channels.agent.allow_from");
+    assert_eq!(allow.value.as_deref(), Some("[\"operator\"]"));
     assert!(!trigger.iter().any(|r| r.field == "channels.<family>.allow_from"));
     let other = row(&trigger, "channels.<family>.*");
     assert_eq!((other.value.as_deref(), other.default), (None, true));

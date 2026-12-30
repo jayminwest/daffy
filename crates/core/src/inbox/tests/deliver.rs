@@ -9,7 +9,7 @@ fn given_two_items_during_one_tool_step_then_the_next_model_call_gets_one_envelo
     let mut fx = Fx::new();
     let step = fx.step();
     let a = fx.receive(cli("a", "first")).unwrap();
-    let b = fx.receive(item("slack:#daffy", "b", "second")).unwrap();
+    let b = fx.receive(item("chat:#room", "b", "second")).unwrap();
     let done = StepCompleted {
         outcome: Outcome::Ok,
         output: StepOutput::Failed { error: String::new() },
@@ -50,13 +50,13 @@ fn given_a_body_with_a_closing_item_tag_then_the_envelope_escapes_it_and_has_one
 #[test]
 fn given_an_item_with_a_sender_then_its_item_has_from() {
     let mut fx = Fx::new();
-    let mut with = item("slack:#daffy/1712.33", "s", "hi");
-    with.sender = Some("U0123 (Jaymin)".into());
+    let mut with = item("chat:#room/1712.33", "s", "hi");
+    with.sender = Some("U0123 (Ada)".into());
     fx.receive(with).unwrap();
     fx.receive(cli("n", "no sender")).unwrap();
     let text = fx.deliver().unwrap().text;
     assert!(
-        text.contains("source=\"slack:#daffy/1712.33\" from=\"U0123 (Jaymin)\" sent="),
+        text.contains("source=\"chat:#room/1712.33\" from=\"U0123 (Ada)\" sent="),
         "{text}"
     );
     assert_eq!(text.matches(" from=").count(), 1, "{text}");
@@ -175,8 +175,8 @@ fn the_envelope_has_now_last_activity_items_timers_in_the_spec_format() {
     )
     .unwrap();
     fx.clock.set(now);
-    let mut msg = item("slack:#daffy/1712.33", "m", "body text with <tags> escaped");
-    msg.sender = Some("U0123 (Jaymin)".into());
+    let mut msg = item("chat:#room/1712.33", "m", "body text with <tags> escaped");
+    msg.sender = Some("U0123 (Ada)".into());
     msg.sent_at = Timestamp(now.as_millis() - 2 * 60_000);
     let id = fx.receive(msg).unwrap();
     let d = fx.deliver().unwrap();
@@ -185,7 +185,7 @@ fn the_envelope_has_now_last_activity_items_timers_in_the_spec_format() {
         d.text,
         format!(
             "<envelope now=\"2026-10-25 14:03 -07:00 (Sun)\" last_activity=\"2h 10m ago\">\n\
-             <item id=\"{id}\" source=\"slack:#daffy/1712.33\" from=\"U0123 (Jaymin)\" sent=\"2026-10-25 14:01 -07:00 (2m ago)\">\n\
+             <item id=\"{id}\" source=\"chat:#room/1712.33\" from=\"U0123 (Ada)\" sent=\"2026-10-25 14:01 -07:00 (2m ago)\">\n\
              body text with &lt;tags&gt; escaped\n\
              </item>\n\
              <timers>\n\

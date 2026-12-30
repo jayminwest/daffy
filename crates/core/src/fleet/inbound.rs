@@ -1,7 +1,7 @@
-//! The inbound queue (`fleetd/slack.md`, "Inbound queue"): items that fleetd
+//! The inbound queue (`fleetd/chat.md`, "Inbound queue"): items that fleetd
 //! received for an agent and that the agent has not acked. Family-generic:
-//! Slack is the first family, and a later adapter that receives through
-//! fleetd uses the same table, endpoints and wire types.
+//! each adapter that receives through fleetd uses the same table,
+//! endpoints and wire types.
 //!
 //! ```text
 //! GET  /v1/inbound?wait=<seconds>   → 200 Batch | 204
@@ -25,18 +25,17 @@ use crate::Timestamp;
 /// The most items one poll gets.
 pub const MAX_ITEMS: u32 = 100;
 
-/// The queue's table and index, exactly as the `slack` feature's migration 1
+/// The queue's table and index, as the old `slack` feature's migration 1
 /// made them: a `fleet.db` that ran that migration gets this one as a no-op
 /// and keeps every unacked row.
 ///
-/// `IF NOT EXISTS` because both migrations create the table, and
-/// `fleet_schema` counts each feature's migrations on their own: on a fresh
-/// DB the `slack` feature runs first (`features::FEATURES` order), on an
-/// older one it has already run.
+/// `IF NOT EXISTS` because an older `fleet.db` already made the table in
+/// that migration, and `fleet_schema` counts each feature's migrations on
+/// their own: a fresh DB gets the table from this feature.
 pub const SCHEMA: Schema = Schema {
     feature: "inbound",
     migrations: &[
-        // 1: the queue (`fleetd/slack.md`, "Inbound queue").
+        // 1: the queue (`fleetd/chat.md`, "Inbound queue").
         "CREATE TABLE IF NOT EXISTS inbound (
            id       INTEGER PRIMARY KEY,
            agent    TEXT    NOT NULL,
@@ -54,7 +53,7 @@ pub struct Item {
     pub id: i64,
     pub family: String,
     /// The medium's event, as it came, plus what fleetd decided
-    /// (Slack: `addressed`).
+    /// (chat: `addressed`, for example).
     pub event: Value,
 }
 
@@ -172,7 +171,6 @@ mod tests {
 
     use super::*;
     use crate::fleet::{BASE, DB, FleetDb};
-    use crate::slack::tables;
     use crate::{Clock, FakeClock};
 
     fn open(dir: &std::path::Path) -> FleetDb {
@@ -202,21 +200,35 @@ mod tests {
         assert_eq!(applied, 1);
     }
 
-    /// The upgrade a live fleet makes: `fleet.db` already ran the Slack
-    /// migration that created `inbound`, and a row waits for its agent.
+    /// The upgrade a live fleet makes: `fleet.db` already has the `inbound`
+    /// table from the old `slack` feature's migration 1, and a row waits for
+    /// its agent.
     #[test]
-    fn a_db_that_ran_slacks_migration_keeps_its_unacked_rows() {
+    fn a_db_that_ran_the_old_slack_migration_keeps_its_unacked_rows() {
+        const OLD: Schema = Schema {
+            feature: "slack",
+            migrations: &[
+                "CREATE TABLE inbound (
+                   id       INTEGER PRIMARY KEY,
+                   agent    TEXT    NOT NULL,
+                   family   TEXT    NOT NULL,
+                   item     TEXT    NOT NULL,
+                   received INTEGER NOT NULL
+                 );
+                 CREATE INDEX inbound_agent ON inbound(agent, id);",
+            ],
+        };
         let dir = tempfile::tempdir().unwrap();
         let mut db = open(dir.path());
-        db.migrate(&[BASE, tables::SCHEMA]).unwrap();
+        db.migrate(&[BASE, OLD]).unwrap();
         let now = db.clock().now();
-        let waited = enqueue(db.db(), "pm", "slack", &json!({"text": "hi"}), now).unwrap();
-        // The new binary's schemas, in `features::FEATURES` order.
-        db.migrate(&[BASE, tables::SCHEMA, SCHEMA]).unwrap();
+        let waited = enqueue(db.db(), "pm", "chat", &json!({"text": "hi"}), now).unwrap();
+        // The new binary's schemas: the old feature ran, then this one.
+        db.migrate(&[BASE, OLD, SCHEMA]).unwrap();
         assert_eq!(depth(db.db(), "pm").unwrap(), 1, "no unacked row is lost");
         let items = pending(db.db(), "pm", MAX_ITEMS).unwrap();
         assert_eq!((items[0].id, items[0].event["text"].as_str()), (waited, Some("hi")));
-        // The queue works on the table Slack made.
+        // The queue works on the table the old migration made.
         let next = enqueue(db.db(), "pm", "chat", &json!({"text": "new"}), now).unwrap();
         assert_eq!(ack(db.db(), "pm", &[waited, next]).unwrap(), 2);
         assert_eq!(depth(db.db(), "pm").unwrap(), 0);

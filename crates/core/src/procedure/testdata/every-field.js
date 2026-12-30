@@ -10,7 +10,6 @@ export const meta = {
     agents: ["pm", "lead-2"],
     url: true,
     fleet: [{ kind: "alert", code: "agent_down" }, { kind: "run_ended", procedure: "nightly-review" }],
-    slack: [{ agent: "pm", channel: "C0123ABC", match: "deploy (failed|broke)" }],
   },
   limits: {
     timeout: "90m", cost: 0.5, parallel: 16, max_calls: 10000,

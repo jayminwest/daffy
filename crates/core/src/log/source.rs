@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub const ITEM_FAMILIES: &[&str] = &[
     "cli",
     "agent",
+    // Kept so historical replicated logs still validate.
     "slack",
     "chat",
     "dashboard",

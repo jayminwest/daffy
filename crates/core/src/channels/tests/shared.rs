@@ -82,45 +82,45 @@ fn no_operator_address_lists_the_enabled_families_and_recent_sources() {
 
 #[test]
 fn a_family_that_is_not_enabled_gives_error_and_no_adapter_runs() {
-    let fx = Fx::new("cli", false, Faults::default(), "channels.send_to = [\"slack:#daffy\"]");
-    let slack = Fx::slack(Faults::default());
-    let e = send(router(&fx, &[&slack]), "slack:#daffy", "hello", 7).unwrap_err();
-    assert_eq!(e, "channel slack is not enabled. Enabled: cli");
-    assert_eq!((fx.sent_count(), slack.sent_count()), (0, 0));
+    let fx = Fx::new("cli", false, Faults::default(), "channels.send_to = [\"chat:#room\"]");
+    let web = Fx::web(Faults::default());
+    let e = send(router(&fx, &[&web]), "chat:#room", "hello", 7).unwrap_err();
+    assert_eq!(e, "channel web is not enabled. Enabled: cli");
+    assert_eq!((fx.sent_count(), web.sent_count()), (0, 0));
 }
 
 #[test]
 fn an_address_not_allowed_gives_error_with_the_allowed_addresses() {
-    let extra = "channels.enabled = [\"slack\"]\nchannels.send_to = [\"slack:#daffy\"]\noperator.address = \"slack:@me\"";
-    let fx = Fx::new("slack", true, Faults::default(), extra);
-    let e = send(router(&fx, &[]), "slack:#other", "hello", 7).unwrap_err();
+    let extra = "channels.enabled = [\"web\"]\nchannels.send_to = [\"chat:#room\"]\noperator.address = \"chat:dm/pm\"";
+    let fx = Fx::new("web", true, Faults::default(), extra);
+    let e = send(router(&fx, &[]), "chat:other", "hello", 7).unwrap_err();
     assert_eq!(
         e,
-        "slack:#other is not an allowed address. Allowed: operator, slack:#daffy. To allow it, the operator adds it to channels.send_to."
+        "chat:other is not an allowed address. Allowed: operator, chat:#room. To allow it, the operator adds it to channels.send_to."
     );
     assert_eq!(fx.sent_count(), 0);
 }
 
 #[test]
 fn delivered_sources_and_their_threads_are_allowed_but_pending_ones_are_not() {
-    let mut fx = Fx::new("slack", true, Faults::default(), "channels.enabled = [\"slack\"]");
+    let mut fx = Fx::new("web", true, Faults::default(), "channels.enabled = [\"web\"]");
     inbound(&mut fx, "m1", None);
-    let e = send(router(&fx, &[]), "slack:#c", "early", 7).unwrap_err();
-    assert!(e.starts_with("slack:#c is not an allowed address. Allowed: operator."), "{e}");
+    let e = send(router(&fx, &[]), "chat:#c", "early", 7).unwrap_err();
+    assert!(e.starts_with("chat:#c is not an allowed address. Allowed: operator."), "{e}");
     deliver_all(&fx);
-    assert_eq!(send(router(&fx, &[]), "slack:#c", "a", 8).unwrap(), "sent to slack:#c as p1");
-    assert_eq!(send(router(&fx, &[]), "slack:#c/9", "b", 9).unwrap(), "sent to slack:#c/9 as p2");
-    assert_eq!(router(&fx, &[]).allowed().unwrap(), ["operator", "slack:#c"]);
+    assert_eq!(send(router(&fx, &[]), "chat:#c", "a", 8).unwrap(), "sent to chat:#c as p1");
+    assert_eq!(send(router(&fx, &[]), "chat:#c/9", "b", 9).unwrap(), "sent to chat:#c/9 as p2");
+    assert_eq!(router(&fx, &[]).allowed().unwrap(), ["operator", "chat:#c"]);
 }
 
 #[test]
 fn the_conversation_of_a_delivered_thread_is_allowed_for_a_top_level_post() {
-    let mut fx = Fx::new("slack", true, Faults::default(), "channels.enabled = [\"slack\"]");
+    let mut fx = Fx::new("web", true, Faults::default(), "channels.enabled = [\"web\"]");
     inbound(&mut fx, "m1", Some("5.5"));
     deliver_all(&fx);
     let allowed = router(&fx, &[]).allowed().unwrap();
-    assert_eq!(allowed, ["operator", "slack:#c/5.5", "slack:#c"]);
-    assert_eq!(send(router(&fx, &[]), "slack:#c", "all", 8).unwrap(), "sent to slack:#c as p1");
+    assert_eq!(allowed, ["operator", "chat:#c/5.5", "chat:#c"]);
+    assert_eq!(send(router(&fx, &[]), "chat:#c", "all", 8).unwrap(), "sent to chat:#c as p1");
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn the_operator_address_itself_is_allowed() {
 #[test]
 fn a_bad_address_names_the_valid_forms() {
     let fx = Fx::new("cli", false, Faults::default(), "operator.address = \"cli\"");
-    let e = send(router(&fx, &[]), "Slack #x", "hi", 7).unwrap_err();
+    let e = send(router(&fx, &[]), "cli #x", "hi", 7).unwrap_err();
     assert!(e.contains("is not an address. Use <family>"), "{e}");
 }
 
@@ -169,7 +169,7 @@ fn a_thread_on_a_family_with_no_threads_gives_the_adapters_error() {
 #[test]
 fn enabling_a_channel_keeps_the_tools_array_and_gives_a_system_item() {
     let old = Fx::new("cli", false, Faults::default(), "operator.address = \"cli\"");
-    let new = definition("operator.address = \"cli\"\nchannels.enabled = [\"cli\", \"slack\"]");
+    let new = definition("operator.address = \"cli\"\nchannels.enabled = [\"cli\", \"web\"]");
     let array = |def: &crate::definition::Definition| {
         let mut registry = Registry::builtin(&def.tools, ToolUser::Agentd, None);
         let r = Arc::new(Router::new(old.store.clone(), def).unwrap());
@@ -199,7 +199,7 @@ fn verify_maps_the_adapters_answer_and_cannot_tell_when_it_cannot_resolve() {
     tool.run(&input, &ctx).unwrap();
     let happened = tools::VerifyResult::Happened(tools::Output::text("sent to cli as p1"));
     assert_eq!(tool.verify(&input, &ctx), happened);
-    let far = json!({"to": "slack:#x", "text": "x"});
+    let far = json!({"to": "chat:#x", "text": "x"});
     assert_eq!(tool.verify(&far, &ctx), tools::VerifyResult::CannotTell);
     assert_eq!(tool.verify(&json!({}), &ctx), tools::VerifyResult::CannotTell);
 }
@@ -213,14 +213,14 @@ fn startup_checks_and_start_all() {
         (dup.code(), dup.to_string().as_str()),
         ("conflict", "channel cli already has an adapter")
     );
-    let slack = definition("channels.enabled = [\"cli\", \"slack\"]");
-    let e = r.check_enabled(&slack).unwrap_err();
-    assert_eq!(e.to_string(), "channel slack has no adapter in this binary. Adapters: cli");
+    let web = definition("channels.enabled = [\"cli\", \"web\"]");
+    let e = r.check_enabled(&web).unwrap_err();
+    assert_eq!(e.to_string(), "channel web has no adapter in this binary. Adapters: cli");
     assert_eq!(e.code(), "config");
     r.check_enabled(&fx.def).unwrap();
-    r.load(&slack);
+    r.load(&web);
     assert!(matches!(r.resolve("operator"), Err(ChannelError::NoOperator { .. })));
-    let other = Fx::slack(Faults::default());
+    let other = Fx::web(Faults::default());
     r.add(other.adapter.clone()).unwrap();
     *other.adapter.inbox.lock().unwrap() = None;
     *fx.adapter.inbox.lock().unwrap() = None;
@@ -231,12 +231,12 @@ fn startup_checks_and_start_all() {
 
 #[test]
 fn error_codes_are_stable() {
-    let fx = Fx::new("cli", false, Faults::default(), "channels.send_to = [\"slack:#daffy\"]");
+    let fx = Fx::new("cli", false, Faults::default(), "channels.send_to = [\"chat:#room\"]");
     let r = router(&fx, &[]);
     let code = |to: &str| r.resolve(to).err().map(|e| e.code());
     assert_eq!(code("x y"), Some("invalid"));
-    assert_eq!(code("slack:#daffy"), Some("config"));
-    assert_eq!(code("slack:#nope"), Some("not_allowed"));
+    assert_eq!(code("chat:#room"), Some("config"));
+    assert_eq!(code("chat:#nope"), Some("not_allowed"));
     assert_eq!(code("operator"), Some("config"));
     let long = r.send("cli", "", Seq(1)).err().map(|e| e.code());
     assert_eq!(long, Some("not_allowed"));
@@ -300,13 +300,13 @@ fn files_on_a_family_that_takes_none_give_error_and_no_adapter_call() {
 
 #[test]
 fn files_reach_an_adapter_that_takes_them_after_the_checks() {
-    let extra = "channels.enabled = [\"slack\"]\noperator.address = \"slack:@me\"";
-    let fx = Fx::new("slack", true, Faults::default(), extra);
+    let extra = "channels.enabled = [\"web\"]\noperator.address = \"chat:dm/pm\"";
+    let fx = Fx::new("web", true, Faults::default(), extra);
     let dir = tempfile::tempdir().unwrap();
     let png = dir.path().join("dash.png");
     std::fs::write(&png, b"png").unwrap();
     let out = send_files(router(&fx, &[]), "operator", &[&png], 7).unwrap();
-    assert_eq!(out, "sent to slack:@me as p1");
+    assert_eq!(out, "sent to chat:dm/pm as p1");
     assert_eq!(fx.posted()[0].files, ["dash.png"]);
     // A missing file, a directory, a file over 20 MB, too many files: an
     // Error that names the fix, and nothing posted.

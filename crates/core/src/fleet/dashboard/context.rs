@@ -271,7 +271,7 @@ fn running(db: &Connection) -> rusqlite::Result<Option<Seq>> {
 /// (O17), which fleetd does not have: it is not compared.
 fn next_changes(prefix: &crate::log::payloads::Prefix, def: &Definition) -> Vec<NextChange> {
     let shown = |v: Option<&Json>| v.map_or_else(|| "(none)".to_owned(), Json::to_string);
-    let identity = compaction::identity(def, slack_bot(&prefix.identity));
+    let identity = compaction::identity(def);
     let mut out = Vec::new();
     if prefix.model.0 != def.model {
         out.push(NextChange {
@@ -311,12 +311,6 @@ fn first_difference(a: &str, b: &str) -> (String, String) {
             }
         }
     }
-}
-
-/// The bot's Slack user id that an identity text names, if any.
-fn slack_bot(identity: &str) -> Option<&str> {
-    let rest = identity.split("Slack user ids: yours is ").nth(1)?;
-    rest.split(", ").next()
 }
 
 fn state(db: &Connection, def: &Definition) -> Result<Option<StateInfo>, ViewError> {

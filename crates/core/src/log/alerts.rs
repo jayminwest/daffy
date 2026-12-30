@@ -371,9 +371,9 @@ mod tests {
                 "on_idle hooks gave 5 continues. agentd skipped them and went idle.",
             ),
             (
-                AlertRaised::channel_down("slack", t, "401"),
+                AlertRaised::channel_down("web", t, "401"),
                 "channel_down",
-                "channel slack is down since 2026-01-01T00:00:00Z: 401",
+                "channel web is down since 2026-01-01T00:00:00Z: 401",
             ),
             (
                 AlertRaised::disk_low(Path::new("/data"), Percent(4), Percent(10)),

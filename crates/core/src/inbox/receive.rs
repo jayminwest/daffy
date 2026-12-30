@@ -34,15 +34,15 @@ pub fn system_verdict(cause: Option<&EventKind>) -> WakeVerdict {
 pub const AGENTS: &str = "agents";
 
 /// Whether `entry` of `allow_from` matches `sender` of `item`: the whole
-/// sender, its id part (`U0123` of `U0123 (Jaymin)`), or [`AGENTS`].
+/// sender, its id part (`U0123` of `U0123 (Ada)`), or [`AGENTS`].
 fn allows(entry: &str, sender: &str, item: &InboxItem) -> bool {
     let id = sender.split_once(" (").map_or(sender, |(id, _)| id);
     entry == sender || entry == id || (entry == AGENTS && is_agent(item))
 }
 
-/// Whether `item` is from a fleet agent: Slack's `meta.agent` (its bot
-/// map) or a `web` item's `meta.sender_kind` (`agentd/channels/web.md`,
-/// "Meta").
+/// Whether `item` is from a fleet agent: a channel adapter's `meta.agent` (its
+/// bot map, kept for historical items) or a `web` item's `meta.sender_kind`
+/// (`agentd/channels/web.md`, "Meta").
 fn is_agent(item: &InboxItem) -> bool {
     item.meta.get("agent").is_some_and(serde_json::Value::is_string)
         || item.meta.get("sender_kind").and_then(serde_json::Value::as_str) == Some("agent")

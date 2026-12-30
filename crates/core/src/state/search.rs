@@ -30,7 +30,7 @@ pub struct SearchQuery {
     pub since: Option<Timestamp>,
     /// Only hits at or before this time.
     pub until: Option<Timestamp>,
-    /// Source families (`slack`, `cli`, `agentd`, ...). Empty = all.
+    /// Source families (`chat`, `cli`, `agentd`, ...). Empty = all.
     pub sources: Vec<String>,
     /// Include `Generated` hits (R16). Default false.
     pub include_generated: bool,
