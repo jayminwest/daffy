@@ -441,9 +441,10 @@ fn conversation_page(c: &Conv<'_>) -> String {
     }
     main.push(&ui_chat::feed(c.newest, &c.items));
     main.push(&ui_chat::read_marker(c.read, c.newest));
-    let (msg_id, text, hashes) = match c.refused.map(|(_, k)| k) {
-        Some(k) => (k.msg_id.clone(), k.text.clone(), k.blobs.clone()),
-        None => (super::msg_id(), String::new(), Vec::new()),
+    let (msg_id, text, hashes) = if let Some((_, k)) = c.refused {
+        (k.msg_id.clone(), k.text.clone(), k.blobs.clone())
+    } else {
+        (super::msg_id(), String::new(), Vec::new())
     };
     let (action, blob) = (c.action.to_owned(), c.blob.to_owned());
     let composer = ComposerView { action, blob, msg_id, text, hashes };

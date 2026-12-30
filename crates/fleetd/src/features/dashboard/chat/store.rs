@@ -168,9 +168,10 @@ pub(super) fn metas_of(
 ) -> Result<Vec<Vec<AttachmentMeta>>, FleetError> {
     let mut out = Vec::with_capacity(messages.len());
     for message in messages {
-        let list = match &message.body {
-            StoredBody::Live(body) => metas(db, &body.blobs)?,
-            StoredBody::Redacted { .. } => Vec::new(),
+        let list = if let StoredBody::Live(body) = &message.body {
+            metas(db, &body.blobs)?
+        } else {
+            Vec::new()
         };
         out.push(list);
     }

@@ -60,16 +60,17 @@ pub(super) fn message(
             BodyView::Redacted(Redacted { by: by.clone(), at: timefmt::absolute(*at, &zone) })
         }
     };
-    let (redact, purge) = match &m.body {
-        StoredBody::Live(_) => (
+    let (redact, purge) = if let StoredBody::Live(_) = &m.body {
+        (
             Some(RedactView {
                 action: format!("/chat/messages/{}/redact", m.id),
                 back: back.to_owned(),
                 reminder: reminder.to_owned(),
             }),
             None,
-        ),
-        StoredBody::Redacted { .. } => (None, Some(reminder.to_owned())),
+        )
+    } else {
+        (None, Some(reminder.to_owned()))
     };
     MessageView {
         id: m.id.0,

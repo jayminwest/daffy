@@ -55,9 +55,10 @@ impl Posted {
 ///
 /// `attachment_refused` for a multipart body whose boundary is unreadable.
 pub(super) fn parse(headers: &HeaderMap, body: &[u8]) -> Result<Posted, ErrorBody> {
-    match boundary(headers) {
-        Some(boundary) => multipart(&boundary, body),
-        None => Ok(urlencoded(body)),
+    if let Some(boundary) = boundary(headers) {
+        multipart(&boundary, body)
+    } else {
+        Ok(urlencoded(body))
     }
 }
 
@@ -138,16 +139,15 @@ fn decode(s: &str) -> String {
                 out.push(b' ');
                 i += 1;
             }
-            b'%' if i + 2 < bytes.len() => match hex(bytes[i + 1]).zip(hex(bytes[i + 2])) {
-                Some((hi, lo)) => {
+            b'%' if i + 2 < bytes.len() => {
+                if let Some((hi, lo)) = hex(bytes[i + 1]).zip(hex(bytes[i + 2])) {
                     out.push(hi * 16 + lo);
                     i += 3;
-                }
-                None => {
+                } else {
                     out.push(b'%');
                     i += 1;
                 }
-            },
+            }
             byte => {
                 out.push(byte);
                 i += 1;

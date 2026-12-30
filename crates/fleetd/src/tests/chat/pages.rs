@@ -178,7 +178,7 @@ async fn a_room_and_its_thread_render_and_manage_members() {
     assert_eq!(made.header("location"), "/chat/rooms/daffy");
     let bad = form(addr, "/chat/rooms", super::OPERATOR, "slug=Bad_Slug").await;
     assert_eq!(bad.status, 409, "{}", bad.text());
-    assert!(bad.text().contains("a room's name is"), "{}", bad.text());
+    assert!(bad.text().contains("a room&#39;s name is"), "{}", bad.text());
     let again = form(addr, "/chat/rooms", super::OPERATOR, "slug=daffy").await;
     assert_eq!(again.status, 409, "{}", again.text());
     assert!(again.text().contains("already_exists"), "{}", again.text());
