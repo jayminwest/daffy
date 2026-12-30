@@ -223,7 +223,8 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
     let config = CliConfig::of(&data, o.binary.clone(), o.operator_uid);
     let cli = Arc::new(CliChannel::new(config, def, control, o.clock.clone(), runtime.clone()));
     let urls = (&o.fleetd, &o.slack);
-    let (router, slack, web) = channels(&store, (&data, def), &cli, &o.clock, urls, runtime)?;
+    let Channels { router, slack, web } =
+        channels(&store, (&data, def), &cli, &o.clock, urls, runtime)?;
     let parts = defined::Parts {
         store: &store,
         router: &router,
@@ -333,6 +334,12 @@ fn reach(o: &Options, store: &Arc<Mutex<Store>>, runtime: &Handle) -> (watch::Se
     (acked, Reach { gateway, launch: o.env.codemode.clone() })
 }
 
+struct Channels {
+    router: Arc<Router>,
+    slack: Arc<SlackChannel>,
+    web: Arc<WebChatChannel>,
+}
+
 /// Step 8: every adapter of this binary in the router (the parent link's
 /// both ends too), and a check that each enabled family has one.
 fn channels(
@@ -342,7 +349,7 @@ fn channels(
     clock: &Arc<dyn Clock>,
     (fleetd, slack_url): (&Option<String>, &Option<String>),
     runtime: &Handle,
-) -> Result<(Arc<Router>, Arc<SlackChannel>, Arc<WebChatChannel>), Exit> {
+) -> Result<Channels, Exit> {
     let through_fleetd = [
         (daffy_core::slack::FAMILY, NO_FLEETD),
         (daffy_core::fleet::chat::FAMILY, web::NO_FLEETD),
@@ -381,7 +388,7 @@ fn channels(
         router.add(Arc::new(end) as Arc<dyn Channel>).map_err(|e| fail("step 8 (channels)", e))?;
     }
     router.check_enabled(def).map_err(|e| fail("step 8 (channels)", e))?;
-    Ok((Arc::new(router), slack, web))
+    Ok(Channels { router: Arc::new(router), slack, web })
 }
 
 /// Step 14: open the inbox, then fire due timers.
