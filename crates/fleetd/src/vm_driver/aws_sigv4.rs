@@ -1,6 +1,6 @@
-//! Pure AWS Signature Version 4 signing for the EC2 and SSM Query APIs
-//! (`fleetd/self-hosted.md`, "AWS driver contract (`Driver::Aws`)"): no
-//! SDK, only `ring::hmac` and `daffy_core`'s SHA-256.
+//! Pure AWS Signature Version 4 signing for the EC2 Query API and the SSM
+//! JSON 1.1 API (`fleetd/self-hosted.md`, "AWS driver contract
+//! (`Driver::Aws`)"): no SDK, only `ring::hmac` and `daffy_core`'s SHA-256.
 
 use std::fmt;
 
@@ -29,7 +29,7 @@ impl fmt::Debug for AwsCredentials {
     }
 }
 
-/// One AWS Query API request to sign.
+/// One AWS request to sign: a Query API form `POST` or a JSON 1.1 `POST`.
 #[derive(Debug, Clone)]
 pub struct SignInput<'a> {
     /// HTTP method (`POST`).
@@ -42,24 +42,32 @@ pub struct SignInput<'a> {
     pub query: &'a str,
     /// AWS region, for example `us-east-1`.
     pub region: &'a str,
-    /// AWS service, `ec2` or `ssm`.
+    /// AWS service, for example `ec2`, `ssm` or `sts`.
     pub service: &'a str,
-    /// Request body bytes (the form-encoded parameters).
+    /// Request body bytes (the form-encoded parameters or the JSON body).
     pub body: &'a [u8],
     /// Request time in Unix seconds.
     pub unix_secs: i64,
+    /// Extra headers to sign and send, for example `x-amz-target`; names
+    /// are lowercased and values trimmed in the signature, and each must
+    /// not repeat a header [`sign_aws_request`] already sets.
+    pub headers: &'a [(&'a str, &'a str)],
 }
 
 /// Signs `input` with AWS Signature Version 4 and returns the headers to
 /// send: `Host`, `X-Amz-Date`, `X-Amz-Security-Token` (when `creds` has a
-/// session token), `X-Amz-Content-Sha256` and `Authorization`.
+/// session token), `X-Amz-Content-Sha256`, every header of `input.headers`
+/// (value trimmed) and `Authorization`.
+///
+/// The canonical headers and `SignedHeaders` hold the lowercased names
+/// sorted by name, so `x-amz-target` sorts after `x-amz-security-token`.
 #[must_use]
 pub fn sign_aws_request(input: &SignInput<'_>, creds: &AwsCredentials) -> Vec<(String, String)> {
     let (amz_date, date_stamp) = format_amz_date(input.unix_secs);
     let payload_hash = sha256_hex(input.body);
     let canonical_uri = uri_encode(input.path, false);
     let token = creds.session_token.as_deref();
-    let (header_block, signed) = canonical_headers(input.host, &amz_date, &payload_hash, token);
+    let (header_block, signed) = canonical_headers(input, &amz_date, &payload_hash, token);
     let canonical_request = format!(
         "{}\n{canonical_uri}\n{}\n{header_block}\n{signed}\n{payload_hash}",
         input.method, input.query
@@ -128,24 +136,28 @@ pub fn uri_encode(input: &str, encode_slash: bool) -> String {
 }
 
 fn canonical_headers(
-    host: &str,
+    input: &SignInput<'_>,
     amz_date: &str,
     payload_hash: &str,
     token: Option<&str>,
 ) -> (String, String) {
-    let mut lines = vec![
-        format!("host:{host}"),
-        format!("x-amz-content-sha256:{payload_hash}"),
-        format!("x-amz-date:{amz_date}"),
+    let mut pairs = vec![
+        ("host".to_owned(), input.host.to_owned()),
+        ("x-amz-content-sha256".to_owned(), payload_hash.to_owned()),
+        ("x-amz-date".to_owned(), amz_date.to_owned()),
     ];
-    let mut signed = vec!["host", "x-amz-content-sha256", "x-amz-date"];
     if let Some(token) = token {
-        lines.push(format!("x-amz-security-token:{token}"));
-        signed.push("x-amz-security-token");
+        pairs.push(("x-amz-security-token".to_owned(), token.to_owned()));
     }
+    for &(name, value) in input.headers {
+        pairs.push((name.to_ascii_lowercase(), value.trim().to_owned()));
+    }
+    pairs.sort_by(|a, b| a.0.cmp(&b.0));
+    let lines: Vec<String> = pairs.iter().map(|(name, value)| format!("{name}:{value}")).collect();
     let mut block = lines.join("\n");
     block.push('\n');
-    (block, signed.join(";"))
+    let signed = pairs.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(";");
+    (block, signed)
 }
 
 fn signing_key(secret: &str, date_stamp: &str, region: &str, service: &str) -> [u8; 32] {
@@ -179,13 +191,17 @@ fn response_headers(
         headers.push(("X-Amz-Security-Token".to_owned(), token.to_owned()));
     }
     headers.push(("X-Amz-Content-Sha256".to_owned(), payload_hash.to_owned()));
+    for &(name, value) in input.headers {
+        headers.push((name.to_owned(), value.trim().to_owned()));
+    }
     headers.push(("Authorization".to_owned(), authorization));
     headers
 }
 
 impl<'a> SignInput<'a> {
     /// A `POST` to `path` on `host` for `service` in `region` at
-    /// `unix_secs`, with no query string (the Query API's form `POST`).
+    /// `unix_secs`, with no query string or extra headers (the Query
+    /// API's form `POST`).
     #[must_use]
     pub fn post(
         host: &'a str,
@@ -195,7 +211,24 @@ impl<'a> SignInput<'a> {
         body: &'a [u8],
         unix_secs: i64,
     ) -> Self {
-        Self { method: "POST", host, path, query: "", region, service, body, unix_secs }
+        Self {
+            method: "POST",
+            host,
+            path,
+            query: "",
+            region,
+            service,
+            body,
+            unix_secs,
+            headers: &[],
+        }
+    }
+
+    /// Signs and sends `headers` as well (for example `x-amz-target`).
+    #[must_use]
+    pub fn with_headers(mut self, headers: &'a [(&'a str, &'a str)]) -> Self {
+        self.headers = headers;
+        self
     }
 }
 

@@ -1,8 +1,9 @@
 //! `Driver::Aws`: EC2 for durable agent and ephemeral pass instances, SSM
 //! Run Command for durable agents (`fleetd/self-hosted.md`, "AWS driver
 //! contract (`Driver::Aws`)"). Pure `SigV4` signing is in [`super::aws_sigv4`],
-//! the EC2 XML reader in [`super::aws_xml`], and credential acquisition and
-//! STS role assumption in [`super::aws_creds`].
+//! the SSM JSON 1.1 wire protocol in [`super::aws_ssm`], the EC2 XML
+//! reader in [`super::aws_xml`], and credential acquisition and STS role
+//! assumption in [`super::aws_creds`].
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -19,16 +20,16 @@ use daffy_core::fleet::vm_driver::{
 
 use super::aws_creds::{AwsCredentialsProvider, BaseSource, RoleConfig, RoleScope};
 use super::aws_sigv4::{AwsCredentials, SignInput, encode_form, host_header, sign_aws_request};
-use super::aws_xml::{AwsInstance, element_text, parse_error, parse_instances};
+use super::aws_ssm::{
+    CONTENT_TYPE, GET_TARGET, Invocation, SEND_TARGET, invocation_body, json_error,
+    parse_command_id, parse_invocation, send_command_body,
+};
+use super::aws_xml::{AwsInstance, parse_error, parse_instances};
 use super::{DriverError, VmDriver, parse_systemctl_show, shell_quote};
 use crate::exe_api::{SUDO, SW};
 
 /// EC2 Query API version.
 const EC2_VERSION: &str = "2016-11-15";
-/// SSM Query API version.
-const SSM_VERSION: &str = "2014-11-06";
-/// The only SSM document the driver runs (invariant 7).
-const SSM_DOCUMENT: &str = "AWS-RunShellScript";
 /// EC2 states of a durable agent VM.
 const AGENT_STATES: &[&str] = &["pending", "running", "stopping", "stopped"];
 /// The `systemctl show` properties of a unit probe.
@@ -112,14 +113,6 @@ impl AwsConfig {
             None => Ok(()),
         }
     }
-}
-
-/// One `GetCommandInvocation` answer.
-struct Invocation {
-    status: String,
-    response_code: Option<i64>,
-    stdout: String,
-    stderr: String,
 }
 
 /// The AWS driver: EC2 for instances, SSM Run Command for durable agents.
@@ -224,6 +217,33 @@ impl AwsDriver {
         send_text(request.body(body), service).await
     }
 
+    async fn post_json(
+        &self,
+        scope: RoleScope,
+        service: &str,
+        target: &str,
+        payload: &serde_json::Value,
+    ) -> Result<String, DriverError> {
+        let creds = self.credentials.credentials_for(scope).await?;
+        let body = serde_json::to_vec(payload)
+            .map_err(|e| DriverError::Config(format!("bad {service} payload: {e}")))?;
+        let endpoint = self.endpoint(service);
+        let url = reqwest::Url::parse(&endpoint)
+            .map_err(|e| DriverError::Config(format!("bad {service} endpoint: {e}")))?;
+        let host = host_header(&url);
+        let region = &self.config.region;
+        let unix_secs = self.clock.now().as_millis().div_euclid(1000);
+        let extra = [("x-amz-target", target)];
+        let input = SignInput::post(&host, url.path(), region, service, &body, unix_secs)
+            .with_headers(&extra);
+        let headers = sign_aws_request(&input, &creds);
+        let mut request = self.http.post(url).header("content-type", CONTENT_TYPE);
+        for (name, value) in headers {
+            request = request.header(name, value);
+        }
+        send_text(request.body(body), service).await
+    }
+
     async fn describe_by_tags(
         &self,
         scope: RoleScope,
@@ -269,16 +289,9 @@ impl AwsDriver {
     }
 
     async fn send_command(&self, instance_id: &str, command: &str) -> Result<String, DriverError> {
-        let params = vec![
-            ("Action".to_owned(), "SendCommand".to_owned()),
-            ("Version".to_owned(), SSM_VERSION.to_owned()),
-            ("DocumentName".to_owned(), SSM_DOCUMENT.to_owned()),
-            ("InstanceIds.1".to_owned(), instance_id.to_owned()),
-            ("Parameters.commands.1".to_owned(), command.to_owned()),
-        ];
-        let xml = self.post(RoleScope::Agent, "ssm", &params).await?;
-        element_text(&xml, "CommandId")
-            .ok_or_else(|| DriverError::Parse("SendCommand answer has no CommandId".into()))
+        let payload = send_command_body(instance_id, command);
+        let text = self.post_json(RoleScope::Agent, "ssm", SEND_TARGET, &payload).await?;
+        parse_command_id(&text)
     }
 
     async fn get_invocation(
@@ -286,21 +299,9 @@ impl AwsDriver {
         command_id: &str,
         instance_id: &str,
     ) -> Result<Invocation, DriverError> {
-        let params = vec![
-            ("Action".to_owned(), "GetCommandInvocation".to_owned()),
-            ("Version".to_owned(), SSM_VERSION.to_owned()),
-            ("CommandId".to_owned(), command_id.to_owned()),
-            ("InstanceId".to_owned(), instance_id.to_owned()),
-        ];
-        let xml = self.post(RoleScope::Agent, "ssm", &params).await?;
-        let code_text = element_text(&xml, "ResponseCode");
-        let response_code = code_text.and_then(|text| text.trim().parse::<i64>().ok());
-        Ok(Invocation {
-            status: element_text(&xml, "Status").unwrap_or_default(),
-            response_code,
-            stdout: element_text(&xml, "StandardOutputContent").unwrap_or_default(),
-            stderr: element_text(&xml, "StandardErrorContent").unwrap_or_default(),
-        })
+        let payload = invocation_body(command_id, instance_id);
+        let text = self.post_json(RoleScope::Agent, "ssm", GET_TARGET, &payload).await?;
+        parse_invocation(&text)
     }
 
     async fn wait_invocation(
@@ -470,7 +471,8 @@ fn transport(service: &str, error: reqwest::Error) -> DriverError {
 }
 
 fn api_error(status: u16, text: &str) -> DriverError {
-    let (code, message) = parse_error(text)
+    let (code, message) = json_error(text)
+        .or_else(|| parse_error(text))
         .unwrap_or_else(|| (format!("http_{status}"), text.trim().chars().take(300).collect()));
     DriverError::Api { code, message }
 }
