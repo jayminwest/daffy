@@ -70,10 +70,8 @@ fn debug_never_prints_the_model_key() {
     let shown = format!("{key:?}");
     assert_eq!(shown, "ModelKey(<redacted>)");
     assert!(!shown.contains("sk-debug-secret"));
-    let settings = crate::Settings {
-        model_key: Some(key),
-        ..crate::Settings::new("https://fleet.exe.xyz")
-    };
+    let settings =
+        crate::Settings { model_key: Some(key), ..crate::Settings::new("https://fleet.exe.xyz") };
     let settings = format!("{settings:?}");
     assert!(!settings.contains("sk-debug-secret"), "{settings}");
 }

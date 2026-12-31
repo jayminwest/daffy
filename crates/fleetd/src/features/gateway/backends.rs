@@ -13,7 +13,9 @@ use daffy_core::Timestamp;
 use daffy_core::codemode::grants::is_backend;
 use daffy_core::control::ErrorBody;
 use daffy_core::fleet::Actor;
-use daffy_core::fleet::gateway::backends::{self, Auth, NO_APP_HINT, not_allowed, not_allowed_hint};
+use daffy_core::fleet::gateway::backends::{
+    self, Auth, NO_APP_HINT, not_allowed, not_allowed_hint,
+};
 use daffy_core::fleet::gateway::builtin;
 use daffy_core::fleet::gateway::catalog::{self, Counts};
 

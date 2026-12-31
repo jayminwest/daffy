@@ -16,9 +16,8 @@ async fn an_empty_notify_url_handles_alerts_with_no_push_and_no_stall() {
     let fleet = w.fleetd().fleet().clone();
     fleet.write(|db| alerts::raise(db, Some("pm"), "budget", "over the cap")).unwrap();
     until("the alert row is handled", async || {
-        w.alerts().await.iter().any(|a| {
-            a["code"] == "budget" && a["delivery"]["state"] == json!("pushed")
-        })
+        let alerts = w.alerts().await;
+        alerts.iter().any(|a| a["code"] == "budget" && a["delivery"]["state"] == json!("pushed"))
     })
     .await;
     assert!(w.pushes().is_empty(), "no request reached notify");
