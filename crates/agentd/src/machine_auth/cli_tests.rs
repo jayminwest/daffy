@@ -166,23 +166,33 @@ fn enroll_refusal_is_one_error_without_the_token() {
     let refused = r#"{"error":"join token is not valid for this machine","code":"invalid_token"}"#;
     let (base, _) = enroll_server(401, refused);
     let dir = tempfile::tempdir().unwrap();
+    let run = |key: &str| {
+        agentd(&[
+            "enroll",
+            "--fleet-url",
+            &base,
+            "--machine",
+            MACHINE,
+            "--join-token",
+            JOIN_TOKEN,
+            "--key-path",
+            key,
+        ])
+    };
     let key_path = dir.path().join("machine.key");
-    let (code, out, err) = agentd(&[
-        "enroll",
-        "--fleet-url",
-        &base,
-        "--machine",
-        MACHINE,
-        "--join-token",
-        JOIN_TOKEN,
-        "--key-path",
-        &key_path.display().to_string(),
-    ]);
+    fs::write(&key_path, b"existing-key").unwrap();
+    fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600)).unwrap();
+    let (code, out, err) = run(&key_path.display().to_string());
     assert_eq!(code, exit::ERROR, "{out}{err}");
     assert_eq!(out, "");
     assert!(err.contains("invalid_token"), "{err}");
     assert!(err.contains("join token is not valid for this machine"), "{err}");
     assert!(!err.contains(JOIN_TOKEN), "{err}");
+    assert_eq!(fs::read(&key_path).unwrap(), b"existing-key", "old key kept");
+    let fresh = dir.path().join("fresh.key");
+    let (code, out, err) = run(&fresh.display().to_string());
+    assert_eq!(code, exit::ERROR, "{out}{err}");
+    assert!(!fresh.exists(), "a refused enroll writes no key");
 }
 
 #[test]

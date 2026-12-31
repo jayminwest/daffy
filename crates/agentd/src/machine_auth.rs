@@ -12,7 +12,7 @@
 use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write as _};
-use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _, chown};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -119,7 +119,9 @@ impl MachineKey {
 
     /// Writes the key as PKCS#8 to `path` with mode `0600`: a temp file in
     /// the same directory, synced, set to `0600` and renamed onto `path`.
-    /// Makes the parent directory when missing.
+    /// When running as root, the temp file is chowned to the parent
+    /// directory's owner and group first, so the key stays readable by the
+    /// service user. Makes the parent directory when missing.
     ///
     /// # Errors
     ///
@@ -143,6 +145,11 @@ impl MachineKey {
         file.write_all(&self.pkcs8).map_err(|e| io_error(&tmp, "write", &e))?;
         file.sync_all().map_err(|e| io_error(&tmp, "sync", &e))?;
         drop(file);
+        if nix::unistd::geteuid().is_root() {
+            let meta = fs::metadata(dir).map_err(|e| io_error(dir, "stat", &e))?;
+            chown(&tmp, Some(meta.uid()), Some(meta.gid()))
+                .map_err(|e| io_error(&tmp, "chown", &e))?;
+        }
         fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))
             .map_err(|e| io_error(&tmp, "chmod", &e))?;
         if let Err(e) = fs::rename(&tmp, path) {
@@ -485,10 +492,10 @@ pub async fn enroll(
 }
 
 /// Bootstraps an ephemeral pass from `user_data_path`: reads the
-/// [`PassUserData`], generates a key saved at `key_path` (`0600`), enrolls
-/// at `user_data.fleetd_url`, and clears the `join_token` from memory.
-/// When `remove_user_data` is true and enrollment succeeded, removes
-/// `user_data_path`.
+/// [`PassUserData`], generates a key, enrolls at `user_data.fleetd_url`,
+/// saves the key at `key_path` (`0600`) only once enrollment succeeds, and
+/// clears the `join_token` from memory. When `remove_user_data` is true and
+/// enrollment succeeded, removes `user_data_path`.
 ///
 /// # Errors
 ///
@@ -509,7 +516,6 @@ pub async fn bootstrap_pass(
     let mut user_data =
         PassUserData::from_json(&text).map_err(|e| MachineAuthError::UserData(e.to_string()))?;
     let key = MachineKey::generate()?;
-    key.save_0600(key_path)?;
     let mut req = EnrollRequest {
         machine: user_data.machine.clone(),
         join_token: user_data.join_token.clone(),
@@ -520,6 +526,7 @@ pub async fn bootstrap_pass(
     req.join_token.shrink_to(0);
     user_data.clear_join_token();
     let enrolled = result?;
+    key.save_0600(key_path)?;
     if remove_user_data
         && let Err(e) = fs::remove_file(user_data_path)
         && e.kind() != ErrorKind::NotFound
