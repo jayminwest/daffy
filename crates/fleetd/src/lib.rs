@@ -24,6 +24,7 @@ pub mod proxy_auth;
 mod serve;
 mod socket;
 pub mod start;
+pub mod vm_driver;
 
 use std::ffi::OsString;
 use std::io::Write;
