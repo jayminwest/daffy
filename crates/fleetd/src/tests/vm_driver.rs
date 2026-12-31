@@ -318,6 +318,7 @@ fn fleet_with_distinct_tag(addr: std::net::SocketAddr, dir: &std::path::Path) ->
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::default());
     let mut db = FleetDb::open(&dir.join(DB), Arc::clone(&clock)).unwrap();
     db.migrate(&[
+        daffy_core::fleet::BASE,
         daffy_core::fleet::machines::SCHEMA,
         daffy_core::fleet::supervision::SCHEMA,
         daffy_core::procedure::passes::SCHEMA,
