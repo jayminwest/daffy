@@ -22,8 +22,14 @@ pub(super) fn env() -> Env {
 
 fn start(units: &FakeUnits, name: &str, data: &std::path::Path) {
     std::fs::create_dir_all(data).unwrap();
-    let unit =
-        SubUnit { name: name.into(), data: data.to_owned(), user: ToolUser::Agentd, fleetd: None };
+    let unit = SubUnit {
+        name: name.into(),
+        data: data.to_owned(),
+        user: ToolUser::Agentd,
+        fleetd: None,
+        machine_key: None,
+        machine_name: None,
+    };
     units.start_subsession(&unit).unwrap();
 }
 

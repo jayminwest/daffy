@@ -57,6 +57,7 @@ use std::sync::Arc;
 use agentd::agent::{Agent, Model, Tick};
 use agentd::definition::Env;
 use agentd::exit::CONFLICT;
+use agentd::machine_auth::cli::MachineArgs;
 use agentd::startup::{Options, start};
 use daffy_core::FakeClock;
 use daffy_core::background::{FakeUnits, Units};
@@ -194,6 +195,8 @@ impl Scenario {
             disk: |_| Ok(daffy_core::log::DiskSpace { free: 1 << 40, total: 1 << 41 }),
             subsession: None,
             watch_every: Some(agentd::agent::POLL),
+            machine: MachineArgs::default(),
+            signer: None,
         }
     }
 

@@ -19,6 +19,8 @@ pub use fleet::{Failure, Fleet, Http};
 pub use runner::{Passed, pass};
 
 use crate::codemode::Launch;
+use crate::machine_auth::MachineSigner;
+use crate::machine_auth::cli::MachineArgs;
 
 /// The argument that runs the runner (`agentd proc`).
 pub const COMMAND: &str = "proc";
@@ -38,15 +40,22 @@ pub fn serve(
     user: ToolUser,
     root: PathBuf,
     launch: &Launch,
+    machine: &MachineArgs,
+    signer: Option<MachineSigner>,
 ) -> Result<String, String> {
-    let fleet: Arc<dyn Fleet> =
-        Arc::new(Http::new(fleetd).map_err(|e| format!("cannot start the HTTP runtime: {e}"))?);
+    let fleet: Arc<dyn Fleet> = Arc::new(
+        Http::new(fleetd)
+            .map_err(|e| format!("cannot start the HTTP runtime: {e}"))?
+            .with_signer(signer.clone()),
+    );
     let program =
         std::env::current_exe().map_err(|e| format!("cannot find agentd's own binary: {e}"))?;
     let mut processes = Processes::new(program, root);
     processes.fleetd = Some(fleetd.to_owned());
     processes.tool_user = tool_user;
     processes.user = user;
+    processes.machine = machine.clone();
+    processes.signer = signer;
     #[cfg(feature = "failpoints")]
     {
         processes.failpoint = std::sync::Mutex::new(std::env::var(call::CALL_FAILPOINT_VAR).ok());

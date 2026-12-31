@@ -369,6 +369,8 @@ async fn a_spawn_over_the_cap_fails_with_the_cap_and_starts_no_unit() {
         data: h.data().join("children/lead/sub/5"),
         user: daffy_core::tools::ToolUser::Agentd,
         fleetd: None,
+        machine_key: None,
+        machine_name: None,
     };
     daffy_core::background::Units::start_subsession(units(&h).as_ref(), &other).unwrap();
     let agent = spawned(&h, &[spawn("a"), spawn("b")], 0).await;

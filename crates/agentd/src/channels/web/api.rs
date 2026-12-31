@@ -8,6 +8,8 @@ use daffy_core::control::ErrorBody;
 use daffy_core::fleet::inbound::answered;
 use serde_json::{Value, json};
 
+use crate::machine_auth::{self, MachineSigner};
+
 /// One call waits at most this long: an upload is up to 20 MB.
 const TIMEOUT: Duration = Duration::from_mins(2);
 /// Retries of a 429 or a 5xx from the edge, inside the step.
@@ -49,6 +51,8 @@ pub(super) enum ApiError {
 pub(super) struct Api {
     http: reqwest::Client,
     base: Option<String>,
+    /// Signs fleetd `:8081` calls when `--machine-key` is set.
+    signer: Option<MachineSigner>,
 }
 
 impl Api {
@@ -60,7 +64,13 @@ impl Api {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap_or_default();
-        Self { http, base: base.map(|u| u.trim_end_matches('/').to_owned()) }
+        Self { http, base: base.map(|u| u.trim_end_matches('/').to_owned()), signer: None }
+    }
+
+    /// Sets the machine signer for fleetd's `:8081` plane.
+    pub(super) fn with_signer(mut self, signer: Option<MachineSigner>) -> Self {
+        self.signer = signer;
+        self
     }
 
     fn url(&self, path: &str) -> Result<String, ApiError> {
@@ -68,17 +78,29 @@ impl Api {
         Ok(format!("{base}{path}"))
     }
 
+    /// `req` with the five signed headers when a machine key is configured.
+    fn signed(
+        &self,
+        req: reqwest::RequestBuilder,
+        method: &reqwest::Method,
+        url: &str,
+        body: &[u8],
+    ) -> Result<reqwest::RequestBuilder, ApiError> {
+        machine_auth::sign(self.signer.as_ref(), req, method, url, body)
+            .map_err(|e| ApiError::Other(e.to_string()))
+    }
+
     /// Sends the request `build` makes. A 429 waits its `Retry-After` and a
     /// 5xx a doubled backoff, up to [`RETRIES`] times: the edge's 502, 503
     /// and 504 included. Gives the last answer.
     async fn request(
         &self,
-        build: impl Fn() -> reqwest::RequestBuilder,
+        build: impl Fn() -> Result<reqwest::RequestBuilder, ApiError>,
     ) -> Result<reqwest::Response, ApiError> {
         let mut tries = 0;
         let mut backoff = FIRST_BACKOFF;
         loop {
-            let res = build().send().await.map_err(|e| {
+            let res = build()?.send().await.map_err(|e| {
                 ApiError::Other(format!("cannot reach fleetd: {}", e.without_url()))
             })?;
             let status = res.status().as_u16();
@@ -116,7 +138,9 @@ impl Api {
         let body = json!({"place": place, "text": text, "blobs": blobs, "key": key}).to_string();
         let res = self
             .request(|| {
-                self.http.post(&url).header("content-type", "application/json").body(body.clone())
+                let req = self.http.post(url.as_str()).header("content-type", "application/json");
+                let req = self.signed(req, &reqwest::Method::POST, &url, body.as_bytes())?;
+                Ok(req.body(body.clone()))
             })
             .await?;
         let v = reply("the send", res).await?;
@@ -133,7 +157,9 @@ impl Api {
         let body = json!({"key": key}).to_string();
         let res = self
             .request(|| {
-                self.http.post(&url).header("content-type", "application/json").body(body.clone())
+                let req = self.http.post(url.as_str()).header("content-type", "application/json");
+                let req = self.signed(req, &reqwest::Method::POST, &url, body.as_bytes())?;
+                Ok(req.body(body.clone()))
             })
             .await?;
         let v = reply("the verify", res).await?;
@@ -159,11 +185,13 @@ impl Api {
         let header = header_name(name);
         let res = self
             .request(|| {
-                self.http
-                    .post(&url)
+                let req = self
+                    .http
+                    .post(url.as_str())
                     .header("content-type", mime)
-                    .header("x-daffy-filename", header.clone())
-                    .body(bytes.to_vec())
+                    .header("x-daffy-filename", header.clone());
+                let req = self.signed(req, &reqwest::Method::POST, &url, bytes)?;
+                Ok(req.body(bytes.to_vec()))
             })
             .await?;
         let v = reply("the upload", res).await?;
@@ -177,9 +205,8 @@ impl Api {
     /// No retry here: `inbound::fetch` retries the download.
     pub(super) async fn blob(&self, hash: &str) -> Result<reqwest::Response, ApiError> {
         let url = self.url(&format!("/v1/chat/blob/{hash}"))?;
-        self.http
-            .get(&url)
-            .send()
+        let req = self.signed(self.http.get(url.as_str()), &reqwest::Method::GET, &url, b"")?;
+        req.send()
             .await
             .map_err(|e| ApiError::Other(format!("cannot reach fleetd: {}", e.without_url())))
     }

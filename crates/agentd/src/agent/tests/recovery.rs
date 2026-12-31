@@ -308,7 +308,7 @@ async fn a_sigterm_during_recovery_completes_startup_then_stops_before_any_step_
         let mut o = h.options(gate.clone());
         o.sleep = never.clone();
         let mut err = Vec::new();
-        let run = crate::supervise(o, &mut err);
+        let run = crate::cli::supervise(o, &mut err);
         let code = tokio::time::timeout(Duration::from_secs(10), run).await;
         let code = code.expect("a stop during startup ran a step: the loop did not stop");
         let err = String::from_utf8(err).unwrap();

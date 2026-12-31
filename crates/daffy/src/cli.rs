@@ -15,6 +15,7 @@ use crate::client::{Client, Options};
 use crate::commands;
 use crate::def::{self, DefCommand};
 use crate::edge_secret;
+use crate::enroll;
 use crate::files::{self, FilesCommand};
 use crate::fleet::{self, FleetClient};
 use crate::git::{self, GitCommand};
@@ -112,6 +113,8 @@ pub enum Command {
         #[command(subcommand)]
         command: FilesCommand,
     },
+    /// Enroll this machine with fleetd and save its machine key (fleetd/self-hosted.md)
+    Enroll(enroll::EnrollArgs),
 }
 
 /// The commands on agentd's control socket.
@@ -187,6 +190,7 @@ impl Command {
             Self::Git { command } => command.name(),
             Self::Github { command } => command.name(),
             Self::Files { command } => command.name(),
+            Self::Enroll(_) => "enroll",
         }
     }
 
@@ -295,6 +299,8 @@ fn dispatch(
             let output = github::install(install, &mut ctx);
             return finish(output.map(Some), &mut ctx);
         }
+        // agentd enroll, through the agentd next to this daffy or on PATH.
+        Command::Enroll(args) => return enroll::execute(args, input, &mut ctx),
         fleet_command => {
             let dir = fleet_dir(cli);
             ctx.debug(&format!("fleetd directory {}", dir.display()))?;
@@ -311,7 +317,9 @@ fn dispatch(
                 Command::Git { command } => git::execute(command, &fleet, &mut ctx),
                 Command::Github { command: GithubCommand::Status } => github::status(&fleet),
                 Command::Github { .. } => unreachable!("key install runs before fleetd"),
-                Command::Agent(_) | Command::Files { .. } => unreachable!("matched above"),
+                Command::Agent(_) | Command::Files { .. } | Command::Enroll(_) => {
+                    unreachable!("matched above")
+                }
             };
             return finish(output.map(Some), &mut ctx);
         }

@@ -27,13 +27,19 @@ use serde_json::json;
 
 use super::Shared;
 use crate::channels::cli::Control as _;
+use crate::machine_auth::{self, MachineSigner};
 
 /// Time a request may take past its `wait` before it counts as failed.
 const POLL_MARGIN: Duration = Duration::from_secs(30);
 
 /// Starts the task; it ends when the agent stops or is dropped. `child`
 /// is a subagent's path, which it sends as `x-daffy-agent`.
-pub(crate) fn spawn(shared: &Arc<Shared>, fleetd: &str, child: Option<String>) {
+pub(crate) fn spawn(
+    shared: &Arc<Shared>,
+    fleetd: &str,
+    child: Option<String>,
+    signer: Option<MachineSigner>,
+) {
     let base = fleetd.trim_end_matches('/');
     let task = Task {
         shared: Arc::downgrade(shared),
@@ -41,6 +47,7 @@ pub(crate) fn spawn(shared: &Arc<Shared>, fleetd: &str, child: Option<String>) {
         poll: format!("{base}/v1/control"),
         ack: format!("{base}/v1/control/ack"),
         child,
+        signer,
         after: 0,
         down: false,
     };
@@ -54,6 +61,8 @@ struct Task {
     ack: String,
     /// `x-daffy-agent` of a subagent: its path.
     child: Option<String>,
+    /// Signs fleetd `:8081` calls when `--machine-key` is set.
+    signer: Option<MachineSigner>,
     /// The id of the last command applied and acked.
     after: u64,
     /// fleetd failed the last request (its line is on stderr once).
@@ -103,7 +112,9 @@ impl Task {
 
     async fn get(&self, wait: Duration) -> Result<Vec<Command>, String> {
         let url = format!("{}?after={}&wait={}", self.poll, self.after, wait.as_secs());
-        let req = self.named(self.http.get(url).timeout(wait + POLL_MARGIN));
+        let req = self.named(self.http.get(url.as_str()).timeout(wait + POLL_MARGIN));
+        let req = machine_auth::sign(self.signer.as_ref(), req, &reqwest::Method::GET, &url, b"")
+            .map_err(|e| e.to_string())?;
         let res = req.send().await.map_err(|e| e.to_string())?;
         let status = res.status().as_u16();
         let body = res.text().await.map_err(|e| e.to_string())?;
@@ -147,13 +158,22 @@ impl Task {
     }
 
     async fn send_ack(&self, id: u64, seq: Seq) -> Result<(), String> {
+        let body = json!({ "id": id, "seq": seq }).to_string();
         let req = self
             .http
-            .post(&self.ack)
+            .post(self.ack.as_str())
             .header("content-type", "application/json")
-            .body(json!({ "id": id, "seq": seq }).to_string())
             .timeout(POLL_MARGIN);
-        let res = self.named(req).send().await.map_err(|e| e.to_string())?;
+        let req = self.named(req);
+        let req = machine_auth::sign(
+            self.signer.as_ref(),
+            req,
+            &reqwest::Method::POST,
+            &self.ack,
+            body.as_bytes(),
+        )
+        .map_err(|e| e.to_string())?;
+        let res = req.body(body).send().await.map_err(|e| e.to_string())?;
         match res.status().as_u16() {
             // 404: fleetd forgot the command (a rebuilt fleet.db); nothing to ack.
             200 | 404 => Ok(()),

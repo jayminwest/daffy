@@ -23,8 +23,8 @@ use ring::signature::{ED25519, UnparsedPublicKey};
 use serde_json::Value;
 
 use super::{
-    DEFAULT_MACHINE_KEY_PATH, MachineAuthError, MachineKey, SignedClient, bootstrap_pass, enroll,
-    path_and_query, random_nonce_hex,
+    DEFAULT_MACHINE_KEY_PATH, MachineAuthError, MachineKey, MachineSigner, SignedClient,
+    bootstrap_pass, enroll, path_and_query, random_nonce_hex, sign,
 };
 
 const NOW: i64 = 1_767_225_600;
@@ -381,4 +381,49 @@ async fn bootstrap_pass_keeps_user_data_when_enroll_fails() {
     assert!(user_data_path.exists());
     let mode = fs::metadata(&key_path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
+}
+
+#[test]
+fn sign_leaves_a_request_unsigned_without_a_signer() {
+    let url = "http://127.0.0.1:8081/v1/x";
+    let req = reqwest::Client::new().post(url);
+    let built = sign(None, req, &reqwest::Method::POST, url, b"hi").unwrap().build().unwrap();
+    for name in [HDR_MACHINE, HDR_TIMESTAMP, HDR_NONCE, HDR_BODY_SHA256, HDR_SIGNATURE] {
+        assert!(built.headers().get(name).is_none(), "{name}");
+    }
+}
+
+#[test]
+fn sign_attaches_five_headers_that_verify() {
+    let key = Arc::new(MachineKey::generate().unwrap());
+    let signer =
+        MachineSigner::new(Arc::clone(&key), "example-fleet", Arc::new(FakeClock::default()));
+    let url = "http://127.0.0.1:8081/v1/x?y=1";
+    let body = b"{\"a\":1}";
+    let req = reqwest::Client::new().post(url);
+    let built =
+        sign(Some(&signer), req, &reqwest::Method::POST, url, body).unwrap().build().unwrap();
+    let header = |name: &str| built.headers().get(name).unwrap().to_str().unwrap().to_owned();
+    let (machine, timestamp, nonce, digest, signature) = (
+        header(HDR_MACHINE),
+        header(HDR_TIMESTAMP),
+        header(HDR_NONCE),
+        header(HDR_BODY_SHA256),
+        header(HDR_SIGNATURE),
+    );
+    assert_eq!(machine, "example-fleet");
+    assert_eq!(digest, sha256_hex(body));
+    let ts: i64 = timestamp.parse().unwrap();
+    assert_eq!(ts, NOW);
+    let canonical = canonical_string("POST", "/v1/x?y=1", &machine, ts, &nonce, &digest);
+    assert!(verifies(&key, &canonical, &signature));
+}
+
+#[test]
+fn sign_rejects_a_bad_url_when_a_signer_is_set() {
+    let key = Arc::new(MachineKey::generate().unwrap());
+    let signer = MachineSigner::new(key, "example-fleet", Arc::new(FakeClock::default()));
+    let req = reqwest::Client::new().get("http://127.0.0.1:8081/v1/x");
+    let err = sign(Some(&signer), req, &reqwest::Method::GET, "not a url", b"").unwrap_err();
+    assert!(matches!(err, MachineAuthError::Url(_)), "{err}");
 }

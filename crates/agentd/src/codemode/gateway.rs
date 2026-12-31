@@ -25,6 +25,8 @@ use daffy_core::{Clock, Seq, Timestamp};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
+use crate::machine_auth::{self, MachineSigner};
+
 /// One request waits at most this long: more than fleetd's
 /// `gateway.call_timeout` and `proxy.replica_wait` together. A request cut
 /// here is sent again with the same key, and fleetd answers from its record.
@@ -56,6 +58,8 @@ struct Inner {
     clock: Arc<dyn Clock>,
     sleep: Arc<dyn Sleep>,
     stderr: Sink,
+    /// Signs `:8081` requests when `--machine-key` is set.
+    signer: Option<MachineSigner>,
     /// The start of the current outage, and whether it was alerted: one
     /// for every call, so parallel calls raise one alert.
     outage: Mutex<Option<(Timestamp, bool)>>,
@@ -83,6 +87,8 @@ pub struct Parts {
     pub clock: Arc<dyn Clock>,
     pub sleep: Arc<dyn Sleep>,
     pub stderr: Sink,
+    /// Signs `:8081` requests when `--machine-key` is set.
+    pub signer: Option<MachineSigner>,
 }
 
 impl Gateway {
@@ -95,7 +101,7 @@ impl Gateway {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap_or_default();
-        let Parts { replicated, store, clock, sleep, stderr } = parts;
+        let Parts { replicated, store, clock, sleep, stderr, signer } = parts;
         let base = base.trim_end_matches('/').to_owned();
         let agent =
             store.lock().unwrap_or_else(PoisonError::into_inner).agent().ok().map(|a| a.name);
@@ -110,6 +116,7 @@ impl Gateway {
                 clock,
                 sleep,
                 stderr,
+                signer,
                 outage: Mutex::new(None),
             }),
         }
@@ -141,12 +148,22 @@ impl Gateway {
         }
         let once = || async {
             let body = serde_json::to_vec(call).map_err(|e| e.to_string())?;
-            let res = self
-                .named(self.inner.http.post(format!("{}{CALL_PATH}", self.inner.base)))
+            let url = format!("{}{CALL_PATH}", self.inner.base);
+            let req = self
+                .named(self.inner.http.post(&url))
                 .header(STEP, step_id.get())
                 .header(ATTEMPT, attempt)
                 .header(CALL, n)
-                .header("content-type", "application/json")
+                .header("content-type", "application/json");
+            let req = machine_auth::sign(
+                self.inner.signer.as_ref(),
+                req,
+                &reqwest::Method::POST,
+                &url,
+                &body,
+            )
+            .map_err(|e| e.to_string())?;
+            let res = req
                 .body(body)
                 .send()
                 .await
@@ -165,7 +182,16 @@ impl Gateway {
             url.query_pairs_mut()
                 .append_pair("q", &search.q)
                 .append_pair("limit", &search.limit().to_string());
+            let text = url.as_str().to_owned();
             let get = self.named(self.inner.http.get(url));
+            let get = machine_auth::sign(
+                self.inner.signer.as_ref(),
+                get,
+                &reqwest::Method::GET,
+                &text,
+                b"",
+            )
+            .map_err(|e| e.to_string())?;
             let res = get.send().await.map_err(|e| e.without_url().to_string())?;
             classify(res).await
         };

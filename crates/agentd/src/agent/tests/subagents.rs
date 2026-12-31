@@ -62,6 +62,8 @@ fn running(h: &Harness, unit: &str, data: &Path) {
         data: data.to_owned(),
         user: ToolUser::Agentd,
         fleetd: None,
+        machine_key: None,
+        machine_name: None,
     };
     units(h).start_subsession(&sub).unwrap();
 }
@@ -533,7 +535,7 @@ async fn fleetd_s_answer_to_a_save_is_the_stamped_text_or_the_reason() {
     let closed = format!("http://127.0.0.1:{}", daffy_core::testing::unused_port());
     let save = move |url: String, name: &'static str| {
         tokio::task::spawn_blocking(move || {
-            crate::children::subagent::save(&url, "a", name, "name = \"a/x\"\n")
+            crate::children::subagent::save(&url, "a", name, "name = \"a/x\"\n", None)
         })
     };
     let saved = save(url.clone(), "lead").await.unwrap().unwrap();

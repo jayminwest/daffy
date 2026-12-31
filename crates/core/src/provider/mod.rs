@@ -34,6 +34,22 @@ pub use serialize::{
     IMAGE_TOKENS, estimate, estimate_messages, estimate_request, serialize, sized,
 };
 
+/// Signs one model request to fleetd's `:8081` plane
+/// (`fleetd/self-hosted.md`, "Agent/Pass auth on `:8081`").
+pub trait RequestSigner: std::fmt::Debug + Send + Sync {
+    /// The signed headers for `method` to `path_and_query` with `body`.
+    ///
+    /// # Errors
+    ///
+    /// The text of a failure (a bad URL or a random source error).
+    fn sign(
+        &self,
+        method: &str,
+        path_and_query: &str,
+        body: &[u8],
+    ) -> Result<Vec<(String, String)>, String>;
+}
+
 /// The future a [`Provider`] call returns.
 pub type CallFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Response, ProviderError>> + Send + 'a>>;

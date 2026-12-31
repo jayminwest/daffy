@@ -49,6 +49,10 @@ pub struct SubUnit {
     /// fleetd's URL (`--fleetd`), when agentd itself starts the unit (no
     /// tool user). With one, the root helper's arguments give it.
     pub fleetd: Option<String>,
+    /// `--machine-key` for the subsession agentd (`fleetd/self-hosted.md`).
+    pub machine_key: Option<PathBuf>,
+    /// `--machine-name` for the subsession agentd.
+    pub machine_name: Option<String>,
 }
 
 /// How a job unit that failed ended, as the manager keeps it until the
