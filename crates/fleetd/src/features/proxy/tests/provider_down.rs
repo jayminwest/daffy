@@ -78,7 +78,7 @@ async fn two_agents_of_one_upstream_get_one_alert_not_one_each() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_upstream_has_its_own_outage_and_alert() {
     let defs = [("pm", "anthropic", ""), ("qa", "google", "")];
-    let mut w = world_defs(WAIT, &defs, None, AFTER).await;
+    let mut w = world_defs(WAIT, &defs, None, AFTER, None).await;
     w.up.respond(overloaded());
     assert_eq!(w.logged_call("pm", &body_on("m4", 1, "anthropic")).await.0, 529);
     w.up.respond(http("500 Internal Server Error", "content-type: application/json\r\n", "{}"));
@@ -95,7 +95,7 @@ async fn a_second_upstream_has_its_own_outage_and_alert() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_answer_clears_the_outage_and_acks_it_then_a_later_one_alerts_again() {
-    let mut w = world_defs(WAIT, &[("pm", "anthropic", "")], None, AFTER).await;
+    let mut w = world_defs(WAIT, &[("pm", "anthropic", "")], None, AFTER, None).await;
     w.up.respond(overloaded());
     assert_eq!(w.logged_call("pm", &body("m4", 1)).await.0, 529);
     w.settled().await;

@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use daffy_core::fleet::gateway::backends::{NOT_HTTPS_HINT, NOT_MCP_HOST_HINT, not_https};
+use daffy_core::fleet::gateway::backends::{
+    NOT_HTTPS_HINT, NOT_INTEGRATION_HINT, NOT_MCP_HOST_HINT, not_https,
+};
 use daffy_core::fleet::gateway::catalog::Counts;
 use daffy_core::fleet::{Actor, Alert};
 use daffy_core::{FakeClock, Seq};
@@ -411,4 +413,27 @@ async fn a_stored_github_app_url_is_checked_again_on_every_request() {
     assert_eq!(w.server.auths(), Vec::<(String, Option<String>)>::new(), "no request, no bearer");
     assert_eq!(fixed.asked(), 0, "no mint");
     assert!(!w.downs().is_empty(), "a refused refresh raises tool_backend_down");
+}
+
+/// Given a custom `gateway.backend_hosts` without the exe.dev default, then
+/// a URL outside it is refused with host-agnostic wording that names
+/// `--gateway-backend-hosts`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_custom_backend_hosts_refuses_with_host_agnostic_wording() {
+    let w = world_with(|s| s.backend_hosts = vec!["mcp.example.com".into()]).await;
+    let f = w.fleet();
+    let url = "https://github-mcp.int.exe.xyz/mcp/";
+    let e = add(f, "github", url, Actor::Operator).await.unwrap_err();
+    assert_eq!(e.code, "invalid");
+    assert_eq!(
+        e.error,
+        "https://github-mcp.int.exe.xyz/mcp/ is not an allowed backend host \
+         (gateway.backend_hosts: mcp.example.com)"
+    );
+    let hint = e.hint.as_deref().unwrap();
+    assert!(hint.contains("--gateway-backend-hosts"), "{hint}");
+    assert!(!hint.contains("exe.dev"), "{hint}");
+    assert!(!e.error.contains("exe.dev"), "{}", e.error);
+    assert_eq!(url_of(f, "github").await.unwrap(), None, "nothing was added");
+    w.fleetd.stop().await;
 }
