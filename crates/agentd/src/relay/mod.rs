@@ -26,9 +26,10 @@ use daffy_core::{relay, source_chain};
 use tokio::net::TcpListener;
 use tokio::time::Instant;
 
-use self::body::{Download, Journal, Upload};
+use self::body::{Download, Journal, Upload, buffer};
 use self::limit::Limited;
 use crate::exit;
+use crate::machine_auth::{self, MachineSigner};
 
 /// The body of the `403` for a request the relay does not forward.
 pub const REFUSED: &str = "daffy git relay: only git clone, fetch and push go through. For the GitHub API use codemode and the github tools (search_tools \"github\").\n";
@@ -64,6 +65,8 @@ pub struct Relay {
     connections: usize,
     idle: Duration,
     upload: u64,
+    /// Signs upstream requests when `--machine-key` is set.
+    signer: Option<MachineSigner>,
 }
 
 impl Relay {
@@ -116,13 +119,27 @@ impl Relay {
             connections: CONNECTIONS,
             idle: IDLE,
             upload: UPLOAD,
+            signer: None,
         })
+    }
+
+    /// Signs upstream requests with `signer` when set; `None` keeps them
+    /// unsigned.
+    #[must_use]
+    pub fn with_signer(mut self, signer: Option<MachineSigner>) -> Self {
+        self.signer = signer;
+        self
     }
 }
 
 /// `agentd git-relay --listen <addr> --upstream <url>`: serves until the
 /// process is stopped. Returns only on an error.
-pub(crate) fn run(listen: SocketAddr, upstream: &str, err: &mut dyn Write) -> u8 {
+pub(crate) fn run(
+    listen: SocketAddr,
+    upstream: &str,
+    signer: Option<MachineSigner>,
+    err: &mut dyn Write,
+) -> u8 {
     // Invariant 1: nothing off the VM can use the relay.
     if !listen.ip().is_loopback() {
         let _ = writeln!(
@@ -134,7 +151,7 @@ pub(crate) fn run(listen: SocketAddr, upstream: &str, err: &mut dyn Write) -> u8
     let agent = nix::unistd::gethostname()
         .map_or_else(|_| "<agent>".to_owned(), |h| h.to_string_lossy().into_owned());
     let relay = match Relay::new(upstream, &agent, crate::stderr::sink()) {
-        Ok(r) => r,
+        Ok(r) => r.with_signer(signer),
         Err(e) => {
             let _ = writeln!(err, "agentd: git-relay: {e}");
             return exit::USAGE;
@@ -193,16 +210,10 @@ async fn handle(State(relay): State<Arc<Relay>>, req: Request) -> Response {
     if declared(&parts.headers).is_some_and(|len| len > relay.upload) {
         return too_large(&relay, &journal);
     }
-    let moved = relay::Progress::default();
-    let upload = Upload::new(body, journal.up(), relay.upload, moved.clone());
     let idle = relay.idle;
-    let sent = outbound(&relay, &parts).body(reqwest::Body::wrap(upload)).send();
-    let resp = match relay::silent(sent, &moved, idle).await {
-        Ok(Ok(r)) => r,
-        // The upload stopped at the cap.
-        Ok(Err(_)) if journal.sent() > relay.upload => return too_large(&relay, &journal),
-        Ok(Err(e)) => return unreachable(&relay, &journal, &source_chain(&e)),
-        Err(why) => return unreachable(&relay, &journal, &why),
+    let resp = match send_upstream(&relay, &parts, body, &journal).await {
+        Ok(resp) => resp,
+        Err(resp) => return *resp,
     };
     let status = resp.status();
     let mut back = HeaderMap::new();
@@ -220,15 +231,58 @@ async fn handle(State(relay): State<Arc<Relay>>, req: Request) -> Response {
     (status, back, Body::new(download)).into_response()
 }
 
-/// The upstream request for git's: its method, path and query under the
-/// upstream's base URL, with the allowed headers only.
-fn outbound(relay: &Relay, parts: &Parts) -> reqwest::RequestBuilder {
+/// Forwards git's request to the upstream, signed when a machine key is
+/// configured, bounded by [`Relay::upload`] and [`Relay::idle`]. A signed
+/// request buffers the body up to the cap: the signature covers its exact
+/// bytes.
+async fn send_upstream(
+    relay: &Relay,
+    parts: &Parts,
+    body: Body,
+    journal: &Journal,
+) -> Result<reqwest::Response, Box<Response>> {
+    let moved = relay::Progress::default();
+    let idle = relay.idle;
+    let url = outbound_url(relay, parts);
+    let sent = if let Some(signer) = relay.signer.as_ref() {
+        let bytes = match buffer(body, &journal.up(), relay.upload, &moved).await {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return Err(Box::new(too_large(relay, journal))),
+            Err(e) => return Err(Box::new(unreachable(relay, journal, &source_chain(&e)))),
+        };
+        let req = outbound(relay, parts, &url);
+        let req = match machine_auth::sign(Some(signer), req, &parts.method, &url, &bytes) {
+            Ok(req) => req,
+            Err(e) => return Err(Box::new(sign_failed(journal, &e.to_string()))),
+        };
+        req.body(bytes).send()
+    } else {
+        let upload = Upload::new(body, journal.up(), relay.upload, moved.clone());
+        outbound(relay, parts, &url).body(reqwest::Body::wrap(upload)).send()
+    };
+    match relay::silent(sent, &moved, idle).await {
+        Ok(Ok(r)) => Ok(r),
+        // The upload stopped at the cap.
+        Ok(Err(_)) if journal.sent() > relay.upload => Err(Box::new(too_large(relay, journal))),
+        Ok(Err(e)) => Err(Box::new(unreachable(relay, journal, &source_chain(&e)))),
+        Err(why) => Err(Box::new(unreachable(relay, journal, &why))),
+    }
+}
+
+/// The upstream URL for git's request: its path and query under the
+/// upstream's base URL.
+fn outbound_url(relay: &Relay, parts: &Parts) -> String {
     let mut url = format!("{}{}", relay.upstream, parts.uri.path());
     if let Some(q) = parts.uri.query() {
         url.push('?');
         url.push_str(q);
     }
-    // `Host` comes from `url`, never from the client (invariant 2).
+    url
+}
+
+/// The upstream request for git's: its method and the allowed headers
+/// only. `Host` comes from `url`, never from the client (invariant 2).
+fn outbound(relay: &Relay, parts: &Parts, url: &str) -> reqwest::RequestBuilder {
     let mut req = relay.http.request(parts.method.clone(), url);
     for name in relay::REQUEST_HEADERS {
         for value in parts.headers.get_all(name) {
@@ -236,6 +290,13 @@ fn outbound(relay: &Relay, parts: &Parts) -> reqwest::RequestBuilder {
         }
     }
     req
+}
+
+/// The `500` when a request cannot be signed (the nonce source failed).
+fn sign_failed(journal: &Journal, why: &str) -> Response {
+    journal.write(StatusCode::INTERNAL_SERVER_ERROR, 0, &format!(" error: sign: {why}"));
+    let body = format!("daffy git relay: cannot sign the request: {why}\n");
+    text(StatusCode::INTERNAL_SERVER_ERROR, body)
 }
 
 /// The path `upstream` spells out, before `Url::parse` folds `.` and `..`

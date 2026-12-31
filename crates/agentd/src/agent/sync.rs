@@ -29,6 +29,7 @@ use tokio::time::Instant;
 
 use super::Shared;
 use crate::definition::FILE;
+use crate::machine_auth::{self, MachineSigner};
 
 /// Time a sync request may take past its `wait` before it counts as failed.
 const POLL_MARGIN: Duration = Duration::from_secs(30);
@@ -47,11 +48,17 @@ struct Sent {
 /// operator's commands to its path (daffy-acac) and its budget `resume`
 /// (daffy-8771). fleetd's other commands are its parent's, which reach it
 /// through the cascade (A13).
-pub(crate) fn spawn_all(shared: &Arc<Shared>, data: &Path, fleetd: &str, text: &str) {
+pub(crate) fn spawn_all(
+    shared: &Arc<Shared>,
+    data: &Path,
+    fleetd: &str,
+    text: &str,
+    signer: Option<MachineSigner>,
+) {
     let name = super::lock(&shared.store).agent().map(|a| a.name).unwrap_or_default();
     let child = (Kind::of(&name) == Kind::Subagent).then_some(name);
-    spawn(shared, data, fleetd, text, child.clone());
-    super::commands::spawn(shared, fleetd, child);
+    spawn(shared, data, fleetd, text, child.clone(), signer.clone());
+    super::commands::spawn(shared, fleetd, child, signer);
 }
 
 /// Starts the task for the agent whose definition in effect is `text`,
@@ -60,12 +67,20 @@ pub(crate) fn spawn_all(shared: &Arc<Shared>, data: &Path, fleetd: &str, text: &
 /// step 4. Later requests ask for versions after the last one sent, or
 /// after `n` if fleetd had none to send. It ends
 /// when the agent stops or is dropped.
-fn spawn(shared: &Arc<Shared>, data: &Path, fleetd: &str, text: &str, child: Option<String>) {
+fn spawn(
+    shared: &Arc<Shared>,
+    data: &Path,
+    fleetd: &str,
+    text: &str,
+    child: Option<String>,
+    signer: Option<MachineSigner>,
+) {
     let running = definition::number(text).unwrap_or(0);
     let task = Task {
         shared: Arc::downgrade(shared),
         http: reqwest::Client::new(),
         child,
+        signer,
         url: format!("{}/v1/definition", fleetd.trim_end_matches('/')),
         data: data.to_owned(),
         after: running.saturating_sub(1),
@@ -81,6 +96,8 @@ struct Task {
     http: reqwest::Client,
     /// `x-daffy-agent` of a subagent: its path.
     child: Option<String>,
+    /// Signs fleetd `:8081` calls when `--machine-key` is set.
+    signer: Option<MachineSigner>,
     url: String,
     data: PathBuf,
     /// The `version` of the last text fleetd sent, or one less than that of
@@ -106,7 +123,7 @@ impl Task {
         let mut check_at = Instant::now() + every;
         while let Some(settings) = self.settings() {
             let answer = {
-                let http = (&self.http, self.child.as_deref());
+                let http = (&self.http, self.child.as_deref(), self.signer.as_ref());
                 let request = request(http, &self.url, self.after, &settings);
                 tokio::pin!(request);
                 loop {
@@ -199,7 +216,7 @@ impl Task {
 
 /// One sync request; a failure returns after `definition.retry`.
 async fn request(
-    http: (&reqwest::Client, Option<&str>),
+    http: (&reqwest::Client, Option<&str>, Option<&MachineSigner>),
     url: &str,
     after: u64,
     s: &DefinitionSync,
@@ -212,16 +229,18 @@ async fn request(
 }
 
 async fn get(
-    (http, child): (&reqwest::Client, Option<&str>),
+    (http, child, signer): (&reqwest::Client, Option<&str>, Option<&MachineSigner>),
     url: &str,
     after: u64,
     wait: Duration,
 ) -> Result<Option<Sent>, String> {
     let url = format!("{url}?after={after}&wait={}", wait.as_secs());
-    let mut get = http.get(url).timeout(wait + POLL_MARGIN);
+    let mut get = http.get(url.as_str()).timeout(wait + POLL_MARGIN);
     if let Some(name) = child {
         get = get.header(daffy_core::proxy::AGENT, name);
     }
+    let get = machine_auth::sign(signer, get, &reqwest::Method::GET, &url, b"")
+        .map_err(|e| e.to_string())?;
     let res = get.send().await.map_err(|e| e.to_string())?;
     let status = res.status().as_u16();
     let body = res.text().await.map_err(|e| e.to_string())?;

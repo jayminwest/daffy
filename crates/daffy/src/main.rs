@@ -8,6 +8,7 @@ mod client;
 mod commands;
 mod def;
 mod edge_secret;
+mod enroll;
 mod files;
 mod fleet;
 mod fleet_command;

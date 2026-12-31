@@ -36,6 +36,7 @@ use tokio::runtime::Handle;
 use super::{Agent, Model, Tick};
 use crate::definition::{Env, FILE};
 use crate::exit::Exit;
+use crate::machine_auth::cli::MachineArgs;
 use crate::startup::{Options, start};
 
 /// A clock that notes, at each read, whether a file is at `db`: `init`
@@ -179,6 +180,8 @@ impl Harness {
             disk: |_| Ok(DiskSpace { free: 1 << 40, total: 1 << 41 }),
             subsession: None,
             watch_every: None,
+            machine: MachineArgs::default(),
+            signer: None,
         }
     }
 

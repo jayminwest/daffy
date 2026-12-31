@@ -25,6 +25,7 @@ use super::{Current, lock};
 use crate::children::{self, Subsessions};
 use crate::codemode::{self, Launch, Reach};
 use crate::definition::Loaded;
+use crate::machine_auth::MachineSigner;
 use crate::plugin::Sandbox;
 
 /// Where model calls go.
@@ -40,7 +41,9 @@ impl Model {
     /// The provider for `def.provider`. `OpenRouter`'s own URL takes the
     /// key of step 0; any other URL is fleetd's proxy, which gets no key
     /// (`core/provider.md`, "Key") and hears `agent`, the log's agent
-    /// (`x-daffy-agent`).
+    /// (`x-daffy-agent`). Through fleetd, `signer` signs every request when
+    /// `--machine-key` is set (`fleetd/self-hosted.md`, "Agent/Pass auth on
+    /// `:8081`").
     ///
     /// # Errors
     ///
@@ -49,6 +52,7 @@ impl Model {
         &self,
         def: &definition::Definition,
         agent: &str,
+        signer: Option<&MachineSigner>,
     ) -> Result<Arc<dyn Provider>, String> {
         let key = match self {
             Self::Fixed(p) => return Ok(p.clone()),
@@ -60,9 +64,12 @@ impl Model {
             }
             Self::OpenRouter(key) => key.clone(),
         };
-        OpenRouter::new(def.provider.clone(), key)
-            .map(|p| Arc::new(p.for_agent(agent)) as Arc<dyn Provider>)
-            .map_err(|e| format!("provider: {e}"))
+        let mut client =
+            OpenRouter::new(def.provider.clone(), key).map_err(|e| format!("provider: {e}"))?;
+        if let Some(signer) = signer.filter(|_| !takes_key(&def.provider.base_url)) {
+            client = client.with_signer(Arc::new(signer.clone()));
+        }
+        Ok(Arc::new(client.for_agent(agent)) as Arc<dyn Provider>)
     }
 }
 
@@ -113,6 +120,8 @@ pub struct Parts<'a> {
     pub effects: &'a Effects,
     /// What `codemode` and `search_tools` reach.
     pub codemode: &'a Reach,
+    /// Signs fleetd model proxy calls when `--machine-key` is set.
+    pub signer: Option<&'a MachineSigner>,
 }
 
 impl Defined {
@@ -129,7 +138,7 @@ impl Defined {
         let hooks = hooks(def, p.home, p.clock, p.stderr, &p.codemode.launch);
         let registry = registry(&loaded, p.store, p.router, &zone, p.clock, p.effects, p.codemode)?;
         let agent = lock(p.store).agent().map_err(|e| e.to_string())?.name;
-        let provider = p.model.provider(def, &agent)?;
+        let provider = p.model.provider(def, &agent, p.signer)?;
         let prefix = compaction::prefix(def, &loaded.version, &registry);
         let context = context_fn(def, &p.codemode.launch);
         Ok(Self { loaded, hooks, registry, enabled, zone, provider, prefix, context })
@@ -276,10 +285,10 @@ mod tests {
     #[test]
     fn only_openrouter_needs_the_key_and_fleetd_gets_none() {
         let none = Model::OpenRouter(None);
-        let err = none.provider(&def("https://openrouter.ai/api/v1"), "pm").err().unwrap();
+        let err = none.provider(&def("https://openrouter.ai/api/v1"), "pm", None).err().unwrap();
         assert!(err.contains(KEY_VAR), "{err}");
-        assert!(none.provider(&def("https://fleetd.int.exe.xyz/v1"), "pm").is_ok());
+        assert!(none.provider(&def("https://fleetd.int.exe.xyz/v1"), "pm", None).is_ok());
         let key = Model::OpenRouter(Some(ApiKey::new("sk".into())));
-        assert!(key.provider(&def("https://openrouter.ai/api/v1"), "pm").is_ok());
+        assert!(key.provider(&def("https://openrouter.ai/api/v1"), "pm", None).is_ok());
     }
 }

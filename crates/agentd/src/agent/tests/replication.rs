@@ -8,20 +8,28 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use axum::Router;
+use axum::body::Bytes;
 use axum::extract::{Json, State as Extract};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use daffy_core::fleet::machines::{
+    HDR_BODY_SHA256, HDR_MACHINE, HDR_NONCE, HDR_SIGNATURE, HDR_TIMESTAMP, canonical_string,
+    hex_decode, sha256_hex,
+};
 use daffy_core::log::payloads::{
     AgentResumed, AlertCode, CompactionCompleted, ModelId, PauseBy, Prefix,
 };
 use daffy_core::log::{EventKind, NewEvent, Row, Store};
 use daffy_core::proxy::AGENT;
-use daffy_core::replica::{AcceptError, After, Push, Replica, State, batch};
-use daffy_core::{Clock, Seq};
+use daffy_core::replica::{AcceptError, Accepted, After, Push, PushAgent, Replica, State, batch};
+use daffy_core::{Clock, FakeClock, Seq, Timestamp};
+use ring::signature::{ED25519, UnparsedPublicKey};
 
 use super::{Harness, events, receive};
 use crate::agent::Agent;
+use crate::machine_auth::{MachineKey, MachineSigner};
+use crate::replication::{Answer, Link};
 use crate::startup::DB;
 
 /// Short heartbeats: the task wakes often in a test.
@@ -397,4 +405,137 @@ fn compaction(head: Seq) -> NewEvent {
         fork_steps: 0,
         tokens: None,
     }))
+}
+
+/// One request the signed replica mock saw.
+struct SignedRequest {
+    method: String,
+    path_and_query: String,
+    headers: HeaderMap,
+    body: Vec<u8>,
+}
+
+#[derive(Clone, Default)]
+struct SignedMock {
+    seen: Arc<Mutex<Vec<SignedRequest>>>,
+}
+
+async fn signed_state(
+    Extract(mock): Extract<SignedMock>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    mock.seen.lock().unwrap().push(SignedRequest {
+        method: "GET".into(),
+        path_and_query: uri.path_and_query().map_or("/", |p| p.as_str()).to_owned(),
+        headers,
+        body: Vec::new(),
+    });
+    Json(State { epoch: None, replicated_seq: Seq(0), last_hash: Row::none_hash() }).into_response()
+}
+
+async fn signed_push(
+    Extract(mock): Extract<SignedMock>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    mock.seen.lock().unwrap().push(SignedRequest {
+        method: "POST".into(),
+        path_and_query: uri.path_and_query().map_or("/", |p| p.as_str()).to_owned(),
+        headers,
+        body: body.to_vec(),
+    });
+    Json(Accepted { replicated_seq: Seq(0), last_hash: Row::none_hash() }).into_response()
+}
+
+async fn signed_mock() -> (SignedMock, String) {
+    let mock = SignedMock::default();
+    let app = Router::new()
+        .route("/v1/replica", post(signed_push))
+        .route("/v1/replica/state", get(signed_state))
+        .with_state(mock.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (mock, base)
+}
+
+fn sample_push() -> Push {
+    Push {
+        epoch: 1,
+        agent: PushAgent { name: "a".into(), created_at: Timestamp(0), parent: None },
+        after: After::start(),
+        events: Vec::new(),
+        blobs: Vec::new(),
+        rewrites: Vec::new(),
+        agent_seq: Seq(0),
+    }
+}
+
+fn header(map: &HeaderMap, name: &str) -> String {
+    map.get(name).unwrap().to_str().unwrap().to_owned()
+}
+
+fn verifies(key: &MachineKey, canonical: &str, signature_hex: &str) -> bool {
+    let public = hex_decode(&key.public_key_hex()).unwrap();
+    let signature = hex_decode(signature_hex).unwrap();
+    UnparsedPublicKey::new(&ED25519, public.as_slice())
+        .verify(canonical.as_bytes(), &signature)
+        .is_ok()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn signed_replication_requests_carry_five_verifying_headers() {
+    let (mock, base) = signed_mock().await;
+    let key = Arc::new(MachineKey::generate().unwrap());
+    let signer =
+        MachineSigner::new(Arc::clone(&key), "example-machine", Arc::new(FakeClock::default()));
+    let link = Link::new(&base).with_signer(Some(signer));
+    let state = link.state("a").await.unwrap();
+    assert_eq!(state.replicated_seq, Seq(0));
+    let push = sample_push();
+    let answer = link.push("a", &push).await.unwrap();
+    assert!(matches!(answer, Answer::Accepted(_)));
+    let seen = mock.seen.lock().unwrap();
+    assert_eq!(seen.len(), 2);
+    for req in seen.iter() {
+        assert_eq!(header(&req.headers, HDR_MACHINE), "example-machine");
+        let ts: i64 = header(&req.headers, HDR_TIMESTAMP).parse().unwrap();
+        assert_eq!(ts, FakeClock::START.as_millis() / 1000);
+        let nonce = header(&req.headers, HDR_NONCE);
+        let digest = header(&req.headers, HDR_BODY_SHA256);
+        assert_eq!(digest, sha256_hex(&req.body));
+        let canonical = canonical_string(
+            &req.method,
+            &req.path_and_query,
+            "example-machine",
+            ts,
+            &nonce,
+            &digest,
+        );
+        assert!(verifies(&key, &canonical, &header(&req.headers, HDR_SIGNATURE)));
+    }
+    assert_eq!(
+        (seen[0].method.as_str(), seen[0].path_and_query.as_str()),
+        ("GET", "/v1/replica/state")
+    );
+    assert_eq!((seen[1].method.as_str(), seen[1].path_and_query.as_str()), ("POST", "/v1/replica"));
+    assert_eq!(serde_json::from_slice::<Push>(&seen[1].body).unwrap(), push);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unsigned_replication_requests_carry_no_machine_headers() {
+    let (mock, base) = signed_mock().await;
+    let link = Link::new(&base);
+    link.state("a").await.unwrap();
+    link.push("a", &sample_push()).await.unwrap();
+    let seen = mock.seen.lock().unwrap();
+    assert_eq!(seen.len(), 2);
+    let names = [HDR_MACHINE, HDR_TIMESTAMP, HDR_NONCE, HDR_BODY_SHA256, HDR_SIGNATURE];
+    for req in seen.iter() {
+        for name in names {
+            assert!(req.headers.get(name).is_none(), "{name}");
+        }
+    }
 }

@@ -266,7 +266,9 @@ fn save(
     }
     let loaded = match subs.fleetd() {
         Some(url) => {
-            check(&super::subagent::save(url, parent, &input.name, &text).map_err(ToolError)?)?
+            let saved = super::subagent::save(url, parent, &input.name, &text, subs.signer())
+                .map_err(ToolError)?;
+            check(&saved)?
         }
         None => loaded,
     };

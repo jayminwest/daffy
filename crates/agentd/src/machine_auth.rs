@@ -27,6 +27,8 @@ use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use serde_json::Value;
 use thiserror::Error;
 
+pub mod cli;
+
 /// Where the machine key lives on a VM (`0600`, owned by `daffy`).
 pub const DEFAULT_MACHINE_KEY_PATH: &str = "/var/lib/daffy/machine.key";
 
@@ -73,7 +75,7 @@ impl fmt::Debug for MachineKey {
         f.debug_struct("MachineKey")
             .field("public_key", &self.public_key_hex())
             .field("pkcs8", &"<redacted>")
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -265,15 +267,136 @@ pub fn path_and_query(url: &reqwest::Url) -> String {
     out
 }
 
+/// Signs `:8081` requests as one machine with a clock-stamped nonce
+/// (`fleetd/self-hosted.md`, "Agent/Pass auth on `:8081`").
+#[derive(Clone)]
+pub struct MachineSigner {
+    machine: String,
+    key: Arc<MachineKey>,
+    clock: Arc<dyn Clock>,
+}
+
+impl fmt::Debug for MachineSigner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MachineSigner")
+            .field("machine", &self.machine)
+            .field("key", &self.key)
+            .finish_non_exhaustive()
+    }
+}
+
+impl MachineSigner {
+    /// A signer for `machine`, signing with `key` and stamping requests
+    /// from `clock`.
+    #[must_use]
+    pub fn new(key: Arc<MachineKey>, machine: &str, clock: Arc<dyn Clock>) -> Self {
+        Self { machine: machine.to_owned(), key, clock }
+    }
+
+    /// The machine name the five headers carry.
+    #[must_use]
+    pub fn machine(&self) -> &str {
+        &self.machine
+    }
+
+    /// The five headers for `method` to `path_and_query` with `body`.
+    ///
+    /// # Errors
+    ///
+    /// [`MachineAuthError::Key`] when the nonce's random source fails.
+    pub fn sign_path(
+        &self,
+        method: &reqwest::Method,
+        path_and_query: &str,
+        body: &[u8],
+    ) -> Result<SignatureHeaders, MachineAuthError> {
+        let timestamp = self.clock.now().as_millis() / 1000;
+        let nonce = random_nonce_hex()?;
+        Ok(self.key.sign_request(
+            method.as_str(),
+            path_and_query,
+            &self.machine,
+            timestamp,
+            &nonce,
+            body,
+        ))
+    }
+
+    /// The five headers for `method` to `url` with `body`.
+    ///
+    /// # Errors
+    ///
+    /// [`MachineAuthError::Key`] when the nonce's random source fails.
+    pub fn sign_request(
+        &self,
+        method: &reqwest::Method,
+        url: &reqwest::Url,
+        body: &[u8],
+    ) -> Result<SignatureHeaders, MachineAuthError> {
+        self.sign_path(method, &path_and_query(url), body)
+    }
+
+    /// Adds the five headers to `builder`.
+    ///
+    /// # Errors
+    ///
+    /// [`MachineAuthError::Key`] when the nonce's random source fails.
+    pub fn apply(
+        &self,
+        builder: reqwest::RequestBuilder,
+        method: &reqwest::Method,
+        url: &reqwest::Url,
+        body: &[u8],
+    ) -> Result<reqwest::RequestBuilder, MachineAuthError> {
+        Ok(self.sign_request(method, url, body)?.apply(builder))
+    }
+}
+
+impl daffy_core::provider::RequestSigner for MachineSigner {
+    fn sign(
+        &self,
+        method: &str,
+        path_and_query: &str,
+        body: &[u8],
+    ) -> Result<Vec<(String, String)>, String> {
+        let timestamp = self.clock.now().as_millis() / 1000;
+        let nonce = random_nonce_hex().map_err(|e| e.to_string())?;
+        let headers =
+            self.key.sign_request(method, path_and_query, &self.machine, timestamp, &nonce, body);
+        Ok(headers
+            .header_pairs()
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect())
+    }
+}
+
+/// Adds the five signed headers to `builder` when `signer` is set; with
+/// `None` the builder is unchanged (no `X-Daffy-*` header).
+///
+/// # Errors
+///
+/// [`MachineAuthError::Url`] when `url` is not a URL and
+/// [`MachineAuthError::Key`] when the nonce's random source fails.
+pub fn sign(
+    signer: Option<&MachineSigner>,
+    builder: reqwest::RequestBuilder,
+    method: &reqwest::Method,
+    url: &str,
+    body: &[u8],
+) -> Result<reqwest::RequestBuilder, MachineAuthError> {
+    let Some(signer) = signer else { return Ok(builder) };
+    let url = reqwest::Url::parse(url).map_err(|e| MachineAuthError::Url(format!("{url}: {e}")))?;
+    signer.apply(builder, method, &url, body)
+}
+
 /// A client that signs every request to fleetd's `:8081` plane as one
 /// machine (`fleetd/self-hosted.md`, "Agent/Pass auth on `:8081`").
 #[derive(Clone)]
 pub struct SignedClient {
     http: reqwest::Client,
     base_url: String,
-    machine: String,
-    key: Arc<MachineKey>,
-    clock: Arc<dyn Clock>,
+    signer: MachineSigner,
 }
 
 impl SignedClient {
@@ -290,9 +413,7 @@ impl SignedClient {
         Self {
             http,
             base_url: base_url.trim_end_matches('/').to_owned(),
-            machine: machine.to_owned(),
-            key,
-            clock,
+            signer: MachineSigner::new(key, machine, clock),
         }
     }
 
@@ -318,16 +439,7 @@ impl SignedClient {
         let url_text = format!("{}{path_and_query}", self.base_url);
         let url = reqwest::Url::parse(&url_text)
             .map_err(|e| MachineAuthError::Url(format!("{url_text}: {e}")))?;
-        let timestamp = self.clock.now().as_millis() / 1000;
-        let nonce = random_nonce_hex()?;
-        let headers = self.key.sign_request(
-            method.as_str(),
-            path_and_query,
-            &self.machine,
-            timestamp,
-            &nonce,
-            body,
-        );
+        let headers = self.signer.sign_request(&method, &url, body)?;
         let mut builder = self.http.request(method, url);
         if !body.is_empty() {
             builder = builder.body(body.to_vec());

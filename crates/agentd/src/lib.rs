@@ -6,6 +6,7 @@
 pub mod agent;
 pub mod channels;
 pub mod children;
+mod cli;
 pub mod codemode;
 pub mod definition;
 pub mod exit;
@@ -31,12 +32,13 @@ use clap::{Parser, Subcommand};
 use daffy_core::hooks::Sink;
 use daffy_core::provider::ApiKey;
 use daffy_core::step::TokioSleep;
-use daffy_core::tools::ToolUser;
 use daffy_core::{Clock, SystemClock};
 
-use crate::agent::Model;
 use crate::children::subagent::check_parent;
+use crate::cli::{codemode_child, model, supervise, tool_io, tool_user};
 use crate::definition::Env;
+use crate::machine_auth::MachineSigner;
+use crate::machine_auth::cli::MachineArgs;
 use crate::startup::Options;
 
 /// `<semver> (<commit>)`. The commit is the build's: `build.rs` takes
@@ -77,6 +79,9 @@ struct Cli {
     /// A subagent's (daffy-child@): its log must name this parent agent
     #[arg(long, value_name = "AGENT")]
     parent: Option<String>,
+    /// Sign fleetd `:8081` requests with this machine key (`0600`, PKCS#8)
+    #[command(flatten)]
+    machine: MachineArgs,
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -124,6 +129,9 @@ enum Command {
         /// fleetd's URL through the fleetd integration: replicate the log to it
         #[arg(long, value_name = "URL")]
         fleetd: Option<String>,
+        /// Sign fleetd `:8081` requests with this machine key (`0600`, PKCS#8)
+        #[command(flatten)]
+        machine: MachineArgs,
     },
     /// Run one pass of a procedure run on its VM (core/procedure.md, "The runner").
     /// Only its unit `daffy-proc.service` runs it
@@ -137,6 +145,9 @@ enum Command {
         /// Where the agent calls' data directories go
         #[arg(long, value_name = "DIR", default_value = proc::ROOT)]
         root: PathBuf,
+        /// Sign fleetd `:8081` requests with this machine key (`0600`, PKCS#8)
+        #[command(flatten)]
+        machine: MachineArgs,
     },
     /// Run one agent call of a procedure to its end on a data directory
     /// with its call file. Only `agentd proc` runs it
@@ -151,6 +162,9 @@ enum Command {
         /// fleetd's URL through the fleetd integration: replicate the log to it
         #[arg(long, value_name = "URL")]
         fleetd: Option<String>,
+        /// Sign fleetd `:8081` requests with this machine key (`0600`, PKCS#8)
+        #[command(flatten)]
+        machine: MachineArgs,
     },
     /// Serve one file IO request of a tool (stdin to stdout). agentd runs
     /// it as the tool user, through `daffy-tool-exec`
@@ -170,7 +184,15 @@ enum Command {
         /// `https://github.int.exe.xyz` or `https://example.invalid/v1/git`
         #[arg(long, value_name = "URL")]
         upstream: String,
+        /// Sign upstream requests with this machine key (`0600`, PKCS#8)
+        #[command(flatten)]
+        machine: MachineArgs,
     },
+    /// Enroll this machine with fleetd and save its key (`fleetd/self-hosted.md`)
+    Enroll(machine_auth::cli::Enroll),
+    /// Enroll an ephemeral pass from its EC2 `user_data` (`fleetd/self-hosted.md`)
+    #[command(name = "pass-bootstrap")]
+    PassBootstrap(machine_auth::cli::PassBootstrap),
 }
 
 /// Runs agentd with `args` (argv, program name first) and returns the exit
@@ -197,30 +219,20 @@ where
         Some(Command::ToolIo) => return tool_io(out, err),
         Some(Command::SubStart(args)) => return args.run(err),
         Some(Command::Codemode) => return codemode_child(err),
-        Some(Command::GitRelay { listen, upstream }) => return relay::run(listen, &upstream, err),
+        Some(Command::Enroll(args)) => return args.run(out, err),
+        Some(Command::PassBootstrap(args)) => return args.run(out, err),
+        Some(Command::GitRelay { listen, upstream, machine }) => {
+            return git_relay(listen, &upstream, &machine, err);
+        }
         _ => {}
     }
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let name = match &cli.command {
-        Some(
-            Command::Init { tool_user, .. }
-            | Command::Subsession { tool_user, .. }
-            | Command::Proc { tool_user, .. }
-            | Command::ProcCall { tool_user, .. },
-        ) => tool_user.as_deref(),
-        Some(Command::BgStart { tool_user, .. }) => Some(tool_user.as_str()),
-        Some(
-            Command::ToolIo | Command::Codemode | Command::GitRelay { .. } | Command::SubStart(_),
-        )
-        | None => cli.tool_user.as_deref(),
+    let machine = machine_args(&cli);
+    let signer = match signer_for(&machine, clock.clone(), err) {
+        Ok(signer) => signer,
+        Err(code) => return code,
     };
-    let env = match tool_user(name) {
-        Ok(user) => Env::of_process(user),
-        Err(e) => {
-            let _ = writeln!(err, "agentd: {e}");
-            return exit::USAGE;
-        }
-    };
+    let Some(env) = env_of(&cli, err) else { return exit::USAGE };
     match (cli.command, cli.data) {
         (Some(Command::Init { data, .. }), _) => match init::init(&data, &clock, &env) {
             Ok(text) => {
@@ -241,8 +253,16 @@ where
                 }
             }
         }
-        (Some(Command::Proc { fleetd, tool_user, root }), _) => {
-            match proc::serve(&fleetd, tool_user, env.tool_user, root, &env.codemode) {
+        (Some(Command::Proc { fleetd, tool_user, root, .. }), _) => {
+            match proc::serve(
+                &fleetd,
+                tool_user,
+                env.tool_user,
+                root,
+                &env.codemode,
+                &machine,
+                signer,
+            ) {
                 Ok(text) => {
                     let _ = writeln!(err, "agentd: proc: {text}");
                     exit::OK
@@ -260,7 +280,16 @@ where
             match proc::call::create(&data, fleetd.as_deref(), &clock, &env) {
                 Ok(prepared) => {
                     let subsession = Some(prepared);
-                    let process = Process { data, fleetd, operator_uid, clock, env, subsession };
+                    let process = Process {
+                        data,
+                        fleetd,
+                        operator_uid,
+                        clock,
+                        env,
+                        subsession,
+                        machine,
+                        signer,
+                    };
                     serve(process, key, err)
                 }
                 Err(e) => {
@@ -270,7 +299,16 @@ where
             }
         }
         (Some(Command::Subsession { data, operator, fleetd, .. }), _) => {
-            let process = Process { data, fleetd, operator_uid: 0, clock, env, subsession: None };
+            let process = Process {
+                data,
+                fleetd,
+                operator_uid: 0,
+                clock,
+                env,
+                subsession: None,
+                machine,
+                signer,
+            };
             subsession(process, operator.as_deref(), key, err)
         }
         (None, Some(data)) => match daffy_core::operator::uid(cli.operator.as_deref()) {
@@ -289,6 +327,8 @@ where
                     clock,
                     env,
                     subsession: None,
+                    machine,
+                    signer,
                 };
                 serve(process, key, err)
             }
@@ -302,7 +342,9 @@ where
                 Command::ToolIo
                 | Command::Codemode
                 | Command::GitRelay { .. }
-                | Command::SubStart(_),
+                | Command::SubStart(_)
+                | Command::Enroll(_)
+                | Command::PassBootstrap(_),
             ),
             _,
         ) => exit::ERROR,
@@ -310,6 +352,83 @@ where
             let _ = writeln!(err, "agentd: no data directory\nhint: run `agentd --data <dir>`");
             exit::USAGE
         }
+    }
+}
+
+/// The machine flags of `cli`: the subcommand's, or the top-level ones.
+fn machine_args(cli: &Cli) -> MachineArgs {
+    match &cli.command {
+        Some(
+            Command::Subsession { machine, .. }
+            | Command::Proc { machine, .. }
+            | Command::ProcCall { machine, .. }
+            | Command::GitRelay { machine, .. },
+        ) => machine.clone(),
+        Some(
+            Command::Init { .. }
+            | Command::BgStart { .. }
+            | Command::ToolIo
+            | Command::Codemode
+            | Command::SubStart(_)
+            | Command::Enroll(_)
+            | Command::PassBootstrap(_),
+        )
+        | None => cli.machine.clone(),
+    }
+}
+
+/// The tool user's environment of `cli`; its error is one line on `err`.
+fn env_of(cli: &Cli, err: &mut dyn Write) -> Option<Env> {
+    let name = match &cli.command {
+        Some(
+            Command::Init { tool_user, .. }
+            | Command::Subsession { tool_user, .. }
+            | Command::Proc { tool_user, .. }
+            | Command::ProcCall { tool_user, .. },
+        ) => tool_user.as_deref(),
+        Some(Command::BgStart { tool_user, .. }) => Some(tool_user.as_str()),
+        Some(
+            Command::ToolIo
+            | Command::Codemode
+            | Command::GitRelay { .. }
+            | Command::SubStart(_)
+            | Command::Enroll(_)
+            | Command::PassBootstrap(_),
+        )
+        | None => cli.tool_user.as_deref(),
+    };
+    match tool_user(name) {
+        Ok(user) => Some(Env::of_process(user)),
+        Err(e) => {
+            let _ = writeln!(err, "agentd: {e}");
+            None
+        }
+    }
+}
+
+/// Loads the machine signer of `machine`; its error is one line on `err`.
+fn signer_for(
+    machine: &MachineArgs,
+    clock: Arc<dyn Clock>,
+    err: &mut dyn Write,
+) -> Result<Option<MachineSigner>, u8> {
+    machine.load(clock).map_err(|e| {
+        let _ = writeln!(err, "agentd: {e}");
+        exit::ERROR
+    })
+}
+
+/// `agentd git-relay`: loads its machine signer and serves until stopped.
+fn git_relay(
+    listen: std::net::SocketAddr,
+    upstream: &str,
+    machine: &MachineArgs,
+    err: &mut dyn Write,
+) -> u8 {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    match signer_for(machine, clock, err) {
+        Ok(signer) => relay::run(listen, upstream, signer, err),
+        Err(code) => code,
     }
 }
 
@@ -322,74 +441,6 @@ pub const TOOL_EXEC: &str = "/run/wrappers/bin/daffy-tool-exec";
 /// (`agentd/vm.md`, "Paths").
 pub const JOB_OUTPUT: &str = "/var/lib/daffy-bg";
 
-/// `agentd tool-io`: one file IO request of a tool from stdin, its
-/// answer to `out`.
-fn tool_io(out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut request = Vec::new();
-    if let Err(e) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut request) {
-        let _ = writeln!(err, "agentd: tool-io: cannot read the request: {e}");
-        return exit::ERROR;
-    }
-    match out.write_all(&daffy_core::tools::serve_io(&request)) {
-        Ok(()) => exit::OK,
-        Err(e) => {
-            let _ = writeln!(err, "agentd: tool-io: cannot write the answer: {e}");
-            exit::ERROR
-        }
-    }
-}
-
-/// `agentd codemode`: one script, JSON lines on this process's stdin and
-/// stdout (the sandbox's host functions need `'static` pipes, so not
-/// `run`'s `out`).
-fn codemode_child(err: &mut dyn Write) -> u8 {
-    let input = Box::new(std::io::stdin().lock());
-    match codemode::serve(input, Box::new(std::io::stdout())) {
-        Ok(()) => exit::OK,
-        Err(e) => {
-            let _ = writeln!(err, "agentd: codemode: {e}");
-            exit::ERROR
-        }
-    }
-}
-
-/// `--tool-user <name>` as a uid and gid (`agentd/vm.md`, "Users"), entered
-/// through [`TOOL_EXEC`]; file IO runs in this binary's `tool-io`. No name:
-/// tools run as agentd.
-fn tool_user(name: Option<&str>) -> Result<ToolUser, String> {
-    let Some(name) = name else { return Ok(ToolUser::Agentd) };
-    if !cfg!(target_os = "linux") {
-        return Err(format!(
-            "--tool-user {name}: a tool user needs Linux\nhint: run agentd without --tool-user; tools then run as agentd's user"
-        ));
-    }
-    match nix::unistd::User::from_name(name) {
-        Ok(Some(u)) if u.uid.is_root() || u.uid == nix::unistd::getuid() => Err(format!(
-            "--tool-user {name}: uid {} is root or agentd's own uid\nhint: give an unprivileged user that is not agentd's",
-            u.uid
-        )),
-        Ok(Some(u)) => {
-            let io = std::env::current_exe().map_err(|e| {
-                format!(
-                    "--tool-user {name}: cannot find agentd's own binary: {e}\nhint: check /proc"
-                )
-            })?;
-            Ok(ToolUser::Uid {
-                uid: u.uid.as_raw(),
-                gid: u.gid.as_raw(),
-                exec: std::path::Path::new(TOOL_EXEC),
-                io: io.leak(),
-            })
-        }
-        Ok(None) => Err(format!(
-            "--tool-user {name}: no such user\nhint: create the user (NixOS option daffy.toolUser), or give an existing one"
-        )),
-        Err(e) => Err(format!(
-            "--tool-user {name}: cannot look up the user: {e}\nhint: check /etc/passwd and NSS"
-        )),
-    }
-}
-
 /// What `agentd --data <dir>` was given, checked.
 struct Process {
     data: PathBuf,
@@ -399,6 +450,10 @@ struct Process {
     env: Env,
     /// `agentd subsession`: its log, made.
     subsession: Option<subsession::Prepared>,
+    /// `--machine-key` and `--machine-name`: passed to subsessions and calls.
+    machine: MachineArgs,
+    /// Signs fleetd `:8081` requests when `--machine-key` is set.
+    signer: Option<MachineSigner>,
 }
 
 /// `agentd subsession --data <dir>`: the log of its job, then the loop to
@@ -461,96 +516,17 @@ fn serve(p: Process, key: Option<ApiKey>, err: &mut dyn Write) -> u8 {
         disk: daffy_core::log::DiskSpace::of,
         subsession: p.subsession,
         watch_every: Some(agent::POLL),
+        machine: p.machine,
+        signer: p.signer,
     };
     let code = runtime.block_on(supervise(options, err));
     runtime.shutdown_background();
     code
 }
 
-/// Listens for SIGTERM and SIGINT, then startup, then the loop until the
-/// first of them; the exit code. A signal that comes during startup is
-/// kept: startup completes, and the loop stops at its first step boundary,
-/// before any step (`agentd/startup.md`, "Stop during startup").
-pub(crate) async fn supervise(options: Options, err: &mut dyn Write) -> u8 {
-    let stop = match stop_signal() {
-        Ok(stop) => stop,
-        Err(e) => {
-            let _ = writeln!(err, "agentd: cannot listen for SIGTERM: {e}");
-            return exit::ERROR;
-        }
-    };
-    let mut agent = match startup::start(options, &tokio::runtime::Handle::current()) {
-        Ok(agent) => agent,
-        Err(e) => {
-            e.write(err);
-            return e.code;
-        }
-    };
-    let shared = agent.shared().clone();
-    let mut stop = Box::pin(stop);
-    if std::future::poll_fn(|cx| std::task::Poll::Ready(stop.as_mut().poll(cx))).await.is_ready() {
-        shared.request_stop();
-    } else {
-        tokio::spawn(async move {
-            stop.await;
-            shared.request_stop();
-        });
-    }
-    match agent.run().await {
-        Ok(()) => exit::OK,
-        Err(e) => {
-            let _ = writeln!(
-                err,
-                "agentd: the loop stopped: {e}\nhint: fix the cause; the next start recovers"
-            );
-            exit::ERROR
-        }
-    }
-}
-
 /// The environment variable that names the kill harness's scripted model
 /// responses (a JSON array of responses). Read only in a `failpoints` build.
 pub const SCRIPT_VAR: &str = "DAFFY_SCRIPT";
-
-/// Where model calls go: `OpenRouter` with the key of step 0.
-#[cfg(not(feature = "failpoints"))]
-#[expect(clippy::unnecessary_wraps, reason = "the failpoints build can fail here")]
-fn model(key: Option<ApiKey>) -> Result<Model, String> {
-    Ok(Model::OpenRouter(key))
-}
-
-/// Where model calls go. In the kill harness build, `DAFFY_SCRIPT` replaces
-/// the model with `provider::Script` over that file; its step order is in
-/// `<file>.state`.
-#[cfg(feature = "failpoints")]
-fn model(key: Option<ApiKey>) -> Result<Model, String> {
-    let Some(path) = std::env::var_os(SCRIPT_VAR).map(PathBuf::from) else {
-        return Ok(Model::OpenRouter(key));
-    };
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("cannot read {SCRIPT_VAR} {}: {e}", path.display()))?;
-    let responses = serde_json::from_str(&text).map_err(|e| {
-        format!("{SCRIPT_VAR} {} is not a JSON array of responses: {e}", path.display())
-    })?;
-    let mut state = path.into_os_string();
-    state.push(".state");
-    Ok(Model::Fixed(Arc::new(daffy_core::provider::Script::new(responses, state))))
-}
-
-/// The first SIGTERM or SIGINT (`agentd/loop.md`, "Stop"). It listens from
-/// this call on: a signal that comes before the future is polled is kept.
-/// Call it on a runtime.
-fn stop_signal() -> std::io::Result<impl Future<Output = ()> + Send + 'static> {
-    use tokio::signal::unix::{SignalKind, signal};
-    let mut term = signal(SignalKind::terminate())?;
-    let mut int = signal(SignalKind::interrupt())?;
-    Ok(async move {
-        tokio::select! {
-            _ = term.recv() => {}
-            _ = int.recv() => {}
-        }
-    })
-}
 
 #[cfg(test)]
 mod tests;

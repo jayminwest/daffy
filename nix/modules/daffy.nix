@@ -119,6 +119,13 @@ in
         with no `/v1` (agentd --fleetd, daffy-provision, daffy-restore).
       '';
     };
+    # fleetd/self-hosted.md, "Agent/Pass auth on :8081": agentd's machine key.
+    # The default null keeps exe.dev's X-Exedev-* auth untouched.
+    machineKeyFile = mkOption {
+      type = types.nullOr (types.strMatching "/[^[:space:]]+");
+      default = null;
+      description = "The agent's Ed25519 machine key (0600, owned by daffy), which agentd and agentd git-relay sign /v1/* requests to the private :8081 listener with (--machine-key). A self-hosted fleet puts it at /var/lib/daffy/machine.key, in the daffy:daffy-op 0710 data directory, which daffy enroll or the pass bootstrap writes. Never in the store. null: no machine key (exe.dev).";
+    };
     # fleetd/supervision.md, "NixOS options": the fleetd flags of the fleet role.
     fleet = {
       vmPoll = fleetOption duration "60s" "supervision.vm_poll (fleetd --vm-poll).";
@@ -175,6 +182,48 @@ in
         "The address of fleetd --listen (:8000) and --public-listen (:8001). At 127.0.0.1 the firewall opens neither port: exe.dev's edge reaches fleetd over loopback (exe-init).";
       edgeSecret.enforce = fleetOption types.bool false
         "Refuse (401) a request with X-Exedev-Source-Vm and no right edge secret (fleetd --edge-secret-enforce); false logs edge_secret_refused and answers. fleetd.service always loads /etc/daffy/edge-secret and edge-secret.previous with LoadCredential; tmpfiles makes both, empty (no secret).";
+      # fleetd/self-hosted.md, "Host configuration" and "Listeners": the
+      # self-hosted listener, operator auth and machine skew. The defaults
+      # keep exe.dev's behavior: no agent listener, X-Exedev-* operator auth,
+      # fleetd's own 300s skew window. In proxy mode :8000 stays loopback
+      # behind a TLS-terminating reverse proxy (listenAddress 127.0.0.1);
+      # agentListen (:8081) is the private fleet network only (agents, passes
+      # and /v1/git), never a public route and never the proxy's upstream.
+      agentListen = fleetOption (types.nullOr types.str) null
+        "The private agent listener (fleetd --agent-listen <addr>, such as 0.0.0.0:8081): serves /v1/* and POST /v1/enroll only, behind Ed25519 machine auth. It is VPC-private, never a public route and never behind the TLS proxy of :8000. null: no agent listener (exe.dev).";
+      operatorAuth = fleetOption (types.enum [ "exe-dev" "proxy" ]) "exe-dev"
+        "How :8000 identifies an operator (fleetd --operator-auth): `exe-dev` reads X-Exedev-Userid; `proxy` reads X-Daffy-Proxy-Secret and X-Daffy-Operator-Id from a TLS reverse proxy in front of loopback :8000, and needs a loopback listenAddress and a proxySecretFile.";
+      logoutUrl = fleetOption (types.nullOr types.str) null
+        "The sign-out URL in `proxy` mode (fleetd --logout-url); an empty string omits the sign-out form. null: the flag is not passed. The exe.dev logout route is not served in `proxy` mode.";
+      machineSkewSeconds = fleetOption (types.nullOr types.ints.positive) null
+        "The Ed25519 timestamp skew window on agentListen, in seconds (fleetd --machine-skew-seconds); fleetd's default is 300. null: fleetd's default.";
+      proxySecretFile = fleetOption (types.nullOr (types.strMatching "/[^[:space:]]+")) null
+        "The file with the shared proxy secret (at least 32 bytes), root's, 0600: the LoadCredential source of proxy-secret, which fleetd reads as $CREDENTIALS_DIRECTORY/proxy-secret. Never in the store. Required when operatorAuth = \"proxy\"; null: no credential.";
+      proxySecretPreviousFile = fleetOption (types.nullOr (types.strMatching "/[^[:space:]]+")) null
+        "The file with the previous proxy secret during a rotation, root's, 0600: the LoadCredential source of proxy-secret.previous, which fleetd reads as $CREDENTIALS_DIRECTORY/proxy-secret.previous. Never in the store. null: none.";
+      # fleetd/self-hosted.md, "VmDriver trait" and "AWS driver contract".
+      vmDriver = fleetOption (types.enum [ "exe-dev" "aws" ]) "exe-dev"
+        "The VmDriver fleetd supervises VMs with (fleetd --vm-driver): `exe-dev` (the default; the flag is omitted) or `aws` (EC2/SSM; the aws.* flags are passed).";
+      aws = {
+        region = fleetOption (types.nullOr (types.strMatching "[a-z0-9-]+")) null
+          "AWS region of the fleet's EC2/SSM resources (fleetd --aws-region); required when vmDriver = \"aws\".";
+        fleetTag = fleetOption (types.nullOr (types.strMatching "[a-z0-9-]+")) null
+          "The value of the `daffy:fleet` EC2 tag (fleetd --aws-fleet-tag); required when vmDriver = \"aws\".";
+        agentRoleArn = fleetOption (types.nullOr (types.strMatching "arn:[^[:space:]]+")) null
+          "The IAM role ARN fleetd assumes for durable-agent supervision (DescribeInstances, SSM SendCommand; fleetd --aws-agent-role-arn); required when vmDriver = \"aws\".";
+        passRoleArn = fleetOption (types.nullOr (types.strMatching "arn:[^[:space:]]+")) null
+          "The IAM role ARN fleetd assumes for ephemeral passes (RunInstances, CreateTags, DescribeInstances, TerminateInstances; fleetd --aws-pass-role-arn); required when vmDriver = \"aws\".";
+        passAmi = fleetOption (types.nullOr (types.strMatching "ami-[A-Za-z0-9]+")) null
+          "The AMI id ephemeral pass VMs launch from (fleetd --aws-pass-ami); required when vmDriver = \"aws\".";
+        passSubnet = fleetOption (types.nullOr (types.strMatching "subnet-[A-Za-z0-9]+")) null
+          "The VPC subnet id ephemeral pass VMs launch in (fleetd --aws-pass-subnet); required when vmDriver = \"aws\".";
+        passSecurityGroups = fleetOption (types.listOf (types.strMatching "sg-[A-Za-z0-9]+")) [ ]
+          "The security group id of ephemeral pass VMs (fleetd --aws-pass-sg); exactly one is required when vmDriver = \"aws\".";
+        fleetdUrl = fleetOption (types.nullOr url) null
+          "The private :8081 base URL pass VMs reach fleetd at (fleetd --aws-fleetd-url); required when vmDriver = \"aws\".";
+        passSizeMap = fleetOption (types.attrsOf (types.strMatching "[A-Za-z0-9.-]+")) { }
+          "Logical pass size name to EC2 instance type, such as `small = \"t4g.small\"` (fleetd --aws-pass-size-map, comma-separated name=type); a size not here gets the driver's default pass instance type.";
+      };
       # fleetd/gateway.md, "NixOS options".
       gatewayCallTimeout = fleetOption positiveDuration "120s"
         "gateway.call_timeout: the wait for a tool backend's answer before a call is unknown (fleetd --gateway-call-timeout).";
@@ -443,7 +492,9 @@ in
         serviceConfig = agentdUnit.serviceConfig // {
           ExecStart = "${cfg.package}/bin/agentd --data ${data} --tool-user ${cfg.toolUser}"
             + " --operator ${cfg.operatorUser}"
-            + " --fleetd ${utils.escapeSystemdExecArg cfg.fleetdUrl}";
+            + " --fleetd ${utils.escapeSystemdExecArg cfg.fleetdUrl}"
+            + lib.optionalString (cfg.machineKeyFile != null)
+              " --machine-key ${utils.escapeSystemdExecArg cfg.machineKeyFile}";
         };
       };
 
@@ -545,7 +596,9 @@ in
           User = "daffy";
           Group = "daffy";
           ExecStart = "${cfg.package}/bin/agentd git-relay --listen 127.0.0.1:${toString cfg.git.port}"
-            + " --upstream ${utils.escapeSystemdExecArg cfg.git.upstream}";
+            + " --upstream ${utils.escapeSystemdExecArg cfg.git.upstream}"
+            + lib.optionalString (cfg.machineKeyFile != null)
+              " --machine-key ${utils.escapeSystemdExecArg cfg.machineKeyFile}";
           Restart = "always";
           RestartSec = "2s";
           CapabilityBoundingSet = "";
@@ -593,8 +646,54 @@ in
       # fleetd's two ports (--listen, --public-listen), for a firewall that is
       # on: exe.dev's proxy and the NixOS VM tests reach them from outside.
       # At listenAddress 127.0.0.1 no port is opened: the edge comes over loopback
-      # (fleetd/auth.md, "Loopback listener").
+      # (fleetd/auth.md, "Loopback listener"). agentListen (:8081) is never
+      # opened here: a self-hosted deployment opens it on its VPC-private
+      # interface only (nix/self-hosted.nix).
       networking.firewall.allowedTCPPorts = lib.optionals (fleet.listenAddress != "127.0.0.1") [ 8000 8001 ];
+      # fleetd/self-hosted.md, "Listeners", "Operator auth on :8000" and
+      # "AWS driver contract": fleetd's own startup checks, caught at build.
+      assertions = [
+        {
+          assertion = fleet.operatorAuth != "proxy" || fleet.listenAddress == "127.0.0.1";
+          message = "daffy: daffy.fleet.operatorAuth = \"proxy\" needs a loopback daffy.fleet.listenAddress (127.0.0.1); fleetd refuses a non-loopback --listen in proxy mode";
+        }
+        {
+          assertion = fleet.operatorAuth != "proxy" || fleet.proxySecretFile != null;
+          message = "daffy: daffy.fleet.operatorAuth = \"proxy\" needs daffy.fleet.proxySecretFile (the LoadCredential source of proxy-secret)";
+        }
+        {
+          assertion = fleet.vmDriver != "aws" || fleet.aws.region != null;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.region";
+        }
+        {
+          assertion = fleet.vmDriver != "aws" || fleet.aws.fleetTag != null;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.fleetTag";
+        }
+        {
+          assertion = fleet.vmDriver != "aws" || fleet.aws.agentRoleArn != null;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.agentRoleArn";
+        }
+        {
+          assertion = fleet.vmDriver != "aws" || fleet.aws.passRoleArn != null;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.passRoleArn";
+        }
+        {
+          assertion = fleet.vmDriver != "aws" || fleet.aws.passAmi != null;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.passAmi";
+        }
+        {
+          assertion = fleet.vmDriver != "aws" || fleet.aws.passSubnet != null;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.passSubnet";
+        }
+        {
+          assertion = fleet.vmDriver != "aws" || lib.length fleet.aws.passSecurityGroups == 1;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs exactly one daffy.fleet.aws.passSecurityGroups entry";
+        }
+        {
+          assertion = fleet.vmDriver != "aws" || fleet.aws.fleetdUrl != null;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.fleetdUrl";
+        }
+      ];
       # fleetd/supervision.md, "Process and files".
       systemd.services.fleetd = {
         description = "daffy fleet";
@@ -609,6 +708,7 @@ in
           ExecStart = "${cfg.package}/bin/fleetd --data ${fleetData} --listen ${fleet.listenAddress}:8000"
             + " --public-listen ${fleet.listenAddress}:8001 --operator ${cfg.operatorUser} "
             + utils.escapeSystemdExecArgs ([
+              "--operator-auth" fleet.operatorAuth
               "--public-url" fleet.publicUrl
               "--exe-api-url" fleet.exeApiUrl
               "--upstream" fleet.upstream
@@ -663,7 +763,32 @@ in
               "--github-gateway-permissions"
               (lib.concatStringsSep "," (lib.mapAttrsToList (k: v: "${k}=${v}") fleet.githubApp.gatewayPermissions))
               "--github-mcp-hosts" (lib.concatStringsSep "," fleet.githubApp.mcpHosts)
-            ]);
+            # Self-hosted (fleetd/self-hosted.md, "Host configuration"): :8000
+            # stays loopback behind the TLS reverse proxy in proxy mode, while
+            # agentListen (:8081) is the VPC-private agent/pass listener and
+            # never a public route. vmDriver `exe-dev` omits --vm-driver.
+            ] ++ lib.optionals (fleet.agentListen != null) [
+              "--agent-listen" fleet.agentListen
+            ] ++ lib.optionals (fleet.logoutUrl != null) [
+              "--logout-url" fleet.logoutUrl
+            ] ++ lib.optionals (fleet.machineSkewSeconds != null) [
+              "--machine-skew-seconds" (toString fleet.machineSkewSeconds)
+            ] ++ lib.optionals (fleet.vmDriver == "aws") (
+              [ "--vm-driver" "aws" ]
+              ++ lib.optionals (fleet.aws.region != null) [ "--aws-region" fleet.aws.region ]
+              ++ lib.optionals (fleet.aws.fleetTag != null) [ "--aws-fleet-tag" fleet.aws.fleetTag ]
+              ++ lib.optionals (fleet.aws.agentRoleArn != null) [ "--aws-agent-role-arn" fleet.aws.agentRoleArn ]
+              ++ lib.optionals (fleet.aws.passRoleArn != null) [ "--aws-pass-role-arn" fleet.aws.passRoleArn ]
+              ++ lib.optionals (fleet.aws.passAmi != null) [ "--aws-pass-ami" fleet.aws.passAmi ]
+              ++ lib.optionals (fleet.aws.passSubnet != null) [ "--aws-pass-subnet" fleet.aws.passSubnet ]
+              ++ lib.optionals (fleet.aws.passSecurityGroups != [ ])
+                [ "--aws-pass-sg" (lib.concatStringsSep "," fleet.aws.passSecurityGroups) ]
+              ++ lib.optionals (fleet.aws.fleetdUrl != null)
+                [ "--aws-fleetd-url" fleet.aws.fleetdUrl ]
+              ++ lib.optionals (fleet.aws.passSizeMap != { })
+                [ "--aws-pass-size-map" (lib.concatStringsSep ","
+                  (lib.mapAttrsToList (k: v: "${k}=${v}") fleet.aws.passSizeMap)) ]
+            ));
           Restart = "always";
           RestartSec = "2s";
           UMask = "0077";
@@ -678,9 +803,15 @@ in
           # fleetd reads $CREDENTIALS_DIRECTORY/registry-auth at each new; it never reaches a VM.
           # The model provider's key: fleetd reads $CREDENTIALS_DIRECTORY/model-key
           # and injects it as a bearer token to the upstream.
+          # The proxy operator-auth secrets (fleetd/self-hosted.md, "Operator auth
+          # on :8000"): fleetd reads $CREDENTIALS_DIRECTORY/proxy-secret and
+          # proxy-secret.previous. No SetCredential fallback: in proxy mode a
+          # missing or empty secret must fail the start (fail closed).
           LoadCredential = lib.optionals (fleet.githubApp.appId != null) [ "github-app.pem:${fleet.githubApp.keyFile}" ]
             ++ lib.optionals (fleet.proc.registryAuth != null) [ "registry-auth:${fleet.proc.registryAuth}" ]
             ++ lib.optionals (fleet.modelKeyFile != null) [ "model-key:${fleet.modelKeyFile}" ]
+            ++ lib.optionals (fleet.proxySecretFile != null) [ "proxy-secret:${fleet.proxySecretFile}" ]
+            ++ lib.optionals (fleet.proxySecretPreviousFile != null) [ "proxy-secret.previous:${fleet.proxySecretPreviousFile}" ]
             ++ [ "edge-secret:/etc/daffy/edge-secret" "edge-secret.previous:/etc/daffy/edge-secret.previous" ];
           # The same for registry-auth and model-key: fleetd reads them as a public
           # image and a keyless upstream. The value is one newline (\n, unescaped by

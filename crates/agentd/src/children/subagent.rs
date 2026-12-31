@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use super::{Subsessions, entries, make_dir_mode, sub_unit};
 use crate::definition::Env;
 use crate::exit::{self, Exit};
+use crate::machine_auth::{self, MachineSigner};
 use crate::startup::DB;
 
 /// How long the save of a definition in fleetd may take.
@@ -135,13 +136,22 @@ struct Saved {
 ///
 /// The text to show: fleetd's field errors (422), or that the definition
 /// was not saved.
-pub fn save(url: &str, parent: &str, name: &str, text: &str) -> Result<String, String> {
+pub fn save(
+    url: &str,
+    parent: &str,
+    name: &str,
+    text: &str,
+    signer: Option<&MachineSigner>,
+) -> Result<String, String> {
     let put = async {
         let http =
             reqwest::Client::builder().timeout(SAVE_TIMEOUT).build().map_err(|e| e.to_string())?;
         let url = format!("{}/v1/children/{name}/definition", url.trim_end_matches('/'));
         let body = json!({"text": text}).to_string();
-        let put = http.put(url).header(AGENT, parent).header("content-type", "application/json");
+        let put =
+            http.put(url.as_str()).header(AGENT, parent).header("content-type", "application/json");
+        let put = machine_auth::sign(signer, put, &reqwest::Method::PUT, &url, body.as_bytes())
+            .map_err(|e| e.to_string())?;
         let res = put.body(body).send().await;
         let res = res.map_err(|e| e.without_url().to_string())?;
         let status = res.status().as_u16();

@@ -40,6 +40,8 @@ use crate::codemode::{self, Gateway, Reach};
 use crate::definition::{self, Env, Loaded, Source};
 use crate::exit::{self, Exit};
 use crate::files::{self, Tracker};
+use crate::machine_auth::MachineSigner;
+use crate::machine_auth::cli::MachineArgs;
 use crate::replication::{self, Link};
 use crate::subsession::Prepared;
 
@@ -73,6 +75,11 @@ pub struct Options {
     /// How often the background job and subsession watcher threads poll:
     /// [`POLL`](crate::agent::POLL). `None`: no threads; a test polls each watcher itself.
     pub watch_every: Option<Duration>,
+    /// `--machine-key` and `--machine-name`: passed to subsessions and
+    /// procedure calls this process starts.
+    pub machine: MachineArgs,
+    /// Signs fleetd `:8081` requests when `--machine-key` is set.
+    pub signer: Option<MachineSigner>,
 }
 
 /// The log, in the data directory.
@@ -218,8 +225,15 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
     let control: Arc<dyn Control> = shared.clone();
     let config = CliConfig::of(&data, o.binary.clone(), o.operator_uid);
     let cli = Arc::new(CliChannel::new(config, def, control, o.clock.clone(), runtime.clone()));
-    let Channels { router, inbound, web } =
-        channels(&store, (&data, def), &cli, &o.clock, o.fleetd.as_deref(), runtime)?;
+    let Channels { router, inbound, web } = channels(
+        &store,
+        (&data, def),
+        &cli,
+        &o.clock,
+        o.fleetd.as_deref(),
+        o.signer.as_ref(),
+        runtime,
+    )?;
     let parts = defined::Parts {
         store: &store,
         router: &router,
@@ -229,6 +243,7 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
         model: &o.model,
         effects: &effects,
         codemode: &reach,
+        signer: o.signer.as_ref(),
     };
     let mut now = Defined::new(loaded, &parts, Enabled::default())
         .map_err(|e| fail("step 7 (definition)", e))?;
@@ -236,7 +251,7 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
     let handle: Arc<dyn InboxHandle> = shared.clone();
     cli.start(handle.clone()).map_err(|e| fail("step 8 (control socket)", e))?;
     let io = (&o.clock, &o.stderr);
-    let link = o.fleetd.as_deref().map(Link::new);
+    let link = o.fleetd.as_deref().map(|url| Link::new(url).with_signer(o.signer.clone()));
     let sub = o.subsession.map(|p| Sub { ending: p.end, replicated: acked.subscribe() });
     replication::start(link, &data, &shared, io, &now.loaded.def.replication, (runtime, acked));
     // 9. Recover: every in-flight step completes by its stored policy, with
@@ -273,7 +288,9 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
     // a subsession, which runs on its job's definition.
     let inbox = open_inbox(&store, &outputs, &now, o.clock.now())?;
     let synced = o.fleetd.iter().filter(|_| sub.is_none());
-    synced.for_each(|url| sync::spawn_all(&shared, &data, url, &now.loaded.text));
+    synced.for_each(|url| {
+        sync::spawn_all(&shared, &data, url, &now.loaded.text, o.signer.clone());
+    });
     // 15. Channels: every other channel, then fleetd's inbound queue for an
     // agent (not a child) whatever it enables: `procedure` notices come in
     // there too (daffy-fe3145).
@@ -311,6 +328,7 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
         rejected: None,
         quiet: crate::agent::quiet::Quiet::default(),
         subsession: sub,
+        signer: o.signer,
         _lock: lock_file,
     })
 }
@@ -322,7 +340,14 @@ fn reach(o: &Options, store: &Arc<Mutex<Store>>, runtime: &Handle) -> (watch::Se
     let (acked, replicated) = watch::channel(Seq(0));
     let gateway = o.fleetd.as_deref().map(|url| {
         let (store, sleep, stderr) = (store.clone(), o.sleep.clone(), o.stderr.clone());
-        let parts = codemode::Parts { replicated, store, clock: o.clock.clone(), sleep, stderr };
+        let parts = codemode::Parts {
+            replicated,
+            store,
+            clock: o.clock.clone(),
+            sleep,
+            stderr,
+            signer: o.signer.clone(),
+        };
         Gateway::new(url, runtime.clone(), parts)
     });
     (acked, Reach { gateway, launch: o.env.codemode.clone() })
@@ -342,6 +367,7 @@ fn channels(
     cli: &Arc<CliChannel>,
     clock: &Arc<dyn Clock>,
     fleetd: Option<&str>,
+    signer: Option<&MachineSigner>,
     runtime: &Handle,
 ) -> Result<Channels, Exit> {
     let through_fleetd = [
@@ -365,7 +391,9 @@ fn channels(
         drop(lock(&alerts).raise(a, &mut crate::stderr::Stderr));
     });
     let url = fleetd.map(str::to_owned);
-    let inbound = Arc::new(Inbound::new(url, alert, clock.clone(), runtime.clone(), def));
+    let inbound = Arc::new(
+        Inbound::new(url, alert, clock.clone(), runtime.clone(), def).with_signer(signer.cloned()),
+    );
     let web = Arc::new(WebChatChannel::new(&def.name, data, inbound.clone(), def, runtime.clone()));
     let mut router = Router::new(store.clone(), def).map_err(|e| fail("step 8 (channels)", e))?;
     router.add(cli.clone() as Arc<dyn Channel>).map_err(|e| fail("step 8 (channels)", e))?;
@@ -398,7 +426,10 @@ fn open_inbox(
 fn effects(o: &Options, data: &Path) -> Effects {
     let user = o.env.tool_user;
     let subs = o.env.units.clone().filter(|_| o.subsession.is_none());
-    let subsessions = subs.map(|u| Subsessions::new(u, data, &o.env, o.fleetd.clone()));
+    let subsessions = subs.map(|u| {
+        Subsessions::new(u, data, &o.env, o.fleetd.clone())
+            .with_machine(o.machine.clone(), o.signer.clone())
+    });
     Effects { tool_user: user, jobs: o.env.jobs(data), subsessions }
 }
 

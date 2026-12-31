@@ -22,6 +22,7 @@ use serde::Deserialize;
 
 use super::beneath::read_beneath;
 use super::{run, setenv};
+use crate::machine_auth::cli::MachineArgs;
 use crate::subsession::JOB;
 
 /// What `daffy-sub-start@<instance>.service` gives `agentd sub-start`:
@@ -39,6 +40,10 @@ pub(crate) struct Helper<'a> {
     pub operator: Option<&'a str>,
     /// `--fleetd` of the subsession.
     pub fleetd: Option<&'a str>,
+    /// `--machine-key` of the subsession.
+    pub machine_key: Option<&'a Path>,
+    /// `--machine-name` of the subsession.
+    pub machine_name: Option<&'a str>,
 }
 
 /// The job file's one field that the root helper reads.
@@ -93,7 +98,7 @@ fn job_env(file: &Path, read: impl Fn(&Path) -> io::Result<Vec<u8>>) -> io::Resu
 }
 
 /// `-- <agentd> subsession --data <dir>`, then `extra`.
-fn command(exe: &Path, dir: &Path, extra: &[(&str, Option<&str>)]) -> Vec<OsString> {
+fn command(exe: &Path, dir: &Path, extra: &[(&str, Option<&OsStr>)]) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec!["--".into(), exe.into(), "subsession".into()];
     args.extend(["--data".into(), dir.into()]);
     for (flag, value) in extra {
@@ -112,7 +117,12 @@ pub(super) fn start_args(unit: &SubUnit, exe: &Path) -> io::Result<Vec<OsString>
     args.push(format!("--unit={}", unit.name).into());
     args.push("--property=Restart=no".into());
     args.extend(job_env(&unit.data.join(JOB), |p| std::fs::read(p))?);
-    args.extend(command(exe, &unit.data, &[("--fleetd", unit.fleetd.as_deref())]));
+    let extra = [
+        ("--fleetd", unit.fleetd.as_deref().map(OsStr::new)),
+        ("--machine-key", unit.machine_key.as_deref().map(Path::as_os_str)),
+        ("--machine-name", unit.machine_name.as_deref().map(OsStr::new)),
+    ];
+    args.extend(command(exe, &unit.data, &extra));
     Ok(args)
 }
 
@@ -138,8 +148,13 @@ pub(super) fn helper_args(h: &Helper<'_>, instance: &str, exe: &Path) -> io::Res
         args.push(a.into());
     }
     args.extend(job_env(&dir.join(JOB), |p| read_beneath(h.data, p))?);
-    let extra =
-        [("--tool-user", Some(h.tool_user)), ("--operator", h.operator), ("--fleetd", h.fleetd)];
+    let extra = [
+        ("--tool-user", Some(OsStr::new(h.tool_user))),
+        ("--operator", h.operator.map(OsStr::new)),
+        ("--fleetd", h.fleetd.map(OsStr::new)),
+        ("--machine-key", h.machine_key.map(Path::as_os_str)),
+        ("--machine-name", h.machine_name.map(OsStr::new)),
+    ];
     args.extend(command(exe, &dir, &extra));
     Ok(args)
 }
@@ -165,6 +180,9 @@ pub(crate) struct SubStart {
     /// fleetd's URL through the fleetd integration
     #[arg(long, value_name = "URL")]
     fleetd: Option<String>,
+    /// Sign fleetd `:8081` requests for the subsession
+    #[command(flatten)]
+    machine: MachineArgs,
     /// `<step_id>`, or `<name>-<step_id>` for a subagent's subsession
     instance: String,
 }
@@ -179,6 +197,8 @@ impl SubStart {
             tool_user: &self.tool_user,
             operator: self.operator.as_deref(),
             fleetd: self.fleetd.as_deref(),
+            machine_key: self.machine.machine_key.as_deref(),
+            machine_name: self.machine.machine_name.as_deref(),
         };
         match launch_subsession(&h, &self.instance) {
             Ok(()) => crate::exit::OK,
@@ -246,6 +266,8 @@ mod tests {
             tool_user: "agent",
             operator: Some("exedev"),
             fleetd: None,
+            machine_key: None,
+            machine_name: None,
         };
         let args = strings(helper_args(&h, "12", Path::new("/bin/agentd")).unwrap());
         let sub = dir.path().join("sub/12").display().to_string();
@@ -290,6 +312,8 @@ mod tests {
             tool_user: "agent",
             operator: None,
             fleetd: None,
+            machine_key: None,
+            machine_name: None,
         };
         let e = helper_args(&h, "lead-7", Path::new("/bin/agentd")).unwrap_err();
         assert!(e.to_string().contains("sub/7/job.json"), "{e}");
@@ -304,6 +328,8 @@ mod tests {
             data: dir.path().to_owned(),
             user: ToolUser::Agentd,
             fleetd: Some("http://fleetd".into()),
+            machine_key: None,
+            machine_name: None,
         };
         let args = strings(start_args(&unit, Path::new("/bin/agentd")).unwrap());
         let data = dir.path().display().to_string();

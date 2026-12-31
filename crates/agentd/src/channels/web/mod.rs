@@ -80,7 +80,7 @@ impl WebChatChannel {
         let inner = Arc::new(Inner {
             agent: agent.to_owned(),
             data: data.to_owned(),
-            api: Api::new(inbound.fleetd()),
+            api: Api::new(inbound.fleetd()).with_signer(inbound.signer().cloned()),
             runtime,
             settings: RwLock::new(Settings::of(def)),
         });

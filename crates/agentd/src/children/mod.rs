@@ -34,6 +34,8 @@ use daffy_core::{Clock, Seq, SystemClock, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::definition::Env;
+use crate::machine_auth::MachineSigner;
+use crate::machine_auth::cli::MachineArgs;
 use crate::startup::DB;
 use crate::subsession::{JOB, Job, RESULT};
 
@@ -62,6 +64,10 @@ pub struct Subsessions {
     /// Held from a spawn's cap check to its start: spawns of one turn run
     /// in parallel, and each must count the others' units.
     starting: Arc<Mutex<()>>,
+    /// The machine flags passed to subsession units.
+    machine: MachineArgs,
+    /// Signs fleetd `:8081` calls when `--machine-key` is set.
+    signer: Option<MachineSigner>,
 }
 
 /// A `subsession_started` of the parent's log, with when it was written.
@@ -78,7 +84,31 @@ impl Subsessions {
     pub fn new(units: Arc<dyn Units>, data: &Path, env: &Env, fleetd: Option<String>) -> Self {
         let env = Env { units: None, ..env.clone() };
         let user = env.tool_user;
-        Self { data: data.to_owned(), units, user, env, fleetd, starting: Arc::default() }
+        Self {
+            data: data.to_owned(),
+            units,
+            user,
+            env,
+            fleetd,
+            starting: Arc::default(),
+            machine: MachineArgs::default(),
+            signer: None,
+        }
+    }
+
+    /// Sets the machine flags for subsession units and the signer for
+    /// fleetd `:8081` calls (`fleetd/self-hosted.md`).
+    #[must_use]
+    pub fn with_machine(mut self, machine: MachineArgs, signer: Option<MachineSigner>) -> Self {
+        self.machine = machine;
+        self.signer = signer;
+        self
+    }
+
+    /// The machine signer for fleetd calls, when `--machine-key` is set.
+    #[must_use]
+    pub fn signer(&self) -> Option<&MachineSigner> {
+        self.signer.as_ref()
     }
 
     /// Held by a spawn from its cap check to its start.
@@ -149,6 +179,8 @@ impl Subsessions {
             data: dir,
             user: self.user,
             fleetd: self.fleetd.clone(),
+            machine_key: self.machine.machine_key.clone(),
+            machine_name: self.machine.machine_name.clone(),
         })
     }
 

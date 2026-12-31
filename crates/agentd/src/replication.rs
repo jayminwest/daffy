@@ -24,6 +24,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{Notify, watch};
 
 use crate::agent::Shared;
+use crate::machine_auth::{self, MachineSigner};
 
 /// Where fleetd's agent API is: the `fleetd` peer integration
 /// (`https://fleetd.int.exe.xyz`), and the client that reaches it.
@@ -31,6 +32,8 @@ use crate::agent::Shared;
 pub struct Link {
     base: String,
     client: reqwest::Client,
+    /// Signs every request to fleetd's `:8081` plane when `--machine-key` is set.
+    signer: Option<MachineSigner>,
 }
 
 impl Link {
@@ -48,7 +51,14 @@ impl Link {
     /// header that the exe.dev edge adds.
     #[must_use]
     pub fn with_client(base: &str, client: reqwest::Client) -> Self {
-        Self { base: base.trim_end_matches('/').to_owned(), client }
+        Self { base: base.trim_end_matches('/').to_owned(), client, signer: None }
+    }
+
+    /// Sets the machine signer for fleetd's `:8081` plane.
+    #[must_use]
+    pub fn with_signer(mut self, signer: Option<MachineSigner>) -> Self {
+        self.signer = signer;
+        self
     }
 
     fn url(&self, path: &str) -> String {
@@ -62,7 +72,11 @@ impl Link {
     ///
     /// fleetd is unreachable or answers with an error.
     pub(crate) async fn state(&self, agent: &str) -> Result<State, String> {
-        let res = self.client.get(self.url("/state")).header(AGENT, agent).send().await;
+        let url = self.url("/state");
+        let req = self.client.get(url.as_str()).header(AGENT, agent);
+        let req = machine_auth::sign(self.signer.as_ref(), req, &reqwest::Method::GET, &url, b"")
+            .map_err(|e| e.to_string())?;
+        let res = req.send().await;
         let res = res.map_err(|e| format!("fleetd is unreachable: {e}"))?;
         let status = res.status();
         let body = res.bytes().await.map_err(|e| format!("fleetd's answer broke off: {e}"))?;
@@ -73,17 +87,19 @@ impl Link {
     }
 
     /// One `POST /v1/replica` of `push` as `agent` (`x-daffy-agent`).
-    async fn push(&self, agent: &str, push: &Push) -> Result<Answer, String> {
+    pub(crate) async fn push(&self, agent: &str, push: &Push) -> Result<Answer, String> {
         let body = serde_json::to_vec(push).map_err(|e| e.to_string())?;
-        let res = self
+        let url = self.url("");
+        let req = self
             .client
-            .post(self.url(""))
+            .post(url.as_str())
             .header(AGENT, agent)
-            .header("content-type", "application/json")
-            .body(body)
-            .send()
-            .await
-            .map_err(|e| format!("fleetd is unreachable: {e}"))?;
+            .header("content-type", "application/json");
+        let req =
+            machine_auth::sign(self.signer.as_ref(), req, &reqwest::Method::POST, &url, &body)
+                .map_err(|e| e.to_string())?;
+        let res = req.body(body).send().await;
+        let res = res.map_err(|e| format!("fleetd is unreachable: {e}"))?;
         let status = res.status().as_u16();
         let body = res.bytes().await.map_err(|e| format!("fleetd's answer broke off: {e}"))?;
         let text = || String::from_utf8_lossy(&body).into_owned();
@@ -147,7 +163,7 @@ const BACKOFF_START: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(60);
 
 /// What a request gave.
-enum Answer {
+pub(crate) enum Answer {
     Accepted(Accepted),
     Refused(Refusal),
 }
