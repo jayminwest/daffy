@@ -246,13 +246,8 @@ async fn a_fleet_with_the_aws_driver_sweeps_through_the_driver() {
     };
     let settings = Arc::new(settings);
     let driver = settings.aws_driver(clock.clone(), credentials()).unwrap();
-    let fleet = Fleet::new_with_driver(
-        db,
-        clock,
-        tmp.path().to_owned(),
-        settings,
-        Driver::Aws(driver),
-    );
+    let fleet =
+        Fleet::new_with_driver(db, clock, tmp.path().to_owned(), settings, Driver::Aws(driver));
     assert_eq!(fleet.driver().kind(), DriverKind::Aws);
     let swept = ProcVms::new(&fleet).sweep().await.unwrap();
     assert_eq!(swept, Swept::default());

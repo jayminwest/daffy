@@ -140,9 +140,7 @@ async fn announce(s: &Sup, look: &Look, outage: bool) {
                 .exec(&format!("ssh {name} {SW}/journalctl -u agentd -n 20 -o cat"))
                 .await
                 .unwrap_or_default(),
-            Driver::Aws(_) => {
-                s.driver.journal_tail(name, "agentd", 20).await.unwrap_or_default()
-            }
+            Driver::Aws(_) => s.driver.journal_tail(name, "agentd", 20).await.unwrap_or_default(),
         }
     } else {
         String::new()

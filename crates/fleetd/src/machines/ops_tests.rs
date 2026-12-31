@@ -64,7 +64,7 @@ impl World {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn invite_returns_a_one_time_token_and_ls_never_shows_it() {
+async fn invite_returns_a_one_time_token_and_stores_only_its_hash() {
     let w = world().await;
     assert_eq!(w.ls(json!({})).await, json!({ "machines": [] }));
     assert_eq!(w.ls(json!({"kind": null, "standing": null})).await, json!({ "machines": [] }));
@@ -85,8 +85,17 @@ async fn invite_returns_a_one_time_token_and_ls_never_shows_it() {
     // `ttl_seconds` overrides the default.
     let args = json!({"name": "agent-b", "kind": "agent", "ttl_seconds": 30});
     assert_eq!(w.op("machine_invite", args).await["expires_at"], NOW + 30);
-    // `machine_ls` shows each machine once, ordered by name, and never the
-    // token or its hash.
+    w.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ls_orders_by_name_and_never_shows_the_token() {
+    let w = world().await;
+    let agent = w.invite("agent-a", "agent").await;
+    let token = agent["join_token"].as_str().unwrap().to_owned();
+    w.invite("fleet-r7-pass1", "pass").await;
+    let args = json!({"name": "agent-b", "kind": "agent", "ttl_seconds": 30});
+    w.op("machine_invite", args).await;
     let listed = w.ls(json!({})).await;
     let text = listed.to_string();
     assert!(!text.contains("join_hash") && !text.contains(&token), "{text}");

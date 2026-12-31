@@ -112,11 +112,12 @@ fn machines(v: &Value) -> String {
 /// `revoked_at` when each applies.
 fn machine_line(m: &Value) -> String {
     let mut line = format!("{}  {}  {}", s(&m["name"]), s(&m["kind"]), s(&m["standing"]));
-    for (key, label) in [
+    let fields = [
         ("expires_at", "expires_at"),
         ("consumed_at", "enrolled_at"),
         ("revoked_at", "revoked_at"),
-    ] {
+    ];
+    for (key, label) in fields {
         if !m[key].is_null() {
             let _ = write!(line, "  {label} {}", at(&m[key]));
         }

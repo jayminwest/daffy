@@ -7,7 +7,7 @@ use super::json;
 use crate::output::exit;
 
 #[test]
-fn invite_prints_a_one_time_token_and_ls_prints_the_table() {
+fn invite_prints_a_one_time_token() {
     let f = Fleet::start();
     let r = f.daffy(&["machine", "ls"]);
     assert_eq!(r.code, exit::OK, "{}", r.err);
@@ -30,6 +30,16 @@ fn invite_prints_a_one_time_token_and_ls_prints_the_table() {
     assert_eq!(doc["kind"], "pass");
     assert_eq!(doc["expires_at"], 1_767_225_660);
     assert!(doc["join_token"].is_string());
+}
+
+#[test]
+fn ls_prints_the_table_and_filters() {
+    let f = Fleet::start();
+    let r = f.daffy(&["machine", "invite", "agent-a"]);
+    assert_eq!(r.code, exit::OK, "{}", r.err);
+    let token = r.out.lines().find_map(|l| l.strip_prefix("join_token: ")).unwrap().to_owned();
+    let args = ["machine", "invite", "fleet-r7-pass1", "--kind", "pass", "--ttl", "60"];
+    assert_eq!(f.daffy(&args).code, exit::OK);
     let r = f.daffy(&["machine", "ls"]);
     assert_eq!(r.code, exit::OK, "{}", r.err);
     assert_eq!(

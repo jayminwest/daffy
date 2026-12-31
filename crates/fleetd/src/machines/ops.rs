@@ -111,9 +111,8 @@ fn invite_op(fleet: &Fleet, v: Value) -> Result<Value, ErrorBody> {
         return Err(ErrorBody::new("invalid", "ttl_seconds is too large", None));
     };
     let join_token = new_join_token()?;
-    let invited = fleet.write(|db| {
-        Ok(machines::invite_machine(db, &name, kind, &join_token, expires_at, now))
-    });
+    let invited = fleet
+        .write(|db| Ok(machines::invite_machine(db, &name, kind, &join_token, expires_at, now)));
     match invited {
         Ok(Ok(())) => {}
         Ok(Err(e)) => return Err(invite_refused(&e)),
@@ -185,9 +184,8 @@ fn machine_json(m: &MachineRecord) -> Value {
 fn revoke_op(fleet: &Fleet, v: Value) -> Result<Value, ErrorBody> {
     let Revoke { name } = args(v)?;
     let now = now_seconds(fleet);
-    let changed = fleet
-        .write(|db| machines::revoke_machine(db, &name, now))
-        .map_err(|e| error_body(&e))?;
+    let changed =
+        fleet.write(|db| machines::revoke_machine(db, &name, now)).map_err(|e| error_body(&e))?;
     if !changed {
         let hint = Some("see 'daffy machine ls'".into());
         return Err(ErrorBody::new("not_found", format!("no machine named {name}"), hint));
