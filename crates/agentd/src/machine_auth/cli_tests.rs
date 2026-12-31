@@ -1,5 +1,6 @@
 //! Tests of [`super`] (`agentd enroll`, `agentd pass-bootstrap`,
-//! `--machine-key`): a local axum mock of fleetd's `:8081` `/v1/enroll`.
+//! `agentd signed-get`, `--machine-key`): a local axum mock of fleetd's
+//! `:8081` `/v1/enroll` and `/v1/definition`.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -9,12 +10,17 @@ use axum::Json;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::uri::PathAndQuery;
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use daffy_core::FakeClock;
-use daffy_core::fleet::machines::{EnrollRequest, hex_encode};
+use daffy_core::fleet::machines::{
+    EnrollRequest, HDR_BODY_SHA256, HDR_MACHINE, HDR_NONCE, HDR_SIGNATURE, HDR_TIMESTAMP,
+    canonical_string, hex_decode, hex_encode, sha256_hex,
+};
 use daffy_core::fleet::vm_driver::PassUserData;
+use ring::signature::{ED25519, UnparsedPublicKey};
 use serde_json::Value;
 
 use super::{MachineArgs, PassBootstrap};
@@ -51,6 +57,11 @@ fn enroll_server(status: u16, body: &'static str) -> (String, SeenEnrolls) {
     let seen: SeenEnrolls = Arc::new(Mutex::new(Vec::new()));
     let mock = EnrollMock { status, body, seen: Arc::clone(&seen) };
     let app = Router::new().route("/v1/enroll", post(enroll_mock)).with_state(mock);
+    (serve(app), seen)
+}
+
+/// Serves `app` on a background thread: its base URL.
+fn serve(app: Router) -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     listener.set_nonblocking(true).unwrap();
@@ -61,7 +72,32 @@ fn enroll_server(status: u16, body: &'static str) -> (String, SeenEnrolls) {
             let _ = axum::serve(listener, app).await;
         });
     });
-    (format!("http://{addr}"), seen)
+    format!("http://{addr}")
+}
+
+type SeenGets = Arc<Mutex<Vec<(String, HeaderMap)>>>;
+
+#[derive(Clone)]
+struct GetMock {
+    status: u16,
+    body: &'static str,
+    seen: SeenGets,
+}
+
+async fn get_mock(State(mock): State<GetMock>, uri: Uri, headers: HeaderMap) -> Response {
+    let path_and_query = uri.path_and_query().map_or("/", PathAndQuery::as_str).to_owned();
+    mock.seen.lock().unwrap().push((path_and_query, headers));
+    let status = StatusCode::from_u16(mock.status).unwrap();
+    (status, mock.body).into_response()
+}
+
+/// A `/v1/definition` GET mock on a background thread: the base URL and the
+/// requests it received.
+fn get_server(status: u16, body: &'static str) -> (String, SeenGets) {
+    let seen: SeenGets = Arc::new(Mutex::new(Vec::new()));
+    let mock = GetMock { status, body, seen: Arc::clone(&seen) };
+    let app = Router::new().route("/v1/definition", get(get_mock)).with_state(mock);
+    (serve(app), seen)
 }
 
 /// Runs `agentd` with `args`: its code, stdout and stderr.
@@ -299,4 +335,148 @@ fn machine_args_load_signs_only_when_a_key_is_given() {
     let bad = MachineArgs { machine_key: Some(key_path), machine_name: Some("bad name".into()) };
     let err = bad.load(Arc::new(FakeClock::default())).unwrap_err();
     assert!(err.contains("--machine-name"), "{err}");
+}
+
+/// Whether `signature_hex` verifies over `canonical` with `key`'s public key.
+fn verifies(key: &MachineKey, canonical: &str, signature_hex: &str) -> bool {
+    let public_key = hex_decode(&key.public_key_hex()).unwrap();
+    let signature = hex_decode(signature_hex).unwrap();
+    UnparsedPublicKey::new(&ED25519, public_key.as_slice())
+        .verify(canonical.as_bytes(), &signature)
+        .is_ok()
+}
+
+/// Checks the five `X-Daffy-*` headers of a signed `GET` to `path_and_query`.
+fn assert_signed_get(key: &MachineKey, path_and_query: &str, headers: &HeaderMap) {
+    let get = |name: &str| headers.get(name).unwrap().to_str().unwrap().to_owned();
+    assert_eq!(get(HDR_MACHINE), MACHINE);
+    let timestamp: i64 = get(HDR_TIMESTAMP).parse().unwrap();
+    let nonce = get(HDR_NONCE);
+    let digest = get(HDR_BODY_SHA256);
+    let signature = get(HDR_SIGNATURE);
+    assert_eq!(nonce.len(), 32);
+    assert_eq!(digest, sha256_hex(b""));
+    assert_eq!(signature.len(), 128);
+    let canonical = canonical_string("GET", path_and_query, MACHINE, timestamp, &nonce, &digest);
+    assert!(verifies(key, &canonical, &signature), "signature does not verify");
+}
+
+#[test]
+fn signed_get_checks_its_flags_before_any_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let key_path = dir.path().join("machine.key");
+    MachineKey::generate().unwrap().save_0600(&key_path).unwrap();
+    let key = key_path.display().to_string();
+    let url = "http://127.0.0.1:1/v1/definition?after=0&wait=0";
+    let (code, _, err) = agentd(&["signed-get", "--url", url]);
+    assert_eq!(code, exit::USAGE, "{err}");
+    assert!(err.contains("--machine-key"), "{err}");
+    let (code, _, err) =
+        agentd(&["signed-get", "--machine-key", &key, "--url", "ftp://127.0.0.1:1/v1/x"]);
+    assert_eq!(code, exit::USAGE, "{err}");
+    assert!(err.contains("--url"), "{err}");
+    let (code, _, err) =
+        agentd(&["signed-get", "--machine-key", &key, "--max-time", "0", "--url", url]);
+    assert_eq!(code, exit::USAGE, "{err}");
+    assert!(err.contains("--max-time"), "{err}");
+}
+
+#[test]
+fn signed_get_signs_a_get_with_query_and_writes_the_output_file() {
+    let body = r#"{"text":"definition for example-machine"}"#;
+    let (base, seen) = get_server(200, body);
+    let dir = tempfile::tempdir().unwrap();
+    let key_path = dir.path().join("machine.key");
+    let key = MachineKey::generate().unwrap();
+    key.save_0600(&key_path).unwrap();
+    let file_path = dir.path().join("definition.json");
+    let url = format!("{base}/v1/definition?after=0&wait=0");
+    let (code, out, err) = agentd(&[
+        "signed-get",
+        "--machine-key",
+        &key_path.display().to_string(),
+        "--machine-name",
+        MACHINE,
+        "--url",
+        &url,
+        "-o",
+        &file_path.display().to_string(),
+    ]);
+    assert_eq!(code, exit::OK, "{out}{err}");
+    assert_eq!(err, "");
+    assert_eq!(out, "");
+    assert_eq!(fs::read_to_string(&file_path).unwrap(), body);
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].0, "/v1/definition?after=0&wait=0");
+    assert_signed_get(&key, "/v1/definition?after=0&wait=0", &seen[0].1);
+}
+
+#[test]
+fn signed_get_writes_the_body_to_stdout_without_output() {
+    let (base, seen) = get_server(200, "definition-bytes");
+    let dir = tempfile::tempdir().unwrap();
+    let key_path = dir.path().join("machine.key");
+    let key = MachineKey::generate().unwrap();
+    key.save_0600(&key_path).unwrap();
+    let url = format!("{base}/v1/definition?after=0&wait=0");
+    let (code, out, err) = agentd(&[
+        "signed-get",
+        "--machine-key",
+        &key_path.display().to_string(),
+        "--machine-name",
+        MACHINE,
+        "--url",
+        &url,
+    ]);
+    assert_eq!(code, exit::OK, "{out}{err}");
+    assert_eq!(err, "");
+    assert_eq!(out, "definition-bytes");
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1);
+    assert_signed_get(&key, "/v1/definition?after=0&wait=0", &seen[0].1);
+}
+
+#[test]
+fn signed_get_reports_a_non_200_and_leaves_output_untouched() {
+    let body = "unauthorized: signature does not verify";
+    let (base, _) = get_server(401, body);
+    let dir = tempfile::tempdir().unwrap();
+    let key_path = dir.path().join("machine.key");
+    MachineKey::generate().unwrap().save_0600(&key_path).unwrap();
+    let key = key_path.display().to_string();
+    let url = format!("{base}/v1/definition?after=0&wait=0");
+    let existing = dir.path().join("existing.json");
+    fs::write(&existing, "keep-me").unwrap();
+    let (code, out, err) = agentd(&[
+        "signed-get",
+        "--machine-key",
+        &key,
+        "--machine-name",
+        MACHINE,
+        "--url",
+        &url,
+        "-o",
+        &existing.display().to_string(),
+    ]);
+    assert_eq!(code, exit::ERROR, "{out}{err}");
+    assert_eq!(out, "");
+    assert!(err.contains("401"), "{err}");
+    assert!(err.contains(body), "{err}");
+    assert!(err.contains(&url), "{err}");
+    assert_eq!(fs::read_to_string(&existing).unwrap(), "keep-me");
+    let fresh = dir.path().join("fresh.json");
+    let (code, _, _) = agentd(&[
+        "signed-get",
+        "--machine-key",
+        &key,
+        "--machine-name",
+        MACHINE,
+        "--url",
+        &url,
+        "-o",
+        &fresh.display().to_string(),
+    ]);
+    assert_eq!(code, exit::ERROR);
+    assert!(!fresh.exists(), "a failed fetch creates no output file");
 }

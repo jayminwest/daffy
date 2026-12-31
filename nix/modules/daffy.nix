@@ -75,10 +75,13 @@ let
     git_email_domain = if cfg.git.enable then cfg.git.emailDomain else "";
     # Empty: <agent>@<git_email_domain>, as before.
     git_email = if cfg.git.enable && cfg.git.email != null then cfg.git.email else "";
+    machine_key_file = if cfg.machineKeyFile != null then cfg.machineKeyFile else "";
   };
   restore = script "daffy-restore" ../scripts/daffy-restore.sh {
     data = data;
+    agentd = "${cfg.package}/bin/agentd";
     fleetd_url = cfg.fleetdUrl;
+    machine_key_file = if cfg.machineKeyFile != null then cfg.machineKeyFile else "";
   };
 in
 {
@@ -124,7 +127,7 @@ in
     machineKeyFile = mkOption {
       type = types.nullOr (types.strMatching "/[^[:space:]]+");
       default = null;
-      description = "The agent's Ed25519 machine key (0600, owned by daffy), which agentd, daffy-child@, daffy-sub-start@ (and its subsessions), daffy-proc (and its proc-call runs), and agentd git-relay sign /v1/* requests to the private :8081 listener with (--machine-key). A self-hosted fleet puts it at /var/lib/daffy/machine.key, in the daffy:daffy-op 0710 data directory, which daffy enroll or the pass bootstrap writes. Never in the store. null: no machine key (exe.dev).";
+      description = "The agent's Ed25519 machine key (0600, owned by daffy), which agentd, daffy-child@, daffy-sub-start@ (and its subsessions), daffy-proc (and its proc-call runs), agentd git-relay, daffy-provision and daffy-restore sign /v1/* requests to the private :8081 listener with (--machine-key; the scripts through agentd signed-get). A self-hosted fleet puts it at /var/lib/daffy/machine.key, in the daffy:daffy-op 0710 data directory, which daffy enroll or the pass bootstrap writes. Never in the store. null: no machine key (exe.dev; the scripts use unsigned curl).";
     };
     # fleetd/supervision.md, "NixOS options": the fleetd flags of the fleet role.
     fleet = {
