@@ -52,6 +52,7 @@ use crate::exe_api::ExeApi;
 use crate::fleet::error_body;
 use crate::http::{Caller, error};
 use crate::notify::Notify;
+use crate::vm_driver::Driver;
 use crate::{Feature, Fleet, Parts, attribution, blocking, no_recover};
 pub(crate) use watch::View;
 
@@ -91,6 +92,8 @@ struct Probe {
 pub(crate) struct Sup {
     fleet: Fleet,
     exe: ExeApi,
+    /// The configured VM driver (`--vm-driver`): `Aws` or `ExeDev`.
+    driver: Arc<Driver>,
     notify: Notify,
     /// fleetd's start: the last contact of an agent not heard from since.
     started: Timestamp,
@@ -126,6 +129,7 @@ impl Sup {
         Self {
             fleet: fleet.clone(),
             exe: shared.exe.clone(),
+            driver: fleet.driver().clone(),
             notify: shared.notify.clone(),
             started: shared.started,
             queued: shared.queued.clone(),

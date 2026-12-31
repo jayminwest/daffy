@@ -147,7 +147,14 @@ pub async fn start(o: Options) -> Result<Fleetd, Exit> {
     let started = FleetdStarted { binary: BINARY.to_owned(), down_ms };
     db.append(&Actor::Fleetd, None, &started).map_err(|e| Exit::fleet("step 4 (started)", &e))?;
 
-    let fleet = Fleet::new(db, o.clock.clone(), o.data.clone(), Arc::new(o.settings));
+    let fleet = Fleet::new(db, o.clock.clone(), o.data.clone(), Arc::new(o.settings)).map_err(|e| {
+        Exit::new(
+            exit::USAGE,
+            "step 5 (vm driver)",
+            e,
+            "check the --vm-driver flags and the AWS credentials in fleetd's environment",
+        )
+    })?;
     let mounted = feature::mount(o.features, &fleet)
         .map_err(|e| Exit::new(exit::ERROR, "step 5 (mount)", e, "report this as a bug"))?;
     let socket = o.data.join(fleet::SOCKET);

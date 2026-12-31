@@ -391,6 +391,7 @@ mod tests {
             db.db().execute(sql, [*name]).unwrap();
         }
         Fleet::new(db, clock, dir.to_owned(), Arc::new(Settings::new("https://fleet.exe.xyz")))
+            .unwrap()
     }
 
     /// A fleet on `dir` whose `fleet.db` has no schema: every read fails.
@@ -398,6 +399,7 @@ mod tests {
         let clock: Arc<dyn Clock> = Arc::new(FakeClock::default());
         let db = FleetDb::open(&dir.join(DB), Arc::clone(&clock)).unwrap();
         Fleet::new(db, clock, dir.to_owned(), Arc::new(Settings::new("https://fleet.exe.xyz")))
+            .unwrap()
     }
 
     /// `log`'s windows full of forged names at `now`, which asks for nothing.

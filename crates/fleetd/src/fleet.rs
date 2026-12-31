@@ -15,6 +15,7 @@ use tokio::time::Instant;
 
 use crate::Settings;
 use crate::changes::Changes;
+use crate::vm_driver::Driver;
 
 /// A cheap handle; clone it into routers, ops and tasks.
 #[derive(Clone)]
@@ -28,14 +29,35 @@ pub struct Fleet {
     stop: Arc<watch::Sender<bool>>,
     /// [`Fleet::shared`]: one value per type.
     shared: Arc<Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>>,
+    /// The configured VM driver (`--vm-driver`).
+    driver: Arc<Driver>,
 }
 
 impl Fleet {
+    /// A fleet with the VM driver of `settings`.
+    ///
+    /// # Errors
+    ///
+    /// The configured driver cannot be built: a missing `--aws-*` flag, an
+    /// invalid AWS configuration or missing AWS credentials. The message
+    /// names the flag or variable and never a value.
     pub(crate) fn new(
         db: FleetDb,
         clock: Arc<dyn Clock>,
         data: PathBuf,
         settings: Arc<Settings>,
+    ) -> Result<Self, String> {
+        let driver = settings.driver(clock.clone())?;
+        Ok(Self::new_with_driver(db, clock, data, settings, driver))
+    }
+
+    /// A fleet with `driver`, for tests and callers that build it themselves.
+    pub(crate) fn new_with_driver(
+        db: FleetDb,
+        clock: Arc<dyn Clock>,
+        data: PathBuf,
+        settings: Arc<Settings>,
+        driver: Driver,
     ) -> Self {
         Self {
             db: Arc::new(Mutex::new(db)),
@@ -45,7 +67,14 @@ impl Fleet {
             changes: Arc::default(),
             stop: Arc::new(watch::channel(false).0),
             shared: Arc::default(),
+            driver: Arc::new(driver),
         }
+    }
+
+    /// The configured VM driver (`--vm-driver`).
+    #[must_use]
+    pub fn driver(&self) -> &Arc<Driver> {
+        &self.driver
     }
 
     /// Runs `f` on the one writer. It holds the lock for `f` only: never

@@ -21,6 +21,7 @@ use super::{Probe, Sup};
 use crate::blocking;
 use crate::exe_api::{ExecError, SW};
 use crate::fleet::error_body;
+use crate::vm_driver::{Driver, DriverKind, VmDriver as _};
 
 /// How often the watch looks.
 const TICK: Duration = Duration::from_secs(1);
@@ -133,10 +134,16 @@ async fn announce(s: &Sup, look: &Look, outage: bool) {
     }
     s.seen().folded.remove(name);
     let journal = if matches!(look.status, Status::Failed | Status::CrashLoop) {
-        s.exe
-            .exec(&format!("ssh {name} {SW}/journalctl -u agentd -n 20 -o cat"))
-            .await
-            .unwrap_or_default()
+        match s.driver.as_ref() {
+            Driver::ExeDev(_) => s
+                .exe
+                .exec(&format!("ssh {name} {SW}/journalctl -u agentd -n 20 -o cat"))
+                .await
+                .unwrap_or_default(),
+            Driver::Aws(_) => {
+                s.driver.journal_tail(name, "agentd", 20).await.unwrap_or_default()
+            }
+        }
     } else {
         String::new()
     };
@@ -189,11 +196,11 @@ fn probe_due(s: &Sup, agent: &str) -> bool {
 }
 
 async fn probe(s: &Sup, agent: &str) {
-    let answer = s.exe.exec(&probe_command(agent)).await;
-    // A command that ran and failed (the VM is stopping) is no outage.
-    exe_api(s, !matches!(answer, Err(ExecError::Api(_)))).await;
-    let Ok(text) = answer else { return };
-    let unit = Unit::parse(&text);
+    let unit = match s.driver.as_ref() {
+        Driver::ExeDev(_) => probe_exe_dev(s, agent).await,
+        Driver::Aws(_) => probe_aws(s, agent).await,
+    };
+    let Some(unit) = unit else { return };
     let now = s.fleet.clock().now();
     let window = s.fleet.settings().silent_after;
     let mut seen = s.seen();
@@ -206,6 +213,32 @@ async fn probe(s: &Sup, agent: &str) {
     probe.samples.retain(|(at, _)| now.saturating_since(*at) <= window);
     probe.samples.push((now, unit.n_restarts));
     probe.unit = unit;
+}
+
+/// The probe through `daffy-exe-api` (`--vm-driver exe-dev`): the unit's
+/// `systemctl show` output, or `None` when the command failed.
+async fn probe_exe_dev(s: &Sup, agent: &str) -> Option<Unit> {
+    let answer = s.exe.exec(&probe_command(agent)).await;
+    // A command that ran and failed (the VM is stopping) is no outage.
+    exe_api(s, !matches!(answer, Err(ExecError::Api(_)))).await;
+    let text = answer.ok()?;
+    Some(Unit::parse(&text))
+}
+
+/// The probe through the VM driver (`--vm-driver aws`): `unit_status` of
+/// `agentd`, mapped to supervision's [`Unit`].
+async fn probe_aws(s: &Sup, agent: &str) -> Option<Unit> {
+    let answer = s.driver.unit_status(agent, "agentd").await;
+    // A command that ran and failed (the VM is stopping) is no outage.
+    exe_api(s, !matches!(&answer, Err(e) if e.is_outage())).await;
+    let state = answer.ok()?;
+    Some(Unit {
+        active_state: state.active,
+        sub_state: state.sub,
+        result: state.result.unwrap_or_default(),
+        n_restarts: state.restarts.unwrap_or(0),
+        exec_main_status: 0,
+    })
 }
 
 /// The probe of a silent agent's unit (`fleetd/supervision.md`, "exe.dev access").
@@ -226,18 +259,41 @@ pub(super) async fn exe_api(s: &Sup, ok: bool) {
         first
     };
     if first {
-        let text = "fleetd cannot reach daffy-exe-api: VM and unit states are unknown, so a silent agent stays silent. Check the integration on the fleet VM (exe.dev integrations).";
+        let text = match s.driver.kind() {
+            DriverKind::ExeDev => {
+                "fleetd cannot reach daffy-exe-api: VM and unit states are unknown, so a silent agent stays silent. Check the integration on the fleet VM (exe.dev integrations)."
+            }
+            DriverKind::Aws => {
+                "fleetd cannot reach EC2 or SSM: VM and unit states are unknown, so a silent agent stays silent. Check the fleet VM's AWS credentials, IAM role and network."
+            }
+        };
         let quiet = s.fleet.settings().alert_quiet;
         super::raise_every(&s.fleet, None, EXE_API_DOWN, text.into(), quiet).await;
     }
 }
 
 async fn poll_vms(s: &Sup) {
-    let answer =
-        s.exe.exec("ls --json").await.map_err(|e| e.to_string()).and_then(|t| status::vms(&t));
-    exe_api(s, answer.is_ok()).await;
-    if let Ok(vms) = answer {
-        s.seen().vms = Some(vms);
+    match s.driver.as_ref() {
+        Driver::ExeDev(_) => {
+            let answer = s
+                .exe
+                .exec("ls --json")
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|t| status::vms(&t));
+            exe_api(s, answer.is_ok()).await;
+            if let Ok(vms) = answer {
+                s.seen().vms = Some(vms);
+            }
+        }
+        Driver::Aws(_) => {
+            let answer = s.driver.list_agents().await;
+            exe_api(s, answer.is_ok()).await;
+            if let Ok(agents) = answer {
+                let vms = agents.into_iter().map(|vm| (vm.name, vm.state)).collect();
+                s.seen().vms = Some(vms);
+            }
+        }
     }
 }
 
