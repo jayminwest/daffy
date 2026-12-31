@@ -4,7 +4,8 @@
 # daffy (with agentd.service's groups and bounding set), then starts
 # agentd.service. Exit 4 if agent.db exists (O21): it never touches an
 # agent. Set by Nix above: data, agentd, tool_user, fleetd_url, groups,
-# bounding, git_email_domain (empty: no git relay).
+# bounding, git_email_domain (empty: no git relay), git_email (empty:
+# <agent>@<git_email_domain>).
 [ $# -eq 0 ] || { echo "usage: daffy-provision" >&2; exit 2; }
 if [ "$(id -u)" != 0 ]; then
   echo "daffy-provision: must run as root" >&2
@@ -39,9 +40,10 @@ mv "$def.tmp" "$def"
 # The agent is the VM: fleetd served this definition by the VM's name. The
 # file is the tool user's, written as that user (root never writes in its
 # home), so the agent can change it: it is not a control.
-if [ -n "$git_email_domain" ]; then
+if [ -n "$git_email" ] || [ -n "$git_email_domain" ]; then
   agent=$(uname -n)
-  printf '[user]\n\tname = %s\n\temail = %s@%s\n' "$agent" "$agent" "$git_email_domain" \
+  email=${git_email:-"$agent@$git_email_domain"}
+  printf '[user]\n\tname = %s\n\temail = %s\n' "$agent" "$email" \
     | systemd-run --quiet --wait --pipe --collect --uid="$tool_user" --gid="$tool_user" \
         --property=UMask=0022 -- "$(command -v tee)" "/home/$tool_user/.gitconfig" > /dev/null
 fi
