@@ -19,6 +19,7 @@ use crate::files::{self, FilesCommand};
 use crate::fleet::{self, FleetClient};
 use crate::git::{self, GitCommand};
 use crate::github::{self, GithubCommand, KeyCommand};
+use crate::machine::{self, MachineCommand};
 use crate::output::{Ctx, Failure, Output, exit};
 use crate::proc::{self, ProcCommand};
 use crate::replica::{self, ReplicaCommand};
@@ -107,6 +108,11 @@ pub enum Command {
         #[command(subcommand)]
         command: GithubCommand,
     },
+    /// The machines that may enroll and sign :8081 requests (on the fleet VM)
+    Machine {
+        #[command(subcommand)]
+        command: MachineCommand,
+    },
     /// Read this VM's files as your user: list a directory, print a file. Only reads
     Files {
         #[command(subcommand)]
@@ -186,6 +192,7 @@ impl Command {
             Self::Tools { command } => command.name(),
             Self::Git { command } => command.name(),
             Self::Github { command } => command.name(),
+            Self::Machine { command } => command.name(),
             Self::Files { command } => command.name(),
         }
     }
@@ -311,6 +318,7 @@ fn dispatch(
                 Command::Git { command } => git::execute(command, &fleet, &mut ctx),
                 Command::Github { command: GithubCommand::Status } => github::status(&fleet),
                 Command::Github { .. } => unreachable!("key install runs before fleetd"),
+                Command::Machine { command } => machine::execute(command, &fleet),
                 Command::Agent(_) | Command::Files { .. } => unreachable!("matched above"),
             };
             return finish(output.map(Some), &mut ctx);

@@ -13,6 +13,7 @@ mod fleet;
 mod fleet_command;
 mod git;
 mod github;
+mod machine;
 mod output;
 mod proc;
 mod proc_logs;
