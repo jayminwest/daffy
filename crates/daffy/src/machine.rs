@@ -82,7 +82,10 @@ fn s(v: &Value) -> &str {
 
 /// A time in UTC.
 fn at(v: &Value) -> String {
-    v.as_i64().map_or_else(|| "-".to_owned(), |t| timefmt::absolute(Timestamp(t), &Zone::utc()))
+    v.as_i64().map_or_else(
+        || "-".to_owned(),
+        |t| timefmt::absolute(Timestamp(t.saturating_mul(1000)), &Zone::utc()),
+    )
 }
 
 /// `name`, `kind`, `expires_at` and the one-time `join_token`, one per line.
