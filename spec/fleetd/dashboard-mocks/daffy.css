@@ -721,6 +721,7 @@ body:has(.chat-shell) > main {
 }
 .chat-nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
 .chat-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -740,6 +741,7 @@ body:has(.chat-shell) > main {
   font-size: 13.5px;
   font-weight: 400;
 }
+.chat-nav-item a::after { content: ''; position: absolute; inset: 0; }
 .chat-nav-item a:hover { text-decoration: none !important; }
 .chat-nav-item.unread a { font-weight: 700; }
 .chat-nav-item.active { background: var(--chat-active); }

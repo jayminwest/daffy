@@ -102,6 +102,99 @@ pub(in crate::features::dashboard) fn initials(name: &str) -> String {
     if two.is_empty() { "?".to_owned() } else { two.to_ascii_uppercase() }
 }
 
+/// One row in the `/chat/*` workspace navigation sidebar (`daffy-7aad04`).
+#[derive(Debug, Clone)]
+pub(in crate::features::dashboard) struct NavItem {
+    pub href: String,
+    pub label: String,
+    /// Optional two-letter monogram (`Some` for DMs; `None` renders `#`).
+    pub initials: Option<String>,
+    pub hue: u8,
+    pub active: bool,
+    pub unread: u64,
+    pub title: Option<String>,
+}
+
+/// Wraps `inner` in `<div class="{class}">...</div>\n`.
+pub(in crate::features::dashboard) fn wrap(class: &str, inner: &Html) -> Html {
+    Html(format!("<div class=\"{}\">{}</div>\n", escape(class), inner.as_str()))
+}
+
+/// Renders the desktop `<aside class="chat-nav">` and compact mobile
+/// `<details class="chat-switcher">` wrapping the same navigation rows.
+pub(in crate::features::dashboard) fn nav_shell(
+    active_label: &str,
+    dms: &[NavItem],
+    rooms: &[NavItem],
+) -> Html {
+    let mut rows = String::new();
+    write_nav_section(&mut rows, "Direct messages", "No agents", dms);
+    write_nav_section(&mut rows, "Rooms", "No rooms yet", rooms);
+    Html(format!(
+        "<aside class=\"chat-nav\" aria-label=\"Conversations\">\n\
+           <div class=\"chat-nav-head\">\n\
+             <a class=\"chat-nav-brand\" href=\"/chat\">Chat</a>\n\
+             <a class=\"chat-nav-new\" href=\"/chat#new-room\" title=\"Create a room\">+ Room</a>\n\
+           </div>\n\
+           {rows}\n\
+         </aside>\n\
+         <details class=\"chat-switcher\">\n\
+           <summary><span class=\"chat-switcher-cur\">{}</span>\
+           <span class=\"chat-switcher-hint\">Switch</span></summary>\n\
+           <div class=\"chat-switcher-panel\">{rows}</div>\n\
+         </details>\n",
+        escape(active_label),
+    ))
+}
+
+fn write_nav_section(out: &mut String, title: &str, empty: &str, items: &[NavItem]) {
+    let _ = write!(
+        out,
+        "<div class=\"chat-nav-sec\">\n<div class=\"chat-nav-title\">{}</div>\n\
+         <ul class=\"chat-nav-list\">\n",
+        escape(title),
+    );
+    if items.is_empty() {
+        let _ = writeln!(out, "<li class=\"chat-nav-empty\">{}</li>", escape(empty));
+    } else {
+        for item in items {
+            let cls = match (item.active, item.unread > 0) {
+                (true, true) => "chat-nav-item active unread",
+                (true, false) => "chat-nav-item active",
+                (false, true) => "chat-nav-item unread",
+                (false, false) => "chat-nav-item",
+            };
+            let aria = if item.active { " aria-current=\"page\"" } else { "" };
+            let tip = item
+                .title
+                .as_deref()
+                .map_or_else(String::new, |t| format!(" title=\"{}\"", escape(t)));
+            let icon = item.initials.as_deref().map_or_else(
+                || String::from("<span class=\"chat-nav-hash\">#</span>"),
+                |av| {
+                    format!(
+                        "<span class=\"chat-nav-av\" data-hue=\"{}\">{}</span>",
+                        item.hue,
+                        escape(av),
+                    )
+                },
+            );
+            let count = if item.unread > 0 {
+                format!(" {}", badge(item.unread).as_str())
+            } else {
+                String::new()
+            };
+            let _ = writeln!(
+                out,
+                "<li class=\"{cls}\"{aria}{tip}>{icon}<a href=\"{}\">{}</a>{count}</li>",
+                escape(&item.href),
+                escape(&item.label),
+            );
+        }
+    }
+    out.push_str("</ul>\n</div>\n");
+}
+
 /// A count badge: `n`, for a conversation's unread messages.
 pub(in crate::features::dashboard) fn badge(n: u64) -> Html {
     Html(format!("<span class=\"count\">{n}</span>"))

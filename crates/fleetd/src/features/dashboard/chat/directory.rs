@@ -104,15 +104,15 @@ fn create_room_form(agents: &[String]) -> Html {
     let mut body = Html::default();
     body.push(&block::h2("Create a room"));
     let mut controls = Html::default();
-    controls.push(&Html(String::from("<div class=\"chat-form-row\">")));
-    controls.push(&control::labelled("Name", Input::text("slug").size(24).required()));
-    controls.push(&Html(String::from("</div>\n<div class=\"chat-member-checks\">")));
+    let name_field = control::labelled("Name", Input::text("slug").size(24).required());
+    controls.push(&ui_chat::wrap("chat-form-row", &name_field));
+    let mut checks = Html::default();
     for name in agents {
-        controls.push(&control::labelled(name, Input::checkbox("members", name)));
+        checks.push(&control::labelled(name, Input::checkbox("members", name)));
     }
-    controls.push(&Html(String::from("</div>\n<div class=\"chat-form-actions\">")));
-    controls.push(&Button::new("Create room").strong().submit().html());
-    controls.push(&Html(String::from("</div>")));
+    controls.push(&ui_chat::wrap("chat-member-checks", &checks));
+    let submit = Button::new("Create room").strong().submit().html();
+    controls.push(&ui_chat::wrap("chat-form-actions", &submit));
     body.push(&fields::post(Some("new-room"), Form::Plain, "/chat/rooms", &controls));
     body
 }

@@ -24,7 +24,23 @@
         if self ? rev then builtins.substring 0 12 self.rev
         else if self ? dirtyRev then builtins.substring 0 12 self.dirtyRev + "-dirty"
         else "unknown";
-      daffy = pkgs.callPackage ./nix/package.nix { src = ./.; inherit commit crane; };
+      # The build's date as YYYY-Mon-DD for the version badge (daffy-60985b):
+      # Nix builds have no .git and pin SOURCE_DATE_EPOCH=315532800.
+      months = {
+        "01" = "Jan"; "02" = "Feb"; "03" = "Mar"; "04" = "Apr";
+        "05" = "May"; "06" = "Jun"; "07" = "Jul"; "08" = "Aug";
+        "09" = "Sep"; "10" = "Oct"; "11" = "Nov"; "12" = "Dec";
+      };
+      buildDate =
+        if self ? lastModifiedDate && builtins.stringLength self.lastModifiedDate >= 8 then
+          let
+            d = self.lastModifiedDate;
+            m = months.${builtins.substring 4 2 d} or null;
+          in
+          if m != null then "${builtins.substring 0 4 d}-${m}-${builtins.substring 6 2 d}"
+          else "unknown"
+        else "unknown";
+      daffy = pkgs.callPackage ./nix/package.nix { src = ./.; inherit commit buildDate crane; };
 
       # The operator's settings for this fleet (agentd/vm.md, "NixOS options").
       site = {

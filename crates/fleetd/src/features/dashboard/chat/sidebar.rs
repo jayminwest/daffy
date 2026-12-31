@@ -2,14 +2,11 @@
 //! with unread counts and active highlight, plus a compact mobile switcher
 //! drawer (`<details>` — works with zero script).
 
-use std::fmt::Write as _;
-
 use daffy_core::fleet::chat::{self, Conversation, RoomId};
 use daffy_core::fleet::{AgentName, FleetDb, FleetError, supervision};
 
 use crate::features::dashboard::ui::Html;
-use crate::features::dashboard::ui::chat::{self as ui_chat, initials, sender_hue};
-use crate::html::escape;
+use crate::features::dashboard::ui::chat::{self as ui_chat, NavItem, initials, sender_hue};
 
 /// Sidebar directory snapshot loaded in one read transaction.
 #[derive(Debug, Clone)]
@@ -38,103 +35,48 @@ pub(super) fn load(db: &FleetDb, who: &str) -> Result<Directory, FleetError> {
     Ok(Directory { dms, rooms })
 }
 
-/// Renders the desktop `<aside class="chat-nav">` and a compact mobile
-/// `<details class="chat-switcher">` wrapping the same navigation rows.
+/// Renders the desktop sidebar and mobile switcher through `ui::chat`.
 pub(super) fn render(dir: &Directory, active: &str, active_label: &str) -> Html {
-    let rows = lists(dir, active);
-    let mut out = String::new();
-    let _ = write!(
-        out,
-        "<aside class=\"chat-nav\" aria-label=\"Conversations\">\n\
-           <div class=\"chat-nav-head\">\n\
-             <a class=\"chat-nav-brand\" href=\"/chat\">Chat</a>\n\
-             <a class=\"chat-nav-new\" href=\"/chat#new-room\" title=\"Create a room\">+ Room</a>\n\
-           </div>\n\
-           {rows}\n\
-         </aside>\n\
-         <details class=\"chat-switcher\">\n\
-           <summary><span class=\"chat-switcher-cur\">{}</span>\
-           <span class=\"chat-switcher-hint\">Switch</span></summary>\n\
-           <div class=\"chat-switcher-panel\">{rows}</div>\n\
-         </details>\n",
-        escape(active_label),
-    );
-    Html(out)
-}
-
-fn lists(dir: &Directory, active: &str) -> String {
-    let mut out = String::new();
-    out.push_str(
-        "<div class=\"chat-nav-sec\">\n<div class=\"chat-nav-title\">Direct messages</div>\n\
-         <ul class=\"chat-nav-list\">\n",
-    );
-    if dir.dms.is_empty() {
-        out.push_str("<li class=\"chat-nav-empty\">No agents</li>\n");
-    } else {
-        for (agent, unread) in &dir.dms {
+    let dms: Vec<NavItem> = dir
+        .dms
+        .iter()
+        .map(|(agent, unread)| {
             let slug = agent.as_str();
             let href = format!("/chat/dm/{slug}");
-            let cur = active == href;
-            let cls = row_class(cur, *unread);
-            let aria = if cur { " aria-current=\"page\"" } else { "" };
-            let badge = if *unread > 0 {
-                format!(" {}", ui_chat::badge(*unread).as_str())
-            } else {
-                String::new()
-            };
-            let _ = writeln!(
-                out,
-                "<li class=\"{cls}\"{aria}><span class=\"chat-nav-av\" data-hue=\"{}\">{}</span>\
-                 <a href=\"{href}\">{}</a>{badge}</li>",
-                sender_hue(slug),
-                escape(&initials(slug)),
-                escape(slug),
-            );
-        }
-    }
-    out.push_str("</ul>\n</div>\n");
-    out.push_str(
-        "<div class=\"chat-nav-sec\">\n<div class=\"chat-nav-title\">Rooms</div>\n\
-         <ul class=\"chat-nav-list\">\n",
-    );
-    if dir.rooms.is_empty() {
-        out.push_str("<li class=\"chat-nav-empty\">No rooms yet</li>\n");
-    } else {
-        for (room, members, unread) in &dir.rooms {
+            NavItem {
+                active: active == href,
+                href,
+                label: slug.to_owned(),
+                initials: Some(initials(slug)),
+                hue: sender_hue(slug),
+                unread: *unread,
+                title: None,
+            }
+        })
+        .collect();
+    let rooms: Vec<NavItem> = dir
+        .rooms
+        .iter()
+        .map(|(room, members, unread)| {
             let slug = room.as_str();
             let href = format!("/chat/rooms/{slug}");
             let cur = active == href || active.starts_with(&format!("{href}/"));
-            let cls = row_class(cur, *unread);
-            let aria = if cur { " aria-current=\"page\"" } else { "" };
-            let tip = if members.is_empty() {
+            let title = if members.is_empty() {
                 "No members".to_owned()
             } else {
                 let names: Vec<&str> = members.iter().map(AgentName::as_str).collect();
                 format!("Members: {}", names.join(", "))
             };
-            let badge = if *unread > 0 {
-                format!(" {}", ui_chat::badge(*unread).as_str())
-            } else {
-                String::new()
-            };
-            let _ = writeln!(
-                out,
-                "<li class=\"{cls}\"{aria} title=\"{}\"><span class=\"chat-nav-hash\">#</span>\
-                 <a href=\"{href}\">{}</a>{badge}</li>",
-                escape(&tip),
-                escape(slug),
-            );
-        }
-    }
-    out.push_str("</ul>\n</div>\n");
-    out
-}
-
-fn row_class(cur: bool, unread: u64) -> &'static str {
-    match (cur, unread > 0) {
-        (true, true) => "chat-nav-item active unread",
-        (true, false) => "chat-nav-item active",
-        (false, true) => "chat-nav-item unread",
-        (false, false) => "chat-nav-item",
-    }
+            NavItem {
+                active: cur,
+                href,
+                label: slug.to_owned(),
+                initials: None,
+                hue: 0,
+                unread: *unread,
+                title: Some(title),
+            }
+        })
+        .collect();
+    ui_chat::nav_shell(active_label, &dms, &rooms)
 }

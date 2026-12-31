@@ -446,12 +446,12 @@ fn members_pane(room: &RoomId, members: &[AgentName], agents: &[String]) -> Html
     pane.push(&block::h2("Members"));
     if limits::writes() {
         let mut controls = Html::default();
-        controls.push(&Html(String::from("<div class=\"chat-member-list\">")));
+        let mut checks = Html::default();
         for name in agents {
             let on = members.iter().any(|m| m.as_str() == name.as_str());
-            controls.push(&control::labelled(name, Input::checkbox("members", name).checked(on)));
+            checks.push(&control::labelled(name, Input::checkbox("members", name).checked(on)));
         }
-        controls.push(&Html(String::from("</div>\n")));
+        controls.push(&ui_chat::wrap("chat-member-list", &checks));
         controls.push(&Button::new("Save members").strong().submit().html());
         let action = format!("/chat/rooms/{}/members", room.as_str());
         pane.push(&fields::post(Some("room-members"), Form::Plain, &action, &controls));
