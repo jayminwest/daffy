@@ -329,7 +329,7 @@ async fn signed_client_signs_a_get_with_an_empty_body() {
     let echo = &captured[0];
     assert_eq!(echo.method, "GET");
     assert_eq!(echo.path_and_query, "/v1/echo");
-    assert_eq!(echo.body, []);
+    assert_eq!(echo.body, b"");
     let get = |name: &str| echo.headers.get(name).unwrap().to_str().unwrap().to_owned();
     assert_eq!(get(HDR_TIMESTAMP), NOW.to_string());
     let digest = sha256_hex(b"");
