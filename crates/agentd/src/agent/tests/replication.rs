@@ -431,8 +431,7 @@ async fn signed_state(
         headers,
         body: Vec::new(),
     });
-    Json(State { epoch: None, replicated_seq: Seq(0), last_hash: Row::none_hash() })
-        .into_response()
+    Json(State { epoch: None, replicated_seq: Seq(0), last_hash: Row::none_hash() }).into_response()
 }
 
 async fn signed_push(
@@ -521,10 +520,7 @@ async fn signed_replication_requests_carry_five_verifying_headers() {
         (seen[0].method.as_str(), seen[0].path_and_query.as_str()),
         ("GET", "/v1/replica/state")
     );
-    assert_eq!(
-        (seen[1].method.as_str(), seen[1].path_and_query.as_str()),
-        ("POST", "/v1/replica")
-    );
+    assert_eq!((seen[1].method.as_str(), seen[1].path_and_query.as_str()), ("POST", "/v1/replica"));
     assert_eq!(serde_json::from_slice::<Push>(&seen[1].body).unwrap(), push);
 }
 

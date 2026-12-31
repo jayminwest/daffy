@@ -277,10 +277,7 @@ async fn poll(d: &Inbound, fleetd: &str, inbox: &Arc<dyn InboxHandle>) -> Result
     let req = d.http.get(url.as_str()).timeout(wait + GRACE);
     let req = machine_auth::sign(d.signer.as_ref(), req, &reqwest::Method::GET, &url, b"")
         .map_err(|e| e.to_string())?;
-    let res = req
-        .send()
-        .await
-        .map_err(|e| format!("cannot reach fleetd: {}", e.without_url()))?;
+    let res = req.send().await.map_err(|e| format!("cannot reach fleetd: {}", e.without_url()))?;
     let status = res.status().as_u16();
     if status == 204 {
         return Ok(());
@@ -332,14 +329,9 @@ async fn ack(d: &Inbound, fleetd: &str, ids: Vec<i64>) -> Result<(), String> {
     let url = format!("{fleetd}/v1/inbound/ack");
     let body = json!(Ack { ids }).to_string();
     let req = d.http.post(url.as_str()).header("content-type", "application/json");
-    let req = machine_auth::sign(
-        d.signer.as_ref(),
-        req,
-        &reqwest::Method::POST,
-        &url,
-        body.as_bytes(),
-    )
-    .map_err(|e| e.to_string())?;
+    let method = &reqwest::Method::POST;
+    let req = machine_auth::sign(d.signer.as_ref(), req, method, &url, body.as_bytes())
+        .map_err(|e| e.to_string())?;
     let res = req
         .body(body)
         .send()

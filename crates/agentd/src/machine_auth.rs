@@ -361,14 +361,8 @@ impl daffy_core::provider::RequestSigner for MachineSigner {
     ) -> Result<Vec<(String, String)>, String> {
         let timestamp = self.clock.now().as_millis() / 1000;
         let nonce = random_nonce_hex().map_err(|e| e.to_string())?;
-        let headers = self.key.sign_request(
-            method,
-            path_and_query,
-            &self.machine,
-            timestamp,
-            &nonce,
-            body,
-        );
+        let headers =
+            self.key.sign_request(method, path_and_query, &self.machine, timestamp, &nonce, body);
         Ok(headers
             .header_pairs()
             .into_iter()

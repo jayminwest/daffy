@@ -253,7 +253,7 @@ where
                 }
             }
         }
-        (Some(Command::Proc { fleetd, tool_user, root }), _) => {
+        (Some(Command::Proc { fleetd, tool_user, root, .. }), _) => {
             match proc::serve(
                 &fleetd,
                 tool_user,

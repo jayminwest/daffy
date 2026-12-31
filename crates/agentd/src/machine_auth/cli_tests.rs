@@ -66,9 +66,8 @@ fn enroll_server(status: u16, body: &'static str) -> (String, SeenEnrolls) {
 
 /// Runs `agentd` with `args`: its code, stdout and stderr.
 fn agentd(args: &[&str]) -> (u8, String, String) {
-    let argv: Vec<String> = std::iter::once("agentd".to_owned())
-        .chain(args.iter().map(|a| (*a).to_owned()))
-        .collect();
+    let argv: Vec<String> =
+        std::iter::once("agentd".to_owned()).chain(args.iter().map(|a| (*a).to_owned())).collect();
     let (mut out, mut err): (Vec<u8>, Vec<u8>) = (Vec::new(), Vec::new());
     let code = crate::run(argv, None, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
@@ -157,15 +156,8 @@ fn enroll_checks_the_token_flags_before_anything_runs() {
     let key = key_path.display().to_string();
     let base = "http://127.0.0.1:1";
     let run = |extra: &[&str]| {
-        let mut args = vec![
-            "enroll",
-            "--fleet-url",
-            base,
-            "--machine",
-            MACHINE,
-            "--key-path",
-            key.as_str(),
-        ];
+        let mut args =
+            vec!["enroll", "--fleet-url", base, "--machine", MACHINE, "--key-path", key.as_str()];
         args.extend_from_slice(extra);
         agentd(&args)
     };

@@ -43,8 +43,8 @@ impl MachineArgs {
     /// the machine name is empty or not printable ASCII.
     pub fn load(&self, clock: Arc<dyn Clock>) -> Result<Option<MachineSigner>, String> {
         let Some(path) = &self.machine_key else { return Ok(None) };
-        let key = MachineKey::load(path)
-            .map_err(|e| format!("--machine-key {}: {e}", path.display()))?;
+        let key =
+            MachineKey::load(path).map_err(|e| format!("--machine-key {}: {e}", path.display()))?;
         let name = match &self.machine_name {
             Some(name) => name.trim().to_owned(),
             None => hostname()?,

@@ -163,11 +163,7 @@ impl Gateway {
                 &body,
             )
             .map_err(|e| e.to_string())?;
-            let res = req
-                .body(body)
-                .send()
-                .await
-                .map_err(|e| e.without_url().to_string())?;
+            let res = req.body(body).send().await.map_err(|e| e.without_url().to_string())?;
             classify(res).await
         };
         self.retry(alert_after, once, (!pushed, waiting)).await

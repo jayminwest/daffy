@@ -77,14 +77,8 @@ async fn a_signed_relay_signs_the_exact_body_it_forwards() {
     let nonce = header(HDR_NONCE);
     let digest = header(HDR_BODY_SHA256);
     assert_eq!(digest, sha256_hex(body));
-    let canonical = canonical_string(
-        "POST",
-        "/v1/git/o/r.git/git-receive-pack",
-        &machine,
-        ts,
-        &nonce,
-        &digest,
-    );
+    let canonical =
+        canonical_string("POST", "/v1/git/o/r.git/git-receive-pack", &machine, ts, &nonce, &digest);
     assert!(verifies(&key, &canonical, &header(HDR_SIGNATURE)));
 }
 

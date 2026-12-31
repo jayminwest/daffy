@@ -148,10 +148,8 @@ pub fn save(
             reqwest::Client::builder().timeout(SAVE_TIMEOUT).build().map_err(|e| e.to_string())?;
         let url = format!("{}/v1/children/{name}/definition", url.trim_end_matches('/'));
         let body = json!({"text": text}).to_string();
-        let put = http
-            .put(url.as_str())
-            .header(AGENT, parent)
-            .header("content-type", "application/json");
+        let put =
+            http.put(url.as_str()).header(AGENT, parent).header("content-type", "application/json");
         let put = machine_auth::sign(signer, put, &reqwest::Method::PUT, &url, body.as_bytes())
             .map_err(|e| e.to_string())?;
         let res = put.body(body).send().await;

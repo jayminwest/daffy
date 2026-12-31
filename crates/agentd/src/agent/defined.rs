@@ -64,8 +64,8 @@ impl Model {
             }
             Self::OpenRouter(key) => key.clone(),
         };
-        let client = OpenRouter::new(def.provider.clone(), key)
-            .map_err(|e| format!("provider: {e}"))?;
+        let client =
+            OpenRouter::new(def.provider.clone(), key).map_err(|e| format!("provider: {e}"))?;
         let client = match signer {
             Some(signer) if !takes_key(&def.provider.base_url) => {
                 client.with_signer(Arc::new(signer.clone()))

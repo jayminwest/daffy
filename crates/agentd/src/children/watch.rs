@@ -425,8 +425,8 @@ pub(crate) fn start(
     let mut watch = Watch::new(subs.clone());
     poll(shared, &mut watch, clock.as_ref());
     let Some(every) = every else { return };
-    let fleetd = subs.fleetd().map(|url| {
-        (Link::new(url).with_signer(subs.signer().cloned()), runtime.clone())
-    });
+    let fleetd = subs
+        .fleetd()
+        .map(|url| (Link::new(url).with_signer(subs.signer().cloned()), runtime.clone()));
     spawn(shared, watch, Thread { clock: clock.clone(), every, fleetd });
 }
