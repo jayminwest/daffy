@@ -5,7 +5,7 @@
 # agentd.service. Exit 4 if agent.db exists (O21): it never touches an
 # agent. Set by Nix above: data, agentd, tool_user, fleetd_url, groups,
 # bounding, git_email_domain (empty: no git relay), git_email (empty:
-# <agent>@<git_email_domain>).
+# <agent>@<git_email_domain>), machine_key_file (empty: unsigned curl).
 [ $# -eq 0 ] || { echo "usage: daffy-provision" >&2; exit 2; }
 if [ "$(id -u)" != 0 ]; then
   echo "daffy-provision: must run as root" >&2
@@ -21,15 +21,23 @@ fi
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 url="$fleetd_url/v1/definition?after=0&wait=0"
-status=$(curl -sS --max-time 30 -o "$tmp" -w '%{http_code}' "$url") || {
-  echo "daffy-provision: cannot reach fleetd at $fleetd_url" >&2
-  echo "hint: attach the fleetd integration to this VM (tag daffy-agent)" >&2
-  exit 1
-}
-if [ "$status" != 200 ]; then
-  echo "daffy-provision: fleetd answered $status for $url: $(head -c 500 "$tmp")" >&2
-  echo "hint: on the fleet VM, add this VM's definition: daffy def add <agent> <file>" >&2
-  exit 1
+if [ -n "$machine_key_file" ]; then
+  if ! "$agentd" signed-get --machine-key "$machine_key_file" --max-time 30 -o "$tmp" --url "$url"; then
+    echo "daffy-provision: failed to fetch $url with machine key $machine_key_file" >&2
+    echo "hint: enroll this VM and add its definition on the fleet VM: daffy def add <agent> <file>" >&2
+    exit 1
+  fi
+else
+  status=$(curl -sS --max-time 30 -o "$tmp" -w '%{http_code}' "$url") || {
+    echo "daffy-provision: cannot reach fleetd at $fleetd_url" >&2
+    echo "hint: attach the fleetd integration to this VM (tag daffy-agent)" >&2
+    exit 1
+  }
+  if [ "$status" != 200 ]; then
+    echo "daffy-provision: fleetd answered $status for $url: $(head -c 500 "$tmp")" >&2
+    echo "hint: on the fleet VM, add this VM's definition: daffy def add <agent> <file>" >&2
+    exit 1
+  fi
 fi
 def="$data/definition.toml"
 jq -ej .text "$tmp" > "$def.tmp" || { echo "daffy-provision: fleetd's answer has no text" >&2; exit 1; }

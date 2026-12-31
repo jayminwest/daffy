@@ -1,7 +1,8 @@
 //! `Driver::Aws`: EC2 for durable agent and ephemeral pass instances, SSM
 //! Run Command for durable agents (`fleetd/self-hosted.md`, "AWS driver
-//! contract (`Driver::Aws`)"). Pure `SigV4` signing is in [`super::aws_sigv4`]
-//! and the EC2 XML reader in [`super::aws_xml`].
+//! contract (`Driver::Aws`)"). Pure `SigV4` signing is in [`super::aws_sigv4`],
+//! the EC2 XML reader in [`super::aws_xml`], and credential acquisition and
+//! STS role assumption in [`super::aws_creds`].
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -16,6 +17,7 @@ use daffy_core::fleet::vm_driver::{
     is_terminatable_pass, pass_tags,
 };
 
+use super::aws_creds::{AwsCredentialsProvider, BaseSource, RoleConfig, RoleScope};
 use super::aws_sigv4::{AwsCredentials, SignInput, encode_form, host_header, sign_aws_request};
 use super::aws_xml::{AwsInstance, element_text, parse_error, parse_instances};
 use super::{DriverError, VmDriver, parse_systemctl_show, shell_quote};
@@ -52,10 +54,20 @@ pub struct AwsConfig {
     pub pass_instance_type: String,
     /// Logical pass size name to EC2 instance type.
     pub size_map: BTreeMap<String, String>,
+    /// IAM role ARN assumed for durable-agent calls; `None` uses the base
+    /// credentials.
+    pub agent_role_arn: Option<String>,
+    /// IAM role ARN assumed for ephemeral-pass calls; `None` uses the base
+    /// credentials.
+    pub pass_role_arn: Option<String>,
     /// Override of the EC2 endpoint (tests).
     pub ec2_endpoint: Option<String>,
     /// Override of the SSM endpoint (tests).
     pub ssm_endpoint: Option<String>,
+    /// Override of the STS endpoint (tests).
+    pub sts_endpoint: Option<String>,
+    /// Override of the EC2 `IMDSv2` endpoint (tests).
+    pub imds_endpoint: Option<String>,
     /// How often `GetCommandInvocation` is polled.
     pub ssm_poll_interval: Duration,
     /// How long an SSM command may take.
@@ -72,8 +84,12 @@ impl Default for AwsConfig {
             pass_security_group: String::new(),
             pass_instance_type: DEFAULT_PASS_INSTANCE_TYPE.to_owned(),
             size_map: BTreeMap::new(),
+            agent_role_arn: None,
+            pass_role_arn: None,
             ec2_endpoint: None,
             ssm_endpoint: None,
+            sts_endpoint: None,
+            imds_endpoint: None,
             ssm_poll_interval: Duration::from_millis(200),
             ssm_timeout: Duration::from_secs(30),
         }
@@ -111,7 +127,7 @@ struct Invocation {
 pub struct AwsDriver {
     /// Boxed to keep the `Driver` enum small (`clippy::large_enum_variant`).
     config: Box<AwsConfig>,
-    credentials: AwsCredentials,
+    credentials: AwsCredentialsProvider,
     http: reqwest::Client,
     clock: Arc<dyn Clock>,
 }
@@ -138,11 +154,35 @@ impl AwsDriver {
         credentials: AwsCredentials,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, DriverError> {
+        Self::with_base_source(config, BaseSource::Static(credentials), clock)
+    }
+
+    /// A driver for `config` whose base credentials come from `base_source`
+    /// and whose per-scope role ARNs are assumed through STS; `clock`
+    /// supplies the request dates and credential expiry.
+    ///
+    /// # Errors
+    ///
+    /// [`DriverError::Config`] when a required field of `config` is empty
+    /// or a duration is zero, or when the HTTP client cannot be built.
+    pub fn with_base_source(
+        config: AwsConfig,
+        base_source: BaseSource,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, DriverError> {
         config.validate()?;
         let policy = reqwest::redirect::Policy::none();
         let built = reqwest::Client::builder().redirect(policy).build();
         let http = built.map_err(|e| DriverError::Config(format!("HTTP client error: {e}")))?;
-        Ok(Self { config: Box::new(config), credentials, http, clock })
+        let roles = RoleConfig {
+            region: config.region.clone(),
+            agent_role_arn: config.agent_role_arn.clone(),
+            pass_role_arn: config.pass_role_arn.clone(),
+            sts_endpoint: config.sts_endpoint.clone(),
+        };
+        let provider =
+            AwsCredentialsProvider::new(base_source, roles, http.clone(), Arc::clone(&clock));
+        Ok(Self { config: Box::new(config), credentials: provider, http, clock })
     }
 
     fn endpoint(&self, service: &str) -> String {
@@ -162,9 +202,11 @@ impl AwsDriver {
 
     async fn post(
         &self,
+        scope: RoleScope,
         service: &str,
         params: &[(String, String)],
     ) -> Result<String, DriverError> {
+        let creds = self.credentials.credentials_for(scope).await?;
         let body = encode_form(params);
         let endpoint = self.endpoint(service);
         let url = reqwest::Url::parse(&endpoint)
@@ -174,19 +216,17 @@ impl AwsDriver {
         let region = &self.config.region;
         let unix_secs = self.clock.now().as_millis().div_euclid(1000);
         let input = SignInput::post(&host, path, region, service, body.as_bytes(), unix_secs);
-        let headers = sign_aws_request(&input, &self.credentials);
+        let headers = sign_aws_request(&input, &creds);
         let mut request = self.http.post(url).header("content-type", FORM_TYPE);
         for (name, value) in headers {
             request = request.header(name, value);
         }
-        let response = request.body(body).send().await.map_err(|e| transport(service, e))?;
-        let status = response.status();
-        let text = response.text().await.map_err(|e| transport(service, e))?;
-        if status.is_success() { Ok(text) } else { Err(api_error(status.as_u16(), &text)) }
+        send_text(request.body(body), service).await
     }
 
     async fn describe_by_tags(
         &self,
+        scope: RoleScope,
         role: &str,
         states: &[&str],
     ) -> Result<Vec<AwsInstance>, DriverError> {
@@ -204,7 +244,7 @@ impl AwsDriver {
                 params.push((format!("Filter.3.Value.{}", i + 1), String::from(*name)));
             }
         }
-        let xml = self.post("ec2", &params).await?;
+        let xml = self.post(scope, "ec2", &params).await?;
         parse_instances(&xml).map_err(DriverError::Parse)
     }
 
@@ -236,7 +276,7 @@ impl AwsDriver {
             ("InstanceIds.1".to_owned(), instance_id.to_owned()),
             ("Parameters.commands.1".to_owned(), command.to_owned()),
         ];
-        let xml = self.post("ssm", &params).await?;
+        let xml = self.post(RoleScope::Agent, "ssm", &params).await?;
         element_text(&xml, "CommandId")
             .ok_or_else(|| DriverError::Parse("SendCommand answer has no CommandId".into()))
     }
@@ -252,7 +292,7 @@ impl AwsDriver {
             ("CommandId".to_owned(), command_id.to_owned()),
             ("InstanceId".to_owned(), instance_id.to_owned()),
         ];
-        let xml = self.post("ssm", &params).await?;
+        let xml = self.post(RoleScope::Agent, "ssm", &params).await?;
         let code_text = element_text(&xml, "ResponseCode");
         let response_code = code_text.and_then(|text| text.trim().parse::<i64>().ok());
         Ok(Invocation {
@@ -287,7 +327,7 @@ impl AwsDriver {
 
 impl VmDriver for AwsDriver {
     async fn list_agents(&self) -> Result<Vec<AgentVm>, DriverError> {
-        let instances = self.describe_by_tags(ROLE_AGENT, AGENT_STATES).await?;
+        let instances = self.describe_by_tags(RoleScope::Agent, ROLE_AGENT, AGENT_STATES).await?;
         Ok(instances.into_iter().filter_map(agent_vm).collect())
     }
 
@@ -360,7 +400,7 @@ impl VmDriver for AwsDriver {
             params.push((format!("TagSpecification.1.Tag.{n}.Key"), key));
             params.push((format!("TagSpecification.1.Tag.{n}.Value"), value));
         }
-        let xml = self.post("ec2", &params).await?;
+        let xml = self.post(RoleScope::Pass, "ec2", &params).await?;
         let mut created = parse_instances(&xml).map_err(DriverError::Parse)?;
         let Some(instance) = created.pop() else {
             return Err(DriverError::Parse("RunInstances returned no instance".into()));
@@ -374,7 +414,7 @@ impl VmDriver for AwsDriver {
     }
 
     async fn list_passes(&self) -> Result<Vec<PassVm>, DriverError> {
-        let instances = self.describe_by_tags(ROLE_PASS, &[]).await?;
+        let instances = self.describe_by_tags(RoleScope::Pass, ROLE_PASS, &[]).await?;
         Ok(instances.into_iter().filter_map(pass_vm).collect())
     }
 
@@ -387,7 +427,7 @@ impl VmDriver for AwsDriver {
             ("Version".to_owned(), EC2_VERSION.to_owned()),
             ("InstanceId.1".to_owned(), instance_id.to_owned()),
         ];
-        let xml = self.post("ec2", &lookup).await?;
+        let xml = self.post(RoleScope::Pass, "ec2", &lookup).await?;
         let mut found = parse_instances(&xml).map_err(DriverError::Parse)?;
         let Some(target) = found.pop().filter(|_| found.is_empty()) else {
             return Err(DriverError::Refused(format!("no instance {instance_id}")));
@@ -403,9 +443,26 @@ impl VmDriver for AwsDriver {
             ("Version".to_owned(), EC2_VERSION.to_owned()),
             ("InstanceId.1".to_owned(), instance_id.to_owned()),
         ];
-        self.post("ec2", &params).await?;
+        self.post(RoleScope::Pass, "ec2", &params).await?;
         Ok(())
     }
+}
+
+/// Sends `request` and returns its body text; a non-2xx answer becomes
+/// [`DriverError::Api`].
+///
+/// # Errors
+///
+/// [`DriverError::Transport`] when the request fails, or [`DriverError::Api`]
+/// when the answer is not a success.
+pub(super) async fn send_text(
+    request: reqwest::RequestBuilder,
+    what: &str,
+) -> Result<String, DriverError> {
+    let response = request.send().await.map_err(|e| transport(what, e))?;
+    let status = response.status();
+    let text = response.text().await.map_err(|e| transport(what, e))?;
+    if status.is_success() { Ok(text) } else { Err(api_error(status.as_u16(), &text)) }
 }
 
 fn transport(service: &str, error: reqwest::Error) -> DriverError {
