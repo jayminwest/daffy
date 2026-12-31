@@ -58,11 +58,7 @@ fn roles_at(url: &str, agent: Option<&str>, pass: Option<&str>) -> RoleConfig {
     }
 }
 
-fn assuming_provider(
-    url: &str,
-    base: BaseSource,
-    clock: Arc<dyn Clock>,
-) -> AwsCredentialsProvider {
+fn assuming_provider(url: &str, base: BaseSource, clock: Arc<dyn Clock>) -> AwsCredentialsProvider {
     let config = roles_at(url, Some(AGENT_ROLE), Some(PASS_ROLE));
     AwsCredentialsProvider::new(base, config, reqwest::Client::new(), clock)
 }

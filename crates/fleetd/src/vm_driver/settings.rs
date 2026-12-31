@@ -270,12 +270,11 @@ impl Settings {
 /// both `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set, else
 /// EC2 `IMDSv2` at `imds_endpoint` (or [`DEFAULT_IMDS_ENDPOINT`]).
 fn base_source(credentials: Option<AwsCredentials>, imds_endpoint: Option<&str>) -> BaseSource {
-    match credentials {
-        Some(fixed) => BaseSource::Static(fixed),
-        None => BaseSource::Imds {
-            endpoint: imds_endpoint.unwrap_or(DEFAULT_IMDS_ENDPOINT).to_owned(),
-        },
+    if let Some(fixed) = credentials {
+        return BaseSource::Static(fixed);
     }
+    let endpoint = imds_endpoint.unwrap_or(DEFAULT_IMDS_ENDPOINT).to_owned();
+    BaseSource::Imds { endpoint }
 }
 
 /// The AWS credentials of fleetd's environment: `Some` when both

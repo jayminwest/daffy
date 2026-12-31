@@ -441,7 +441,7 @@ fn days_in_month(year: i64, month: u32) -> u32 {
 }
 
 fn is_leap_year(year: i64) -> bool {
-    (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400)
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
 
 /// Howard Hinnant's `days_from_civil`: days since 1970-01-01 of the
