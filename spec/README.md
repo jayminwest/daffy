@@ -24,6 +24,8 @@ spec/
                    tool (daffy-e31115, PROPOSED)
   fleetd/          the fleet daemon; websearch.md: the web search backend (R2, PROPOSED);
                    github-app.md: the fleet GitHub App (R6, PROPOSED);
+                   self-hosted.md: self-hosted listeners, Ed25519 machine auth,
+                   proxy operator auth, VmDriver/AWS contract (daffy-61eadb);
                    chat.md: daffy's own web chat and the inbound queue
                    (pl-112b69);
                    procedures.md: procedures, runs, triggers (K1-K14);
