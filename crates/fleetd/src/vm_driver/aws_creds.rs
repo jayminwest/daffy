@@ -8,10 +8,10 @@ use std::sync::Arc;
 
 use daffy_core::Clock;
 
+use super::DriverError;
 use super::aws::send_text;
 use super::aws_sigv4::{AwsCredentials, SignInput, encode_form, host_header, sign_aws_request};
 use super::aws_xml::element_text;
-use super::DriverError;
 
 /// Credentials are refreshed this many seconds before they expire.
 pub const REFRESH_MARGIN_SECS: i64 = 300;
