@@ -7,8 +7,9 @@ use std::collections::BTreeSet;
 
 use crate::html::{Element, Node};
 
-pub const TAGS: [&str; 59] = [
+pub const TAGS: [&str; 63] = [
     "a",
+    "aside",
     "b",
     "body",
     "br",
@@ -18,6 +19,7 @@ pub const TAGS: [&str; 59] = [
     "datalist",
     "dd",
     "details",
+    "dialog",
     "div",
     "dl",
     "dt",
@@ -52,6 +54,8 @@ pub const TAGS: [&str; 59] = [
     "pre",
     "rect",
     "script",
+    "section",
+    "select",
     "span",
     "strong",
     "summary",

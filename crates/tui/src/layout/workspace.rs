@@ -68,6 +68,7 @@ impl<'a> Index<'a> {
             let cx = parent.child(el, i);
             match el.tag.as_str() {
                 "head" | "script" | "style" | "details" | "svg" => {}
+                "dialog" if !el.has("open") => {}
                 "figure" => self.figures.push((el, cx)),
                 "h2" | "h3" => el.text().trim().clone_into(&mut self.heading),
                 "header" => {
