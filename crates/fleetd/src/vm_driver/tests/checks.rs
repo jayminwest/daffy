@@ -160,10 +160,7 @@ struct SlowSsm {
 }
 
 async fn slow_ssm(State(ssm): State<SlowSsm>, headers: HeaderMap) -> Response {
-    let target = headers
-        .get("x-amz-target")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default();
+    let target = headers.get("x-amz-target").and_then(|v| v.to_str().ok()).unwrap_or_default();
     if target == "AmazonSSM.SendCommand" {
         let answer = r#"{"Command":{"CommandId":"cmd-00000000000000001"}}"#;
         return (StatusCode::OK, [("content-type", JSON_TYPE)], answer).into_response();
