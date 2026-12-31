@@ -113,6 +113,11 @@ fn a_valid_signature_verifies_to_the_machine() {
     assert_eq!(got, "agent-a");
 }
 
+#[track_caller]
+fn assert_bad_sig(err: &AuthReject, label: &str) {
+    assert!(matches!(err, AuthReject::BadSignature), "{label}: {err}");
+}
+
 #[test]
 fn a_tampered_request_is_bad_signature() {
     let dir = tempfile::tempdir().unwrap();
@@ -123,27 +128,36 @@ fn a_tampered_request_is_bad_signature() {
     let body = b"payload";
     // Method, path, query, timestamp, nonce and machine each tampered.
     let err = tampered(&mut db, &a, 1, "PUT", "/v1/echo?x=1", body, |_| {}).unwrap_err();
-    assert!(matches!(err, AuthReject::BadSignature), "method: {err}");
+    assert_bad_sig(&err, "method");
     let err = tampered(&mut db, &a, 2, "POST", "/v1/other?x=1", body, |_| {}).unwrap_err();
-    assert!(matches!(err, AuthReject::BadSignature), "path: {err}");
+    assert_bad_sig(&err, "path");
     let err = tampered(&mut db, &a, 3, "POST", "/v1/echo?x=2", body, |_| {}).unwrap_err();
-    assert!(matches!(err, AuthReject::BadSignature), "query: {err}");
+    assert_bad_sig(&err, "query");
     let err = tampered(&mut db, &a, 4, "POST", "/v1/echo?x=1", body, |h| {
         set(h, HDR_TIMESTAMP, &(NOW + 1).to_string());
     })
     .unwrap_err();
-    assert!(matches!(err, AuthReject::BadSignature), "timestamp: {err}");
+    assert_bad_sig(&err, "timestamp");
     let err = tampered(&mut db, &a, 5, "POST", "/v1/echo?x=1", body, |h| {
         set(h, HDR_NONCE, &nonce(99));
     })
     .unwrap_err();
-    assert!(matches!(err, AuthReject::BadSignature), "nonce: {err}");
+    assert_bad_sig(&err, "nonce");
     let err = tampered(&mut db, &a, 6, "POST", "/v1/echo?x=1", body, |h| {
         set(h, HDR_MACHINE, "agent-b");
     })
     .unwrap_err();
-    assert!(matches!(err, AuthReject::BadSignature), "machine: {err}");
+    assert_bad_sig(&err, "machine");
     assert_eq!((err.status(), err.code()), (401, "bad_signature"));
+}
+
+#[test]
+fn a_tampered_body_or_hash_is_body_hash_mismatch() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = open_at(&dir);
+    let a = keypair();
+    invite_and_enroll(&mut db, "agent-a", MachineKind::Agent, &a);
+    let body = b"payload";
     // A tampered body, and a tampered body hash header: 401 bad_signature.
     let err = tampered(&mut db, &a, 10, "POST", "/v1/echo?x=1", b"payloae", |_| {}).unwrap_err();
     assert!(matches!(err, AuthReject::BodyHashMismatch), "{err}");
@@ -156,7 +170,7 @@ fn a_tampered_request_is_bad_signature() {
 }
 
 #[test]
-fn stale_replayed_unknown_and_revoked_are_refused() {
+fn stale_timestamps_are_refused_outside_the_window() {
     let dir = tempfile::tempdir().unwrap();
     let mut db = open_at(&dir);
     let kp = keypair();
@@ -172,6 +186,15 @@ fn stale_replayed_unknown_and_revoked_are_refused() {
     let h = sign_request(&kp, "GET", "/v1/state", "agent-a", NOW - 300, &nonce(2), body);
     let got = verify(&mut db, &h.to_header_map(), "GET", "/v1/state", body, NOW).unwrap();
     assert_eq!(got, "agent-a");
+}
+
+#[test]
+fn replayed_unknown_and_revoked_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = open_at(&dir);
+    let kp = keypair();
+    invite_and_enroll(&mut db, "agent-a", MachineKind::Agent, &kp);
+    let body = b"";
     // Replayed: the same request a second time.
     let h = sign_request(&kp, "GET", "/v1/state", "agent-a", NOW, &nonce(3), body);
     let headers = h.to_header_map();

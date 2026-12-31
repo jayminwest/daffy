@@ -282,19 +282,19 @@ fn now_seconds(fleet: &Fleet) -> i64 {
     fleet.clock().now().as_millis() / 1000
 }
 
-/// The whole request body, or the `413` answer when it is over `max` bytes. A
-/// declared `Content-Length` over `max` is refused before any byte is read,
-/// and [`axum::body::to_bytes`] stops at the cap.
-async fn read_body(headers: &HeaderMap, body: Body, max: usize) -> Result<Bytes, Response> {
+/// The whole request body, or `None` when it is over `max` bytes. A declared
+/// `Content-Length` over `max` is refused before any byte is read, and
+/// [`axum::body::to_bytes`] stops at the cap.
+async fn read_body(headers: &HeaderMap, body: Body, max: usize) -> Option<Bytes> {
     let declared = headers
         .get(CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.parse::<u64>().ok());
     let cap = u64::try_from(max).unwrap_or(u64::MAX);
     if declared.is_some_and(|n| n > cap) {
-        return Err(too_large());
+        return None;
     }
-    axum::body::to_bytes(body, max).await.map_err(|_| too_large())
+    axum::body::to_bytes(body, max).await.ok()
 }
 
 /// `413 Payload Too Large`.
@@ -319,9 +319,8 @@ pub async fn enroll_handler(
     req: Request,
 ) -> Response {
     let (parts, body) = req.into_parts();
-    let bytes = match read_body(&parts.headers, body, ENROLL_MAX_BODY_BYTES).await {
-        Ok(bytes) => bytes,
-        Err(res) => return res,
+    let Some(bytes) = read_body(&parts.headers, body, ENROLL_MAX_BODY_BYTES).await else {
+        return too_large();
     };
     let Ok(enroll) = serde_json::from_slice::<EnrollRequest>(&bytes) else {
         let err = EnrollError::InvalidRequest("body is not a JSON enroll request".into());
@@ -360,9 +359,8 @@ pub async fn verify_middleware(
     next: Next,
 ) -> Response {
     let (parts, body) = req.into_parts();
-    let bytes = match read_body(&parts.headers, body, max_body_bytes).await {
-        Ok(bytes) => bytes,
-        Err(res) => return res,
+    let Some(bytes) = read_body(&parts.headers, body, max_body_bytes).await else {
+        return too_large();
     };
     let path = parts.uri.path().to_owned();
     let method = parts.method.as_str().to_owned();
