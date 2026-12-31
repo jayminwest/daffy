@@ -6,6 +6,7 @@
 
 pub mod aws;
 pub mod aws_creds;
+pub mod aws_launch;
 pub mod aws_sigv4;
 pub mod aws_ssm;
 pub mod aws_xml;
@@ -21,6 +22,19 @@ use daffy_core::fleet::vm_driver::{
 
 use self::aws::AwsDriver;
 use self::exe_dev::ExeDevDriver;
+
+/// Provider error codes that mean the request was refused or the resource is
+/// missing, not that the provider is down.
+const NON_OUTAGE_CODES: &[&str] = &[
+    "InvalidInstanceID.NotFound",
+    "AgentNotFound",
+    "AccessDenied",
+    "UnauthorizedOperation",
+    "InvalidClientTokenId",
+    "ExpiredToken",
+    "ExpiredTokenException",
+    "ValidationError",
+];
 
 /// Why a [`VmDriver`] operation failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,12 +88,12 @@ impl std::error::Error for DriverError {}
 impl DriverError {
     /// Whether the provider could not answer or refused the call: an outage
     /// (`exe_api_down` or `exe_proc_down`), unlike a command that ran and
-    /// failed or a missing agent.
+    /// failed, a missing resource, or a refused or invalid request.
     #[must_use]
     pub fn is_outage(&self) -> bool {
         match self {
             Self::Transport(_) | Self::Timeout(_) | Self::Parse(_) => true,
-            Self::Api { code, .. } => code != "AgentNotFound",
+            Self::Api { code, .. } => !NON_OUTAGE_CODES.contains(&code.as_str()),
             Self::Command { .. } | Self::Refused(_) | Self::Config(_) => false,
         }
     }

@@ -26,6 +26,7 @@ use super::exe_dev::ExeDevDriver;
 use super::{DriverError, VmDriver, parse_systemctl_show, shell_quote};
 use crate::exe_api::ExeApi;
 
+mod checks;
 mod ssm;
 
 const FLEET: &str = "example-fleet";
