@@ -124,7 +124,7 @@ in
     machineKeyFile = mkOption {
       type = types.nullOr (types.strMatching "/[^[:space:]]+");
       default = null;
-      description = "The agent's Ed25519 machine key (0600, owned by daffy), which agentd and agentd git-relay sign /v1/* requests to the private :8081 listener with (--machine-key). A self-hosted fleet puts it at /var/lib/daffy/machine.key, in the daffy:daffy-op 0710 data directory, which daffy enroll or the pass bootstrap writes. Never in the store. null: no machine key (exe.dev).";
+      description = "The agent's Ed25519 machine key (0600, owned by daffy), which agentd, daffy-child@, daffy-sub-start@ (and its subsessions), daffy-proc (and its proc-call runs), and agentd git-relay sign /v1/* requests to the private :8081 listener with (--machine-key). A self-hosted fleet puts it at /var/lib/daffy/machine.key, in the daffy:daffy-op 0710 data directory, which daffy enroll or the pass bootstrap writes. Never in the store. null: no machine key (exe.dev).";
     };
     # fleetd/supervision.md, "NixOS options": the fleetd flags of the fleet role.
     fleet = {
@@ -459,7 +459,9 @@ in
           Group = "daffy-op";
           SupplementaryGroups = groups;
           ExecStart = "${cfg.package}/bin/agentd proc --fleetd ${utils.escapeSystemdExecArg cfg.fleetdUrl}"
-            + " --tool-user ${cfg.toolUser}";
+            + " --tool-user ${cfg.toolUser}"
+            + lib.optionalString (cfg.machineKeyFile != null)
+              " --machine-key ${utils.escapeSystemdExecArg cfg.machineKeyFile}";
           CapabilityBoundingSet = bounding;
           # A lost pass is fleetd's to retry on a new VM (on_lost), never this unit's.
           Restart = "no";

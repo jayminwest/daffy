@@ -13,6 +13,8 @@ let
   # agentd's own settings, which a child has too (agentd/vm.md, "Units").
   agentdUnit = import ../agentd-unit.nix { inherit pkgs cfg; };
   fleetd = utils.escapeSystemdExecArg cfg.fleetdUrl;
+  machineKeyArg = lib.optionalString (cfg.machineKeyFile != null)
+    " --machine-key ${utils.escapeSystemdExecArg cfg.machineKeyFile}";
 in
 {
   config = lib.mkIf (cfg.role == "agent") {
@@ -48,7 +50,8 @@ in
       };
       serviceConfig = agentdUnit.serviceConfig // {
         ExecStart = "${cfg.package}/bin/agentd --data ${data}/children/%i --parent %l"
-          + " --tool-user ${cfg.toolUser} --operator ${cfg.operatorUser} --fleetd ${fleetd}";
+          + " --tool-user ${cfg.toolUser} --operator ${cfg.operatorUser} --fleetd ${fleetd}"
+          + machineKeyArg;
       };
     };
 
@@ -62,7 +65,8 @@ in
       serviceConfig = {
         Type = "oneshot";
         ExecStart = "${cfg.package}/bin/agentd sub-start --data ${data} --user daffy --group daffy-op"
-          + " --tool-user ${cfg.toolUser} --operator ${cfg.operatorUser} --fleetd ${fleetd} %i";
+          + " --tool-user ${cfg.toolUser} --operator ${cfg.operatorUser} --fleetd ${fleetd}"
+          + "${machineKeyArg} %i";
       };
     };
     systemd.services."daffy-sub-thaw@" = {
