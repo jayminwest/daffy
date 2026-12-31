@@ -10,6 +10,13 @@ let
   data = "/var/lib/daffy";
   fleetData = "/var/lib/fleetd";
   uids = { daffy = 900; agent = 901; fleetd = 902; };
+  # The public trigger listener's address (--public-listen :8001): its own,
+  # or fleet.listenAddress when null.
+  publicListen = if fleet.publicListenAddress != null then fleet.publicListenAddress else fleet.listenAddress;
+  # The uids allowed to reach the cloud metadata addresses: on a pass VM
+  # (role proc) only root, for the pass bootstrap's IMDSv2 user_data read;
+  # on the agent role root and daffy (the integration proxy and git relay).
+  imdsUids = if cfg.role == "proc" then "0" else "{ 0, ${toString uids.daffy} }";
   # agentd's own settings, which daffy-child@ has too (children.nix): a
   # subagent is a full agentd (agentd/vm.md, "Units").
   agentdUnit = import ../agentd-unit.nix { inherit pkgs cfg; };
@@ -82,6 +89,33 @@ let
     agentd = "${cfg.package}/bin/agentd";
     fleetd_url = cfg.fleetdUrl;
     machine_key_file = if cfg.machineKeyFile != null then cfg.machineKeyFile else "";
+  };
+  # The pass VM's bootstrap (fleetd/self-hosted.md, "Ephemeral pass user_data
+  # schema (v1)"): as root, fetch the IMDSv2 token and user_data, enroll with
+  # `agentd pass-bootstrap`, and leave the key (0600) owned by daffy, which
+  # daffy-proc runs as. The token and user_data are never printed.
+  passBootstrap = pkgs.writeShellApplication {
+    name = "daffy-pass-bootstrap";
+    runtimeInputs = [ pkgs.coreutils pkgs.curl ];
+    text = ''
+      tmp="$(mktemp /run/daffy-pass-user-data.XXXXXX)"
+      trap 'rm -f "$tmp"' EXIT
+      token="$(curl --fail --silent --show-error --max-time 5 --retry 3 \
+        --request PUT \
+        --header 'X-aws-ec2-metadata-token-ttl-seconds: 21600' \
+        http://169.254.169.254/latest/api/token)"
+      curl --fail --silent --show-error --max-time 5 --retry 3 \
+        --header "X-aws-ec2-metadata-token: $token" \
+        --output "$tmp" \
+        http://169.254.169.254/latest/user-data
+      chmod 0600 "$tmp"
+      unset token
+      ${cfg.package}/bin/agentd pass-bootstrap \
+        --user-data "$tmp" \
+        --key-path ${lib.escapeShellArg cfg.machineKeyFile}
+      chown daffy:daffy ${lib.escapeShellArg cfg.machineKeyFile}
+      chmod 0600 ${lib.escapeShellArg cfg.machineKeyFile}
+    '';
   };
 in
 {
@@ -182,7 +216,12 @@ in
         "dashboard.json_collapse: a JSON value larger than this is closed (fleetd --dashboard-json-collapse).";
       # fleetd/auth.md, "Loopback listener" and "Edge secret" (daffy-435929).
       listenAddress = fleetOption (types.enum [ "0.0.0.0" "127.0.0.1" ]) "0.0.0.0"
-        "The address of fleetd --listen (:8000) and --public-listen (:8001). At 127.0.0.1 the firewall opens neither port: exe.dev's edge reaches fleetd over loopback (exe-init).";
+        "The address of fleetd --listen (:8000), the operator and dashboard listener. At 127.0.0.1 the firewall opens no port for it: exe.dev's edge reaches fleetd over loopback (exe-init), and proxy mode requires 127.0.0.1 behind the TLS reverse proxy. The public trigger listener (--public-listen :8001) takes publicListenAddress.";
+      # fleetd/self-hosted.md, "Listeners": in proxy mode :8000 stays loopback
+      # behind the TLS proxy while the public trigger port :8001 can have its
+      # own address, so only :8001 is exposed (never the proxy-auth :8000).
+      publicListenAddress = fleetOption (types.nullOr types.str) null
+        "The address of fleetd --public-listen (:8001), the public POST /proc/<name> trigger listener; null: listenAddress. In proxy mode (listenAddress 127.0.0.1) set it to 0.0.0.0 so only the public trigger port is exposed, never the operator port. The firewall opens 8000 only when listenAddress is not 127.0.0.1, and 8001 only when this address (or listenAddress when null) is not 127.0.0.1.";
       edgeSecret.enforce = fleetOption types.bool false
         "Refuse (401) a request with X-Exedev-Source-Vm and no right edge secret (fleetd --edge-secret-enforce); false logs edge_secret_refused and answers. fleetd.service always loads /etc/daffy/edge-secret and edge-secret.previous with LoadCredential; tmpfiles makes both, empty (no secret).";
       # fleetd/self-hosted.md, "Host configuration" and "Listeners": the
@@ -447,14 +486,37 @@ in
 
       environment.systemPackages = mkIf (cfg.role == "agent") [ provision restore ];
 
+      # fleetd/self-hosted.md, "Ephemeral pass user_data schema (v1)": a
+      # self-hosted pass VM has no IAM profile; as root, read the one-time
+      # user_data from IMDSv2 and enroll with `agentd pass-bootstrap`, which
+      # writes the key (0600, owned by daffy after the chown in the script).
+      # A key already present (a restart after enrollment) skips the unit; a
+      # skipped oneshot still satisfies Requires= and After= of daffy-proc.
+      systemd.services.daffy-pass-bootstrap = mkIf (cfg.role == "proc" && cfg.machineKeyFile != null) {
+        description = "daffy procedure pass bootstrap (IMDSv2 user-data and enroll)";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        before = [ "daffy-proc.service" ];
+        unitConfig.ConditionPathExists = "!${cfg.machineKeyFile}";
+        serviceConfig = {
+          Type = "oneshot";
+          User = "root";
+          UMask = "0077";
+          RemainAfterExit = true;
+          ExecStart = "${passBootstrap}/bin/daffy-pass-bootstrap";
+        };
+      };
+
       # fleetd/procedures.md, "Run VMs": one pass of one run, then the VM is
       # removed. No definition and no token: the runner asks fleetd for its
       # run through the `fleetd` integration (attached to tag:daffy-proc).
       systemd.services.daffy-proc = mkIf (cfg.role == "proc") {
         description = "daffy procedure runner";
         wantedBy = [ "multi-user.target" ];
-        after = [ "network-online.target" ];
+        after = [ "network-online.target" ]
+          ++ lib.optional (cfg.machineKeyFile != null) "daffy-pass-bootstrap.service";
         wants = [ "network-online.target" ];
+        requires = lib.optional (cfg.machineKeyFile != null) "daffy-pass-bootstrap.service";
         path = toolPath;
         environment.XDG_CONFIG_HOME = "/home/${cfg.toolUser}/.config";
         serviceConfig = {
@@ -488,7 +550,10 @@ in
         unitConfig = {
           # An unprovisioned VM (a new image) has no definition: nothing to run.
           # A definition without agent.db still starts and exits 3 (O21).
-          ConditionPathExists = "${data}/definition.toml";
+          # With a machine key (self-hosted), the key must exist too: daffy
+          # enroll writes it before agentd starts.
+          ConditionPathExists = [ "${data}/definition.toml" ]
+            ++ lib.optional (cfg.machineKeyFile != null) cfg.machineKeyFile;
           StartLimitIntervalSec = cfg.startLimit.intervalSec;
           StartLimitBurst = cfg.startLimit.burst;
         };
@@ -564,8 +629,15 @@ in
       # agentd/vm.md, "Network": the tool user cannot reach an integration host.
       # Numeric uids so the ruleset check at build time needs no passwd.
       # The table is inet, so the IPv6 forms are here too: the IPv4-mapped
-      # address of the integration host, and IPv6 link-local (fe80::/10),
-      # where a metadata or integration service could answer over IPv6.
+      # address of the integration host, the EC2 IPv6 metadata address
+      # (fd00:ec2::254), and IPv6 link-local (fe80::/10), where a metadata or
+      # integration service could answer over IPv6.
+      # A pass VM (role proc) has no IAM profile and its only IMDS read is the
+      # pass bootstrap's user_data as root, so only uid 0 may reach the
+      # metadata addresses there (daffy and the tool user get reject). On the
+      # agent role root and daffy (the integration proxy and the git relay)
+      # may. The fleet role is not in this table: it keeps full IMDS access for
+      # IAM/STS credentials.
       # The IPv6 reject matches only a socket of another uid (`!=`): a packet
       # the kernel sends itself, neighbor discovery to fe80::/10, has no
       # socket uid, so no skuid match, and passes.
@@ -577,11 +649,11 @@ in
             type filter hook output priority 0; policy accept;
             ip daddr 169.254.169.254 udp dport 53 accept
             ip daddr 169.254.169.254 tcp dport 53 accept
-            ip daddr 169.254.169.254 meta skuid { 0, ${toString uids.daffy} } accept
+            ip daddr 169.254.169.254 meta skuid ${imdsUids} accept
             ip daddr 169.254.169.254 reject with icmpx type admin-prohibited
             ip6 daddr ::ffff:169.254.169.254 udp dport 53 accept
             ip6 daddr ::ffff:169.254.169.254 tcp dport 53 accept
-            ip6 daddr { ::ffff:169.254.169.254, fe80::/10 } meta skuid != { 0, ${toString uids.daffy} } reject with icmpx type admin-prohibited
+            ip6 daddr { ::ffff:169.254.169.254, fd00:ec2::254, fe80::/10 } meta skuid != ${imdsUids} reject with icmpx type admin-prohibited
           }
         '';
       };
@@ -648,13 +720,17 @@ in
         "f /etc/daffy/edge-secret 0600 root root -"
         "f /etc/daffy/edge-secret.previous 0600 root root -"
       ];
-      # fleetd's two ports (--listen, --public-listen), for a firewall that is
-      # on: exe.dev's proxy and the NixOS VM tests reach them from outside.
-      # At listenAddress 127.0.0.1 no port is opened: the edge comes over loopback
-      # (fleetd/auth.md, "Loopback listener"). agentListen (:8081) is never
-      # opened here: a self-hosted deployment opens it on its VPC-private
-      # interface only (nix/self-hosted.nix).
-      networking.firewall.allowedTCPPorts = lib.optionals (fleet.listenAddress != "127.0.0.1") [ 8000 8001 ];
+      # fleetd's two ports (--listen :8000, --public-listen :8001), for a
+      # firewall that is on: exe.dev's proxy and the NixOS VM tests reach them
+      # from outside. Each port opens only when its own address is not
+      # 127.0.0.1 (fleetd/auth.md, "Loopback listener"): in proxy mode
+      # listenAddress 127.0.0.1 keeps the operator port on loopback behind the
+      # TLS proxy, while publicListenAddress 0.0.0.0 opens only the public
+      # trigger port :8001. agentListen (:8081) is never opened here: a
+      # self-hosted deployment opens it on its VPC-private interface only
+      # (nix/self-hosted.nix).
+      networking.firewall.allowedTCPPorts = lib.optional (fleet.listenAddress != "127.0.0.1") 8000
+        ++ lib.optional (publicListen != "127.0.0.1") 8001;
       # fleetd/self-hosted.md, "Listeners", "Operator auth on :8000" and
       # "AWS driver contract": fleetd's own startup checks, caught at build.
       assertions = [
@@ -665,6 +741,14 @@ in
         {
           assertion = fleet.operatorAuth != "proxy" || fleet.proxySecretFile != null;
           message = "daffy: daffy.fleet.operatorAuth = \"proxy\" needs daffy.fleet.proxySecretFile (the LoadCredential source of proxy-secret)";
+        }
+        {
+          assertion = fleet.operatorAuth != "proxy" || fleet.agentListen != null;
+          message = "daffy: daffy.fleet.operatorAuth = \"proxy\" needs daffy.fleet.agentListen (the private :8081 agent/pass listener)";
+        }
+        {
+          assertion = fleet.vmDriver != "aws" || fleet.agentListen != null;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.agentListen (the private :8081 agent/pass listener the pass VMs enroll at)";
         }
         {
           assertion = fleet.vmDriver != "aws" || fleet.aws.region != null;
@@ -711,7 +795,7 @@ in
           # operator can connect; fleetd checks the peer uid on top.
           Group = "daffy-op";
           ExecStart = "${cfg.package}/bin/fleetd --data ${fleetData} --listen ${fleet.listenAddress}:8000"
-            + " --public-listen ${fleet.listenAddress}:8001 --operator ${cfg.operatorUser} "
+            + " --public-listen ${publicListen}:8001 --operator ${cfg.operatorUser} "
             + utils.escapeSystemdExecArgs ([
               "--operator-auth" fleet.operatorAuth
               "--public-url" fleet.publicUrl
@@ -770,8 +854,10 @@ in
               "--github-mcp-hosts" (lib.concatStringsSep "," fleet.githubApp.mcpHosts)
             # Self-hosted (fleetd/self-hosted.md, "Host configuration"): :8000
             # stays loopback behind the TLS reverse proxy in proxy mode, while
-            # agentListen (:8081) is the VPC-private agent/pass listener and
-            # never a public route. vmDriver `exe-dev` omits --vm-driver.
+            # publicListenAddress gives the public trigger port :8001 its own
+            # address, and agentListen (:8081) is the VPC-private agent/pass
+            # listener and never a public route. vmDriver `exe-dev` omits
+            # --vm-driver.
             ] ++ lib.optionals (fleet.agentListen != null) [
               "--agent-listen" fleet.agentListen
             ] ++ lib.optionals (fleet.logoutUrl != null) [
