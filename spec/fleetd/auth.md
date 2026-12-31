@@ -6,6 +6,10 @@ Decides who can use fleetd's port 8000. An agent gets the agent API
 (`/v1/…`) only. A person gets the dashboard only, and only with an exe.dev
 login that the operator allowed. A request with no valid login gets no data.
 
+For self-hosted deployments (three listeners `:8000`/`:8001`/`:8081`,
+per-machine Ed25519 auth on `:8081`, and reverse-proxy identity with
+`X-Daffy-Proxy-Secret` on `:8000`), see `fleetd/self-hosted.md`.
+
 ## Data
 
 ### Path of a request
