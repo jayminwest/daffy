@@ -5,6 +5,7 @@
 
 mod backend;
 mod limit;
+mod prefix;
 
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -324,20 +325,31 @@ async fn bodies_stream_both_ways_and_a_closed_client_drops_the_upstream() {
 }
 
 #[test]
-fn an_upstream_must_be_an_http_url_with_a_host_and_no_path() {
+fn an_upstream_is_an_http_url_with_a_host_and_an_optional_path_prefix() {
     let sink: Sink = Arc::new(|_: &str| {});
     for bad in [
         "github.int.exe.xyz",
         "ftp://github.int.exe.xyz",
-        "https://github.int.exe.xyz/o",
         "https://u:p@github.int.exe.xyz",
+        "https://u:p@github.int.exe.xyz/v1",
         "https://github.int.exe.xyz/?x=1",
+        "https://github.int.exe.xyz/v1?x=1",
+        "https://github.int.exe.xyz/v1#f",
+        "https://github.int.exe.xyz/v1/../x",
+        "https://github.int.exe.xyz/v1/./x",
+        "https://github.int.exe.xyz/v1\\x",
     ] {
         let Err(e) = Relay::new(bad, AGENT, sink.clone()) else { panic!("{bad} was taken") };
         assert!(e.starts_with(&format!("--upstream {bad}: ")) && e.contains("\nhint: "), "{e}");
     }
-    let relay = Relay::new("https://github.int.exe.xyz/", AGENT, sink).unwrap();
+    let relay = Relay::new("https://github.int.exe.xyz/", AGENT, sink.clone()).unwrap();
     assert_eq!(relay.upstream, "https://github.int.exe.xyz");
+    let relay = Relay::new("https://github.int.exe.xyz/o/", AGENT, sink.clone()).unwrap();
+    assert_eq!(relay.upstream, "https://github.int.exe.xyz/o");
+    let relay = Relay::new("https://github.int.exe.xyz/o", AGENT, sink.clone()).unwrap();
+    assert_eq!(relay.upstream, "https://github.int.exe.xyz/o");
+    let relay = Relay::new("https://example.invalid/v1/git", AGENT, sink).unwrap();
+    assert_eq!(relay.upstream, "https://example.invalid/v1/git");
 }
 
 #[test]
@@ -354,9 +366,9 @@ fn git_relay_refuses_a_listen_address_off_loopback_and_a_bad_upstream() {
         assert_eq!(code, crate::exit::USAGE, "{err}");
         assert!(err.contains("is not a loopback address\nhint: "), "{err}");
     }
-    let (code, err) = agentd(&["--listen", "127.0.0.1:0", "--upstream", "https://h/x"]);
+    let (code, err) = agentd(&["--listen", "127.0.0.1:0", "--upstream", "https://h/v1/../x"]);
     assert_eq!(code, crate::exit::USAGE, "{err}");
-    assert!(err.starts_with("agentd: git-relay: --upstream https://h/x: "), "{err}");
+    assert!(err.starts_with("agentd: git-relay: --upstream https://h/v1/../x: "), "{err}");
 }
 
 /// The idle the tests below lower the relay to: long enough that a frame

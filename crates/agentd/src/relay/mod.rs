@@ -52,7 +52,9 @@ const UPLOAD: u64 = 2 << 30;
 
 /// A relay to one upstream.
 pub struct Relay {
-    /// The upstream's origin (`https://github.int.exe.xyz`), no `/` at the end.
+    /// The upstream's base URL: its origin and optional path prefix
+    /// (`https://github.int.exe.xyz` or `https://example.invalid/v1/git`),
+    /// no `/` at the end.
     upstream: String,
     /// The agent's name (the VM's), for the hint of an upstream 403 or 404.
     agent: String,
@@ -65,25 +67,31 @@ pub struct Relay {
 }
 
 impl Relay {
-    /// A relay to `upstream`, an `http` or `https` URL with a host and no
-    /// path. Each request's journal line goes to `journal`.
+    /// A relay to `upstream`, an `http` or `https` URL with a host and an
+    /// optional path prefix. Each request's journal line goes to `journal`.
     ///
     /// # Errors
     ///
     /// The error and its hint, for a `upstream` that is not such a URL or a
     /// client that cannot be built.
     pub fn new(upstream: &str, agent: &str, journal: Sink) -> Result<Self, String> {
-        let hint = "hint: give the integration host, for example https://github.int.exe.xyz";
+        let hint = "hint: give the integration host and an optional path prefix, for example \
+                    https://github.int.exe.xyz or https://example.invalid/v1/git";
         let url = reqwest::Url::parse(upstream)
             .map_err(|e| format!("--upstream {upstream}: not a URL: {e}\n{hint}"))?;
+        // `Url::parse` folds `.` and `..` segments away, so check the path as
+        // written; a backslash could become a `/` too.
+        let raw = raw_path(upstream);
         let plain = url.username().is_empty()
             && url.password().is_none()
-            && matches!(url.path(), "" | "/")
             && url.query().is_none()
-            && url.fragment().is_none();
+            && url.fragment().is_none()
+            && !upstream.contains('\\')
+            && !raw.split('/').any(|seg| matches!(seg, "." | ".."));
         if !matches!(url.scheme(), "http" | "https") || url.host().is_none() || !plain {
             return Err(format!(
-                "--upstream {upstream}: not an http(s) URL with a host and no path\n{hint}"
+                "--upstream {upstream}: not an http(s) URL with a host and an optional path \
+                 prefix, with no user, query, fragment, backslash or `.`/`..` segment\n{hint}"
             ));
         }
         // No redirect: a `Location` must not send a request to another host
@@ -98,7 +106,8 @@ impl Relay {
             .connect_timeout(CONNECT)
             .build()
             .map_err(|e| format!("cannot build the HTTP client: {e}\nhint: check the TLS roots"))?;
-        let upstream = url.origin().ascii_serialization();
+        let prefix = url.path().trim_end_matches('/');
+        let upstream = format!("{}{prefix}", url.origin().ascii_serialization());
         Ok(Self {
             upstream,
             agent: agent.to_owned(),
@@ -211,8 +220,8 @@ async fn handle(State(relay): State<Arc<Relay>>, req: Request) -> Response {
     (status, back, Body::new(download)).into_response()
 }
 
-/// The upstream request for git's: its method, path and query to the
-/// upstream, with the allowed headers only.
+/// The upstream request for git's: its method, path and query under the
+/// upstream's base URL, with the allowed headers only.
 fn outbound(relay: &Relay, parts: &Parts) -> reqwest::RequestBuilder {
     let mut url = format!("{}{}", relay.upstream, parts.uri.path());
     if let Some(q) = parts.uri.query() {
@@ -227,6 +236,14 @@ fn outbound(relay: &Relay, parts: &Parts) -> reqwest::RequestBuilder {
         }
     }
     req
+}
+
+/// The path `upstream` spells out, before `Url::parse` folds `.` and `..`
+/// segments away.
+fn raw_path(upstream: &str) -> &str {
+    let Some((_, rest)) = upstream.split_once("://") else { return "" };
+    let authority_and_path = rest.split(['?', '#']).next().unwrap_or(rest);
+    authority_and_path.split_once('/').map_or("", |(_, path)| path)
 }
 
 /// The request body's `Content-Length`, if it has one.

@@ -165,7 +165,8 @@ enum Command {
         /// The loopback address to listen on, for example 127.0.0.1:7418
         #[arg(long, value_name = "ADDR")]
         listen: std::net::SocketAddr,
-        /// The integration host, for example `https://github.int.exe.xyz`
+        /// The integration host and optional path prefix, for example
+        /// `https://github.int.exe.xyz` or `https://example.invalid/v1/git`
         #[arg(long, value_name = "URL")]
         upstream: String,
     },
