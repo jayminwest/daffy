@@ -14,9 +14,89 @@
 //!   [`ProxySecrets`] at startup ([`proxy::validate_proxy_startup`]).
 //! - No note or error holds a byte of a secret.
 
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
-use daffy_core::fleet::auth::proxy::{self, ProxySecrets};
+use daffy_core::fleet::auth::proxy::{self, OperatorAuth, ProxySecrets};
+use daffy_core::fleet::machines::DEFAULT_SKEW_SECONDS;
+
+/// Default request body cap on `--agent-listen` (`:8081`): 16 MiB.
+pub const DEFAULT_MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+
+/// CLI flags for the self-hosted listener and proxy-auth mode
+/// (`fleetd/self-hosted.md`).
+#[derive(clap::Args)]
+pub struct Args {
+    /// The private Ed25519 agent API port (`/v1/*` and `POST /v1/enroll`)
+    #[arg(long, value_name = "ADDR")]
+    pub agent_listen: Option<SocketAddr>,
+    /// Operator auth on `--listen`: `exe-dev` (default) or `proxy`
+    #[arg(long, value_name = "MODE", default_value = "exe-dev", value_parser = operator_auth)]
+    pub operator_auth: OperatorAuth,
+    /// Ed25519 timestamp skew window on `--agent-listen`, in seconds
+    #[arg(long, value_name = "SECONDS", default_value_t = DEFAULT_SKEW_SECONDS)]
+    pub machine_skew_seconds: i64,
+    /// Optional logout URL in `proxy` mode; empty omits the sign-out form
+    #[arg(long, value_name = "URL")]
+    pub logout_url: Option<String>,
+    /// The proxy secret; default: `$CREDENTIALS_DIRECTORY/proxy-secret`
+    #[arg(long, value_name = "FILE")]
+    pub proxy_secret: Option<PathBuf>,
+    /// The previous proxy secret; default: `$CREDENTIALS_DIRECTORY/proxy-secret.previous`
+    #[arg(long, value_name = "FILE")]
+    pub proxy_secret_previous: Option<PathBuf>,
+}
+
+/// Self-hosted auth settings held on [`crate::Settings`].
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub operator_auth: OperatorAuth,
+    pub proxy_secrets: ProxySecrets,
+    pub logout_url: Option<String>,
+    pub machine_skew_seconds: i64,
+    pub machine_max_body_bytes: usize,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            operator_auth: OperatorAuth::ExeDev,
+            proxy_secrets: ProxySecrets::default(),
+            logout_url: None,
+            machine_skew_seconds: DEFAULT_SKEW_SECONDS,
+            machine_max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+        }
+    }
+}
+
+impl Args {
+    /// Loads the proxy secrets and checks startup invariants against `listen`.
+    ///
+    /// # Errors
+    ///
+    /// A secret file read/validation error, or a non-loopback `--listen` /
+    /// missing secret in `proxy` mode. Never holds a byte of a secret.
+    pub fn config(&self, listen: SocketAddr, credentials: Option<&Path>) -> Result<Config, String> {
+        let proxy_secrets = load(&paths(
+            self.proxy_secret.clone(),
+            self.proxy_secret_previous.clone(),
+            credentials,
+        ))?;
+        proxy::validate_proxy_startup(self.operator_auth, listen, &proxy_secrets)?;
+        let logout_url = self.logout_url.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        Ok(Config {
+            operator_auth: self.operator_auth,
+            proxy_secrets,
+            logout_url: logout_url.map(str::to_owned),
+            machine_skew_seconds: self.machine_skew_seconds,
+            machine_max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+        })
+    }
+}
+
+fn operator_auth(s: &str) -> Result<OperatorAuth, String> {
+    s.parse()
+}
 
 /// The two files fleetd reads: `--proxy-secret` and
 /// `--proxy-secret-previous`, else those in `credentials`

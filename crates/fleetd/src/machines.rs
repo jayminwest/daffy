@@ -20,13 +20,15 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use daffy_core::control::ErrorBody;
-use daffy_core::fleet::FleetDb;
+use daffy_core::fleet::auth::{self, Refusal};
 use daffy_core::fleet::machines::{
     self, AuthReject, EnrollError, EnrollRequest, Enrolled, HDR_BODY_SHA256, HDR_MACHINE, HDR_NONCE,
-    HDR_SIGNATURE, HDR_TIMESTAMP, MachineStanding, canonical_string, check_and_record_nonce,
-    constant_time_eq, enroll_machine, get_machine, hex_decode, hex_encode, sha256_bytes,
-    sha256_hex,
+    HDR_SIGNATURE, HDR_TIMESTAMP, MachineKind, MachineRecord, MachineStanding, canonical_string,
+    check_and_record_nonce, constant_time_eq, enroll_machine, get_machine, hex_decode, hex_encode,
+    sha256_bytes, sha256_hex,
 };
+use daffy_core::fleet::{AgentName, FleetDb};
+use daffy_core::procedure::vms;
 use ring::signature::{ED25519, Ed25519KeyPair, UnparsedPublicKey};
 use serde_json::json;
 
@@ -166,6 +168,26 @@ pub fn verify_signature_headers(
     now: i64,
     skew_seconds: i64,
 ) -> Result<String, AuthReject> {
+    verify_machine_headers(db, headers, method, path_and_query, body, now, skew_seconds)
+        .map(|record| record.name)
+}
+
+/// Same checks as [`verify_signature_headers`], returning the full
+/// [`MachineRecord`] so [`verify_middleware`] knows whether the caller is a
+/// durable agent or an ephemeral pass.
+///
+/// # Errors
+///
+/// The [`AuthReject`] of the first check that fails.
+pub fn verify_machine_headers(
+    db: &mut FleetDb,
+    headers: &HeaderMap,
+    method: &str,
+    path_and_query: &str,
+    body: &[u8],
+    now: i64,
+    skew_seconds: i64,
+) -> Result<MachineRecord, AuthReject> {
     // 1. The machine is enrolled, with a public key.
     let machine = header_str(headers, HDR_MACHINE)?;
     if machine.is_empty() {
@@ -219,7 +241,7 @@ pub fn verify_signature_headers(
     if key.verify(canonical.as_bytes(), &signature).is_err() {
         return Err(AuthReject::BadSignature);
     }
-    Ok(machine.to_owned())
+    Ok(record)
 }
 
 /// The state of the `:8081` machine routes: the fleet (its clock and its one
@@ -338,14 +360,16 @@ pub async fn verify_middleware(
         Ok(bytes) => bytes,
         Err(res) => return res,
     };
+    let path = parts.uri.path().to_owned();
     let method = parts.method.as_str().to_owned();
     let path_and_query = parts.uri.path_and_query().map_or("/", PathAndQuery::as_str).to_owned();
     let now = now_seconds(&fleet);
     let headers = parts.headers.clone();
     let checked = bytes.clone();
+    let check_fleet = fleet.clone();
     let verified = blocking(move || {
-        let out = fleet.write(|db| {
-            Ok(verify_signature_headers(
+        let out = check_fleet.write(|db| {
+            Ok(verify_machine_headers(
                 db,
                 &headers,
                 &method,
@@ -362,9 +386,27 @@ pub async fn verify_middleware(
     })
     .await;
     match verified {
-        Ok(Ok(machine)) => {
+        Ok(Ok(record)) => {
             let mut req = Request::from_parts(parts, Body::from(bytes));
-            req.extensions_mut().insert(AuthenticatedMachine(machine));
+            match record.kind {
+                MachineKind::Agent => {
+                    let Ok(agent) = AgentName::parse(&record.name) else {
+                        return reject_response(&AuthReject::UnknownMachine);
+                    };
+                    req.extensions_mut().insert(agent);
+                }
+                MachineKind::Pass => {
+                    if !auth::is_run_path(&path) {
+                        return crate::features::auth::json(&Refusal::RunNotAllowed { path });
+                    }
+                    let fleet_vm = &fleet.settings().proc.fleet_vm;
+                    let Some((run, pass)) = vms::parse_name(fleet_vm, &record.name) else {
+                        return reject_response(&AuthReject::UnknownMachine);
+                    };
+                    req.extensions_mut().insert(crate::http::Run { run, pass });
+                }
+            }
+            req.extensions_mut().insert(AuthenticatedMachine(record.name));
             next.run(req).await
         }
         Ok(Err(reject)) => reject_response(&reject),

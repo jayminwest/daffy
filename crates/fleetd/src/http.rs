@@ -18,13 +18,15 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
+use axum::routing::post;
 use daffy_core::control::ErrorBody;
+use daffy_core::fleet::auth::proxy::OperatorAuth;
 use daffy_core::fleet::auth::{Refusal, User, is_agent_path};
 use daffy_core::fleet::{AgentName, CallerError};
 use daffy_core::procedure::journal::RunId;
 
-use crate::Fleet;
 use crate::features::{auth, dashboard};
+use crate::{Fleet, machines};
 
 /// The agent that sent a `/v1/` request. Take it as a handler argument.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,17 +121,36 @@ async fn private_404(fleet: Fleet, req: Request) -> Response {
     }
 }
 
-/// Port 8000: `agent` (every feature's agent routes) under `/v1` and
-/// `dashboard` (every feature's dashboard routes, with the fleet's
-/// dashboard limits: [`dashboard::limits`]) at the root, all behind the
-/// auth layer, with [`private_404`] for the rest.
+/// Port 8000: `agent` (every feature's agent routes) under `/v1` (omitted in
+/// `proxy` mode, where `/v1/*` lives on `--agent-listen`) and `dashboard`
+/// (every feature's dashboard routes, with the fleet's dashboard limits:
+/// [`dashboard::limits`]) at the root, all behind the auth layer, with
+/// [`private_404`] for the rest.
 pub(crate) fn private(agent: Router, dashboard: Router, fleet: &Fleet) -> Router {
     let f = fleet.clone();
-    Router::new()
-        .nest("/v1", agent)
+    let mut router = Router::new();
+    if fleet.settings().proxy.operator_auth == OperatorAuth::ExeDev {
+        router = router.nest("/v1", agent);
+    }
+    router
         .merge(dashboard.layer(middleware::from_fn_with_state(fleet.clone(), dashboard::limits)))
         .fallback(move |req: Request| private_404(f.clone(), req))
         .layer(middleware::from_fn_with_state(fleet.clone(), auth::check))
+}
+
+/// Port 8081 (`--agent-listen`): `POST /v1/enroll` (unauthenticated) and
+/// every other `/v1/*` route behind Ed25519 signature verification; 404 for
+/// every non-`/v1/` path. No dashboard, no `/chat`, ignores
+/// `X-Daffy-Proxy-Secret` and `X-Daffy-Operator-*`.
+pub(crate) fn agent_listener(routes: Router, state: machines::MachineAuthState) -> Router {
+    let authed = Router::new()
+        .nest("/v1", routes)
+        .layer(middleware::from_fn_with_state(state.clone(), machines::verify_middleware));
+    Router::new()
+        .route("/v1/enroll", post(machines::enroll_handler))
+        .with_state(state)
+        .merge(authed)
+        .fallback(no_route)
 }
 
 /// Port 8001: `routes` (every feature's public routes) and 404 for the rest.

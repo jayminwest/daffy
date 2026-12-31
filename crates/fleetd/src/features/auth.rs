@@ -29,6 +29,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
 use daffy_core::control::ErrorBody;
+use daffy_core::fleet::auth::proxy::{self, OperatorAuth};
 use daffy_core::fleet::auth::{self, Caller, Headers, Refusal, User};
 
 use crate::features::dashboard::{self, page::Head, page::Theme, page::html};
@@ -64,11 +65,15 @@ const DASHBOARD_HEADERS: [(HeaderName, &str); 4] = [
     (REFERRER_POLICY, "same-origin"),
 ];
 
-/// The layer: the edge secret ([`edge::check`]), then the caller, then
+/// The layer: in `proxy` mode, [`check_proxy`] (never reads `X-Exedev-*`);
+/// otherwise the edge secret ([`edge::check`]), then the caller, then
 /// [`auth::allow`], then the handler or the refusal.
 pub(crate) async fn check(State(fleet): State<Fleet>, mut req: Request, next: Next) -> Response {
     let path = req.uri().path().to_owned();
     let settings = fleet.settings();
+    if settings.proxy.operator_auth == OperatorAuth::Proxy {
+        return check_proxy(fleet, req, next, &path).await;
+    }
     let (caller, verdict) = {
         let headers = Headers::new(req.headers().iter().map(|(n, v)| (n.as_str(), v.as_bytes())));
         let peer = req.extensions().get::<Peer>().map(|p| p.0);
@@ -101,6 +106,61 @@ pub(crate) async fn check(State(fleet): State<Fleet>, mut req: Request, next: Ne
         }
     };
     if !auth::is_agent_path(&path) {
+        for (name, value) in DASHBOARD_HEADERS {
+            res.headers_mut().insert(name, HeaderValue::from_static(value));
+        }
+    }
+    res
+}
+
+/// Reverse-proxy operator auth (`fleetd/self-hosted.md`, "Operator auth on
+/// `:8000`"): checks `X-Daffy-Proxy-Secret` before any route or allowlist
+/// check (`401 unauthorized`), checks `X-Daffy-Operator-Id` against the
+/// allowlist (`403 not_operator`), keeps `read_only` + `Origin` +
+/// `Sec-Fetch-Site` checks on non-`GET`/`HEAD` dashboard requests, and never
+/// reads `X-Exedev-*`.
+async fn check_proxy(fleet: Fleet, mut req: Request, next: Next, path: &str) -> Response {
+    let settings = fleet.settings();
+    let outcome = {
+        let headers = Headers::new(req.headers().iter().map(|(n, v)| (n.as_str(), v.as_bytes())));
+        proxy::verify_proxy_operator(&headers, &settings.proxy.proxy_secrets, &settings.operators)
+            .map(|user| {
+                let verdict = if auth::is_agent_path(path) {
+                    Ok(())
+                } else {
+                    auth::allow(
+                        &Caller::Operator(user.clone()),
+                        path,
+                        req.method().as_str(),
+                        &headers,
+                        &settings.dashboard_url,
+                    )
+                };
+                (user, verdict)
+            })
+    };
+    let mut res = match outcome {
+        Ok((user, Ok(()))) => {
+            req.extensions_mut().insert(user);
+            next.run(req).await
+        }
+        Ok((_, Err(refusal))) => {
+            let res = answer(&fleet, &refusal, Theme::of(req.headers()));
+            record(&fleet, refusal, path.to_owned()).await;
+            res
+        }
+        Err(proxy::ProxyAuthError::NotOperator(user)) => {
+            let refusal = Refusal::NotOperator(user);
+            let res = answer(&fleet, &refusal, Theme::of(req.headers()));
+            record(&fleet, refusal, path.to_owned()).await;
+            res
+        }
+        Err(e) => {
+            let status = StatusCode::from_u16(e.status_code()).unwrap_or(StatusCode::UNAUTHORIZED);
+            http::error(status, &ErrorBody::new(e.code(), e.to_string(), None))
+        }
+    };
+    if !auth::is_agent_path(path) {
         for (name, value) in DASHBOARD_HEADERS {
             res.headers_mut().insert(name, HeaderValue::from_static(value));
         }
