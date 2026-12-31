@@ -66,10 +66,10 @@ fn enroll_server(status: u16, body: &'static str) -> (String, SeenEnrolls) {
 
 /// Runs `agentd` with `args`: its code, stdout and stderr.
 fn agentd(args: &[&str]) -> (u8, String, String) {
-    let argv: Vec<String> =
+    let full: Vec<String> =
         std::iter::once("agentd".to_owned()).chain(args.iter().map(|a| (*a).to_owned())).collect();
     let (mut out, mut err): (Vec<u8>, Vec<u8>) = (Vec::new(), Vec::new());
-    let code = crate::run(argv, None, &mut out, &mut err);
+    let code = crate::run(full, None, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
@@ -115,8 +115,8 @@ fn enroll_saves_a_0600_key_and_prints_no_secret() {
     let bytes = fs::read(&key_path).unwrap();
     let pkcs8_hex = hex_encode(&bytes);
     assert!(!out.contains(&pkcs8_hex[..32]), "{out}");
-    let mode = fs::metadata(&key_path).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o600);
+    let perms = fs::metadata(&key_path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(perms, 0o600);
     let key = MachineKey::load(&key_path).unwrap();
     let sent = seen.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
@@ -223,8 +223,8 @@ fn pass_bootstrap_enrolls_saves_the_key_and_removes_user_data() {
     assert!(out.contains("enrolled example-machine (agent)"), "{out}");
     assert!(!out.contains(JOIN_TOKEN), "{out}");
     assert!(!user_data.exists(), "user_data is removed after enrollment");
-    let mode = fs::metadata(&key_path).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o600);
+    let perms = fs::metadata(&key_path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(perms, 0o600);
     let key = MachineKey::load(&key_path).unwrap();
     let sent = seen.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
