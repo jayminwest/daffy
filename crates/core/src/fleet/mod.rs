@@ -43,6 +43,7 @@ pub mod machines;
 pub mod procedures;
 mod schema;
 pub mod supervision;
+pub mod vm_driver;
 
 pub use caller::{AgentName, CallerError, SOURCE_VM, caller};
 pub use db::{FleetDb, FleetTx, Query};
