@@ -210,7 +210,7 @@ mod tests {
         a.fleet_url = "  ".into();
         assert!(a.agentd_args().unwrap_err().contains("--fleet-url"));
         let mut a = args();
-        a.machine = "".into();
+        a.machine = String::new();
         assert!(a.agentd_args().unwrap_err().contains("--machine"));
     }
 }
