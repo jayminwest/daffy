@@ -9,9 +9,9 @@
 #
 # Host-agnostic: no hostname, IP, AMI, account id or SSH port is set here. A
 # deployment (a cloud image or a fleet VM's role config) adds those and the
-# firewall ports it needs (:8001 for fleetd's public listener, a private
-# :8081 for the TLS proxy, the git relay); every value below is mkDefault so
-# that config can override it cleanly.
+# firewall ports it needs (fleetd's public :8001 trigger listener, private
+# :8081 agent/pass + /v1/git listener; a TLS proxy fronts loopback :8000);
+# every value below is mkDefault so that config can override it cleanly.
 { lib, ... }: {
   # A real VM, not a container: the kernel and systemd own the network and
   # the clock (nix/exe-dev.nix is a container).
