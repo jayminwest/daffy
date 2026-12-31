@@ -4,12 +4,14 @@
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::env::VarError;
 use std::sync::Arc;
 
 use clap::Args;
 use daffy_core::Clock;
 
 use super::aws::{AwsConfig, AwsDriver};
+use super::aws_creds::{BaseSource, DEFAULT_IMDS_ENDPOINT};
 use super::aws_sigv4::AwsCredentials;
 use super::exe_dev::ExeDevDriver;
 use super::{Driver, DriverKind};
@@ -125,8 +127,8 @@ impl AwsSettings {
         let groups: Vec<&str> = self
             .pass_security_groups
             .iter()
-            .map(|group| group.trim())
-            .filter(|group| !group.is_empty())
+            .map(|item| item.trim())
+            .filter(|item| !item.is_empty())
             .collect();
         let security_group = match groups.as_slice() {
             [] => return Err("missing --aws-pass-sg".to_owned()),
@@ -145,12 +147,15 @@ impl AwsSettings {
             pass_subnet: self.pass_subnet.clone(),
             pass_security_group: security_group,
             size_map: self.size_map.clone(),
+            agent_role_arn: Some(self.agent_role_arn.clone()),
+            pass_role_arn: Some(self.pass_role_arn.clone()),
             ..AwsConfig::default()
         };
         if let Some(endpoint) = &self.endpoint_override {
             check_endpoint(endpoint)?;
             config.ec2_endpoint = Some(endpoint.clone());
             config.ssm_endpoint = Some(endpoint.clone());
+            config.sts_endpoint = Some(endpoint.clone());
         }
         Ok(config)
     }
@@ -211,21 +216,28 @@ impl VmDriverArgs {
 
 impl Settings {
     /// The configured VM driver: [`Driver::ExeDev`] for `--vm-driver exe-dev`,
-    /// or [`Driver::Aws`] for `--vm-driver aws`. The AWS credentials come
-    /// from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and optional
-    /// `AWS_SESSION_TOKEN`; they are never logged.
+    /// or [`Driver::Aws`] for `--vm-driver aws`. The AWS base credentials
+    /// come from `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and optional
+    /// `AWS_SESSION_TOKEN` when both are set, else from EC2 `IMDSv2`; the
+    /// agent and pass role ARNs are then assumed through STS. Secrets are
+    /// never logged.
     ///
     /// # Errors
     ///
-    /// A required `--aws-*` setting is missing, or the AWS credentials are
-    /// absent from the environment. The message names the flag or variable
-    /// and never a value.
+    /// A required `--aws-*` setting is missing or invalid, one AWS credential
+    /// variable is set without the other or is empty or not UTF-8, or the
+    /// AWS driver refuses the configuration. The message names the flag or
+    /// variable and never a value.
     pub fn driver(&self, clock: Arc<dyn Clock>) -> Result<Driver, String> {
         match self.vm_driver.kind {
             DriverKind::ExeDev => Ok(self.exe_dev_driver()),
             DriverKind::Aws => {
-                let credentials = env_credentials()?;
-                self.aws_driver(clock, credentials).map(Driver::Aws)
+                let config = self.vm_driver.aws.config()?;
+                let credentials = optional_env_credentials()?;
+                let source = base_source(credentials, config.imds_endpoint.as_deref());
+                AwsDriver::with_base_source(config, source, clock)
+                    .map(Driver::Aws)
+                    .map_err(|e| format!("AWS driver configuration: {e}"))
             }
         }
     }
@@ -254,26 +266,45 @@ impl Settings {
     }
 }
 
-/// The AWS credentials of fleetd's environment. Errors name the missing or
-/// invalid variable and never its value.
-fn env_credentials() -> Result<AwsCredentials, String> {
-    let access_key_id = env_var("AWS_ACCESS_KEY_ID")?;
-    let secret_access_key = env_var("AWS_SECRET_ACCESS_KEY")?;
+/// The base credential source: the environment's static credentials when
+/// both `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set, else
+/// EC2 `IMDSv2` at `imds_endpoint` (or [`DEFAULT_IMDS_ENDPOINT`]).
+fn base_source(credentials: Option<AwsCredentials>, imds_endpoint: Option<&str>) -> BaseSource {
+    match credentials {
+        Some(fixed) => BaseSource::Static(fixed),
+        None => BaseSource::Imds {
+            endpoint: imds_endpoint.unwrap_or(DEFAULT_IMDS_ENDPOINT).to_owned(),
+        },
+    }
+}
+
+/// The AWS credentials of fleetd's environment: `Some` when both
+/// `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set, `None` when
+/// neither is. One set without the other is an error. Errors name the
+/// variable and never its value.
+fn optional_env_credentials() -> Result<Option<AwsCredentials>, String> {
+    let access = std::env::var("AWS_ACCESS_KEY_ID");
+    let secret = std::env::var("AWS_SECRET_ACCESS_KEY");
+    if matches!((&access, &secret), (Err(VarError::NotPresent), Err(VarError::NotPresent))) {
+        return Ok(None);
+    }
     let session_token = match std::env::var("AWS_SESSION_TOKEN") {
         Ok(token) if !token.trim().is_empty() => Some(token.trim().to_owned()),
         _ => None,
     };
-    Ok(AwsCredentials { access_key_id, secret_access_key, session_token })
+    Ok(Some(AwsCredentials {
+        access_key_id: env_value("AWS_ACCESS_KEY_ID", access)?,
+        secret_access_key: env_value("AWS_SECRET_ACCESS_KEY", secret)?,
+        session_token,
+    }))
 }
 
-fn env_var(name: &str) -> Result<String, String> {
-    match std::env::var(name) {
+fn env_value(name: &str, value: Result<String, VarError>) -> Result<String, String> {
+    match value {
         Ok(value) if !value.trim().is_empty() => Ok(value.trim().to_owned()),
         Ok(_) => Err(format!("AWS credentials: {name} is empty")),
-        Err(std::env::VarError::NotPresent) => Err(format!("AWS credentials: {name} is not set")),
-        Err(std::env::VarError::NotUnicode(_)) => {
-            Err(format!("AWS credentials: {name} is not valid UTF-8"))
-        }
+        Err(VarError::NotPresent) => Err(format!("AWS credentials: {name} is not set")),
+        Err(VarError::NotUnicode(_)) => Err(format!("AWS credentials: {name} is not valid UTF-8")),
     }
 }
 

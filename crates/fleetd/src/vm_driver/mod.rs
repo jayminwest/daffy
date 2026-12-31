@@ -5,6 +5,7 @@
 //! only) or [`Driver::Aws`].
 
 pub mod aws;
+pub mod aws_creds;
 pub mod aws_sigv4;
 pub mod aws_xml;
 pub mod exe_dev;
