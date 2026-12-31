@@ -1,7 +1,8 @@
 //! Unit tests of the VM drivers (`fleetd/self-hosted.md`): `SigV4` signing, the
-//! EC2/SSM XML reader, and `AwsDriver` against a local mock of the Query APIs.
+//! EC2 XML reader, and `AwsDriver` against a local mock of the EC2 Query and
+//! SSM JSON 1.1 APIs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -25,6 +26,8 @@ use super::exe_dev::ExeDevDriver;
 use super::{DriverError, VmDriver, parse_systemctl_show, shell_quote};
 use crate::exe_api::ExeApi;
 
+mod ssm;
+
 const FLEET: &str = "example-fleet";
 const REGION: &str = "us-east-1";
 const AMI: &str = "ami-00000000000000001";
@@ -35,9 +38,8 @@ const AGENT_ID: &str = "i-00000000000000002";
 const PASS_ID: &str = "i-00000000000000003";
 const FOREIGN_PASS: &str = "i-00000000000000004";
 const ABSENT_ID: &str = "i-00000000000000099";
-const SEND_COMMAND_XML: &str = "<SendCommandResponse><SendCommandResult><Command>\
-     <CommandId>cmd-00000000000000001</CommandId></Command></SendCommandResult>\
-     </SendCommandResponse>";
+const COMMAND_ID: &str = "cmd-00000000000000001";
+const JSON_TYPE: &str = "application/x-amz-json-1.1";
 
 fn credentials() -> AwsCredentials {
     AwsCredentials {
@@ -214,16 +216,20 @@ fn parse_systemctl_show_reads_unit_state() {
 struct Recorded {
     action: String,
     form: BTreeMap<String, String>,
+    json: serde_json::Value,
     headers: BTreeMap<String, String>,
 }
 
-/// A fake of the EC2 and SSM Query APIs.
+/// A fake of the EC2 Query API and the SSM JSON 1.1 API.
 #[derive(Clone, Default)]
 struct FakeAws {
     instances: Arc<Mutex<Vec<AwsInstance>>>,
     requests: Arc<Mutex<Vec<Recorded>>>,
     commands: Arc<Mutex<Vec<String>>>,
     stdout: Arc<Mutex<String>>,
+    /// SSM `GetCommandInvocation` JSON error answers, in order, before the
+    /// success answer.
+    ssm_errors: Arc<Mutex<VecDeque<serde_json::Value>>>,
 }
 
 impl FakeAws {
@@ -294,26 +300,36 @@ fn param<'a>(form: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str> {
 }
 
 async fn fake_aws(State(aws): State<FakeAws>, headers: HeaderMap, body: String) -> Response {
-    let form = parse_form(&body);
-    let action = form.get("Action").cloned().unwrap_or_default();
     let mut recorded = BTreeMap::new();
     for (name, value) in &headers {
         if let Ok(text) = value.to_str() {
             recorded.insert(name.as_str().to_owned(), text.to_owned());
         }
     }
-    let request = Recorded { action: action.clone(), form: form.clone(), headers: recorded };
+    if let Some(target) = recorded.get("x-amz-target").cloned() {
+        let json = serde_json::from_str(&body).unwrap_or_default();
+        let request = Recorded {
+            action: target.clone(),
+            form: BTreeMap::new(),
+            json,
+            headers: recorded.clone(),
+        };
+        aws.requests.lock().unwrap().push(request);
+        return ssm::answer(&aws, &target, &recorded, &body);
+    }
+    let form = parse_form(&body);
+    let action = form.get("Action").cloned().unwrap_or_default();
+    let request = Recorded {
+        action: action.clone(),
+        form: form.clone(),
+        json: serde_json::Value::Null,
+        headers: recorded,
+    };
     aws.requests.lock().unwrap().push(request);
     let xml = match action.as_str() {
         "DescribeInstances" => describe(&aws, &form),
         "RunInstances" => Ok(run_instances(&aws, &form)),
         "TerminateInstances" => terminate(&aws, &form),
-        "SendCommand" => {
-            let command = form.get("Parameters.commands.1").cloned().unwrap_or_default();
-            aws.commands.lock().unwrap().push(command);
-            Ok(SEND_COMMAND_XML.to_owned())
-        }
-        "GetCommandInvocation" => Ok(invocation_xml(&aws.stdout.lock().unwrap())),
         other => Err(("InvalidAction".to_owned(), format!("unknown action {other}"))),
     };
     xml.map_or_else(|(code, message)| api_failure(&code, &message), |text| xml_answer(&text))
@@ -388,15 +404,6 @@ fn terminate(aws: &FakeAws, form: &BTreeMap<String, String>) -> Result<String, (
         "<TerminateInstancesResponse><instancesSet><item><instanceId>{id}</instanceId>\
          </item></instancesSet></TerminateInstancesResponse>"
     ))
-}
-
-fn invocation_xml(stdout: &str) -> String {
-    format!(
-        "<GetCommandInvocationResponse><GetCommandInvocationResult><Status>Success</Status>\
-         <ResponseCode>0</ResponseCode><StandardOutputContent>{stdout}</StandardOutputContent>\
-         <StandardErrorContent></StandardErrorContent></GetCommandInvocationResult>\
-         </GetCommandInvocationResponse>"
-    )
 }
 
 fn answer_xml(root: &str, instances: &[AwsInstance]) -> String {
@@ -522,16 +529,19 @@ async fn unit_status_uses_ssm_run_command() {
     assert_eq!(param(&describe.form, "Filter.1.Name"), Some("tag:daffy:fleet"));
     assert_eq!(param(&describe.form, "Filter.1.Value.1"), Some(FLEET));
     assert_eq!(param(&describe.form, "Filter.2.Value.1"), Some("agent"));
-    let send = aws.last("SendCommand");
-    assert_eq!(param(&send.form, "DocumentName"), Some("AWS-RunShellScript"));
-    assert_eq!(param(&send.form, "InstanceIds.1"), Some(AGENT_ID));
+    let send = aws.last("AmazonSSM.SendCommand");
+    ssm::assert_signed(&send, "AmazonSSM.SendCommand");
+    assert_eq!(send.json["DocumentName"], "AWS-RunShellScript");
+    assert_eq!(send.json["InstanceIds"][0], AGENT_ID);
     let command = aws.sent_commands().remove(0);
     assert!(command.starts_with("/run/wrappers/bin/sudo -n "), "{command}");
     assert!(command.contains("systemctl show 'agentd'"), "{command}");
     assert!(command.contains("-p ActiveState,SubState,Result,NRestarts"));
-    let poll = aws.last("GetCommandInvocation");
-    assert_eq!(param(&poll.form, "CommandId"), Some("cmd-00000000000000001"));
-    assert_eq!(param(&poll.form, "InstanceId"), Some(AGENT_ID));
+    assert_eq!(send.json["Parameters"]["commands"][0], command.as_str());
+    let poll = aws.last("AmazonSSM.GetCommandInvocation");
+    ssm::assert_signed(&poll, "AmazonSSM.GetCommandInvocation");
+    assert_eq!(poll.json["CommandId"], COMMAND_ID);
+    assert_eq!(poll.json["InstanceId"], AGENT_ID);
 }
 
 #[tokio::test(flavor = "multi_thread")]

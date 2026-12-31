@@ -75,6 +75,7 @@ impl Agent {
             effects: &self.effects,
             codemode: &self.codemode,
             signer: self.signer.as_ref(),
+            fleetd: self.fleetd.as_deref(),
         };
         let mut new =
             Defined::new(*loaded, &parts, Enabled::default()).map_err(LoopError::Define)?;

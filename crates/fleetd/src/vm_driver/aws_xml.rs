@@ -1,6 +1,6 @@
-//! A minimal XML reader for EC2 and SSM Query API responses
+//! A minimal XML reader for EC2 Query API responses
 //! (`fleetd/self-hosted.md`, "AWS driver contract (`Driver::Aws`)"): no XML
-//! dependency, only the `<tag>text</tag>` shapes those APIs answer.
+//! dependency, only the `<tag>text</tag>` shapes that API answers.
 
 /// One EC2 instance of a `DescribeInstances` or `RunInstances` answer.
 #[derive(Debug, Clone, PartialEq, Eq)]

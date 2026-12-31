@@ -7,6 +7,7 @@
 pub mod aws;
 pub mod aws_creds;
 pub mod aws_sigv4;
+pub mod aws_ssm;
 pub mod aws_xml;
 pub mod exe_dev;
 pub mod settings;
