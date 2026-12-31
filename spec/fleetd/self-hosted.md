@@ -248,14 +248,12 @@ Delivered as plain UTF-8 JSON (base64-encoded by EC2 `RunInstances`, max
 
 Boot sequence on the pass VM:
 
-1. Read `user_data` during early boot. **Important IMDS constraint:** EC2
-   `HttpEndpoint = disabled` blocks `user_data` retrieval over
-   `169.254.169.254` as well as credentials. Choose one of:
-   - *(a)* Enable IMDSv2 only (`HttpEndpoint = enabled`,
-     `HttpTokens = required`, `HttpPutResponseHopLimit = 1`) with **zero IAM
-     instance profile** and firewall uid `agent` off `169.254.169.254`; or
-   - *(b)* Deliver `user_data` via a non-IMDS mechanism supported by the
-     baked AMI.
+1. Read `user_data` during early boot via IMDSv2 only
+   (`HttpEndpoint = enabled`, `HttpTokens = required`,
+   `HttpPutResponseHopLimit = 1`), with **zero IAM instance profile** and
+   nftables blocking all non-root uids (including `agent`) from
+   `169.254.169.254`. (Note: `HttpEndpoint = disabled` would block
+   `user_data` retrieval over `169.254.169.254`.)
 2. Generate an Ed25519 keypair at `/var/lib/daffy/machine.key` (`0600`,
    owned by `daffy`).
 3. Call `POST <fleetd_url>/v1/enroll` with `machine`, `join_token`, and hex
