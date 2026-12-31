@@ -37,7 +37,6 @@ pub(super) enum Found {
 fn daffy_args(verb: &str, path: &str, limit: (&str, u64)) -> Vec<String> {
     let (flag, n) = limit;
     vec![
-        "files".to_owned(),
         verb.to_owned(),
         "--path-b64".to_owned(),
         files::encode(path),
@@ -51,7 +50,7 @@ fn daffy_args(verb: &str, path: &str, limit: (&str, u64)) -> Vec<String> {
 /// VM, and the arguments the VM driver's `files_command` takes.
 fn call_of(agent: &AgentName, verb: &str, path: &str, limit: (&str, u64)) -> (String, Vec<String>) {
     let args = daffy_args(verb, path, limit);
-    let line = format!("ssh {agent} {SUDO} -n -u {USER} {SW}/daffy {}", args.join(" "));
+    let line = format!("ssh {agent} {SUDO} -n -u {USER} {SW}/daffy files {}", args.join(" "));
     (line, args)
 }
 
@@ -218,8 +217,9 @@ mod tests {
     #[test]
     fn the_command_names_every_binary_by_path_and_the_path_as_base64() {
         let pm = AgentName::parse("pm").unwrap();
-        let (c, _) = call_of(&pm, "ls", "/home/agent/'; rm -rf /'", ("--limit", 1000));
+        let (c, args) = call_of(&pm, "ls", "/home/agent/'; rm -rf /'", ("--limit", 1000));
         let b64 = files::encode("/home/agent/'; rm -rf /'");
+        assert_eq!(args.first().map(String::as_str), Some("ls"));
         assert_eq!(
             c,
             format!(
