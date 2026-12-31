@@ -55,8 +55,10 @@ impl VmDriver for ExeDevDriver {
     async fn list_agents(&self) -> Result<Vec<AgentVm>, DriverError> {
         let text = self.exe.exec("ls --json").await.map_err(exec_error)?;
         let vms_by_name = status::vms(&text).map_err(DriverError::Parse)?;
+        let prefix = format!("{}-", self.fleet);
         Ok(vms_by_name
             .into_iter()
+            .filter(|(name, _)| name.starts_with(&prefix))
             .filter(|(name, _)| vms::parse_name(&self.fleet, name).is_none())
             .map(|(name, state)| AgentVm { instance_id: name.clone(), name, state })
             .collect())
@@ -136,6 +138,7 @@ impl VmDriver for ExeDevDriver {
         Ok(listed
             .into_iter()
             .filter(vms::Listed::tagged)
+            .filter(|vm| vms::parse_name(&self.fleet, &vm.name).is_some())
             .map(|vm| {
                 let state = vms_by_name.get(&vm.name).cloned().unwrap_or_default();
                 let tags = vm.tags.iter().map(|label| (label.clone(), String::new())).collect();
@@ -146,15 +149,22 @@ impl VmDriver for ExeDevDriver {
 
     async fn terminate_pass(&self, instance_id: &str) -> Result<(), DriverError> {
         let name = safe_name(instance_id)?;
+        if vms::parse_name(&self.fleet, name).is_none() {
+            return Err(DriverError::Refused(format!(
+                "refusing to terminate {name:?}: not a pass VM of fleet {}",
+                self.fleet
+            )));
+        }
         self.proc()?.exec(&vms::rm_command(name)).await.map_err(exec_error)?;
         Ok(())
     }
 }
 
 /// A VM name safe for exe.dev's `ssh` and `rm`: non-empty ASCII letters,
-/// digits, `-` and `_`.
+/// digits, `-` and `_`, starting with a letter or digit so it is never an
+/// option.
 fn safe_name(name: &str) -> Result<&str, DriverError> {
-    let ok = !name.is_empty()
+    let ok = name.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric())
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
     if ok { Ok(name) } else { Err(DriverError::Refused(format!("unsafe VM name {name:?}"))) }
 }

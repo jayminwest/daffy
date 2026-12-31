@@ -19,6 +19,7 @@ use daffy_core::fleet::vm_driver::{
 };
 
 use super::aws_creds::{AwsCredentialsProvider, BaseSource, RoleConfig, RoleScope};
+use super::aws_launch::{client_token, validate_launch};
 use super::aws_sigv4::{AwsCredentials, SignInput, encode_form, host_header, sign_aws_request};
 use super::aws_ssm::{
     CONTENT_TYPE, GET_TARGET, Invocation, SEND_TARGET, invocation_body, json_error,
@@ -30,12 +31,16 @@ use crate::exe_api::{SUDO, SW};
 
 /// EC2 Query API version.
 const EC2_VERSION: &str = "2016-11-15";
-/// EC2 states of a durable agent VM.
-const AGENT_STATES: &[&str] = &["pending", "running", "stopping", "stopped"];
+/// EC2 states of a live durable agent or ephemeral pass VM.
+const LIVE_STATES: &[&str] = &["pending", "running", "stopping", "stopped"];
 /// The `systemctl show` properties of a unit probe.
 const SYSTEMCTL_PROPS: &str = "ActiveState,SubState,Result,NRestarts";
 /// The form content type of the Query API.
 const FORM_TYPE: &str = "application/x-www-form-urlencoded";
+/// How long one AWS request may take to connect.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long one AWS request may take in all.
+const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Configuration of the AWS driver. Every AWS-specific value lives here,
 /// never in [`VmDriver`]'s types.
@@ -165,7 +170,11 @@ impl AwsDriver {
     ) -> Result<Self, DriverError> {
         config.validate()?;
         let policy = reqwest::redirect::Policy::none();
-        let built = reqwest::Client::builder().redirect(policy).build();
+        let built = reqwest::Client::builder()
+            .redirect(policy)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(HTTP_TIMEOUT)
+            .build();
         let http = built.map_err(|e| DriverError::Config(format!("HTTP client error: {e}")))?;
         let roles = RoleConfig {
             region: config.region.clone(),
@@ -310,25 +319,31 @@ impl AwsDriver {
         instance_id: &str,
     ) -> Result<CommandOutput, DriverError> {
         let deadline = tokio::time::Instant::now() + self.config.ssm_timeout;
-        while tokio::time::Instant::now() < deadline {
-            match self.get_invocation(command_id, instance_id).await {
-                Ok(invocation) => {
-                    if let Some(output) = finished(invocation)? {
-                        return Ok(output);
+        let poll = async {
+            loop {
+                match self.get_invocation(command_id, instance_id).await {
+                    Ok(invocation) => {
+                        if let Some(output) = finished(invocation)? {
+                            return Ok(output);
+                        }
                     }
+                    Err(DriverError::Api { code, .. }) if code == "InvocationDoesNotExist" => {}
+                    Err(error) => return Err(error),
                 }
-                Err(DriverError::Api { code, .. }) if code == "InvocationDoesNotExist" => {}
-                Err(error) => return Err(error),
+                tokio::time::sleep(self.config.ssm_poll_interval).await;
             }
-            tokio::time::sleep(self.config.ssm_poll_interval).await;
-        }
-        Err(DriverError::Timeout(format!("SSM command {command_id} on {instance_id} timed out")))
+        };
+        let timed = tokio::time::timeout_at(deadline, poll).await;
+        timed.unwrap_or_else(|_| {
+            let message = format!("SSM command {command_id} on {instance_id} timed out");
+            Err(DriverError::Timeout(message))
+        })
     }
 }
 
 impl VmDriver for AwsDriver {
     async fn list_agents(&self) -> Result<Vec<AgentVm>, DriverError> {
-        let instances = self.describe_by_tags(RoleScope::Agent, ROLE_AGENT, AGENT_STATES).await?;
+        let instances = self.describe_by_tags(RoleScope::Agent, ROLE_AGENT, LIVE_STATES).await?;
         Ok(instances.into_iter().filter_map(agent_vm).collect())
     }
 
@@ -376,6 +391,7 @@ impl VmDriver for AwsDriver {
         spec: &PassSpec,
         user_data: &PassUserData,
     ) -> Result<PassVm, DriverError> {
+        validate_launch(&self.config.fleet, spec, user_data)?;
         let json = user_data
             .to_json()
             .map_err(|e| DriverError::Config(format!("invalid pass user_data: {e}")))?;
@@ -383,6 +399,7 @@ impl VmDriver for AwsDriver {
         let mut params = vec![
             ("Action".to_owned(), "RunInstances".to_owned()),
             ("Version".to_owned(), EC2_VERSION.to_owned()),
+            ("ClientToken".to_owned(), client_token(&spec.machine)),
             ("ImageId".to_owned(), self.config.pass_ami.clone()),
             ("InstanceType".to_owned(), self.instance_type(spec)),
             ("MinCount".to_owned(), "1".to_owned()),
@@ -415,7 +432,7 @@ impl VmDriver for AwsDriver {
     }
 
     async fn list_passes(&self) -> Result<Vec<PassVm>, DriverError> {
-        let instances = self.describe_by_tags(RoleScope::Pass, ROLE_PASS, &[]).await?;
+        let instances = self.describe_by_tags(RoleScope::Pass, ROLE_PASS, LIVE_STATES).await?;
         Ok(instances.into_iter().filter_map(pass_vm).collect())
     }
 
