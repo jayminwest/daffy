@@ -24,12 +24,11 @@ use crate::features::dashboard::Dash;
 use crate::features::dashboard::post::is_local;
 use crate::features::dashboard::ui::Html;
 use crate::features::dashboard::ui::block;
-use crate::features::dashboard::ui::chat::{self as ui_chat, ComposerView, LinkView};
+use crate::features::dashboard::ui::chat::{self as ui_chat, ComposerView, LinkView, PageView};
 use crate::features::dashboard::ui::control::{self, Button, Input};
 use crate::features::dashboard::ui::fields::{self, Form};
 use crate::features::dashboard::ui::limits;
 use crate::features::dashboard::ui::notice::{self, Line, Look, para};
-use crate::html::escape;
 
 /// The composer's kept `msg_id`, text and uploaded blob hashes of a
 /// refused post, so a retry posts the same message once (O22).
@@ -116,19 +115,11 @@ pub(super) async fn dm_main(
     let read = format!("{path}/read");
     let agents = [name.clone()];
     let items = items(&messages, &metas, &agents, &path, false, |_| None);
-    let head = format!(
-        "<div class=\"chat-head-id\">\
-         <span class=\"chat-nav-av lg\" data-hue=\"{}\">{}</span>\
-         <div><h1 class=\"chat-head-title\">{}</h1>\
-         <span class=\"chat-head-sub\">Direct message</span></div></div>",
-        ui_chat::sender_hue(slug),
-        escape(&ui_chat::initials(slug)),
-        escape(slug),
-    );
+    let head = ui_chat::dm_head(slug);
     let page = Conv {
         dir: &dir,
         active_label: slug,
-        head_html: head,
+        header: head,
         action: &path,
         blob: &blob,
         read: &read,
@@ -214,18 +205,11 @@ pub(super) async fn room_main(
         1 => format!("1 member ({})", members[0].as_str()),
         n => format!("{n} members"),
     };
-    let head = format!(
-        "<div class=\"chat-head-id\">\
-         <span class=\"chat-head-hash\">#</span>\
-         <div><h1 class=\"chat-head-title\">{}</h1>\
-         <span class=\"chat-head-sub\">{}</span></div></div>",
-        escape(slug),
-        escape(&sub),
-    );
+    let head = ui_chat::room_head(slug, &sub);
     let page = Conv {
         dir: &dir,
         active_label: &format!("#{slug}"),
-        head_html: head,
+        header: head,
         action: &path,
         blob: &blob,
         read: &read,
@@ -302,18 +286,11 @@ pub(super) async fn thread_main(
     let blob = format!("{room_path}/blob");
     let read = format!("{room_path}/read");
     let items = items(&messages, &metas, &members, &path, true, |_| None);
-    let head = format!(
-        "<div class=\"chat-head-id\">\
-         <a class=\"chat-back-link\" href=\"{room_path}\">&larr; #{}</a>\
-         <div><h1 class=\"chat-head-title\">Thread</h1>\
-         <span class=\"chat-head-sub\">Message #{top_id} in #{}</span></div></div>",
-        escape(slug),
-        escape(slug),
-    );
+    let head = ui_chat::thread_head(slug, &room_path, top_id);
     let page = Conv {
         dir: &dir,
         active_label: &format!("#{slug} · thread"),
-        head_html: head,
+        header: head,
         action: &path,
         blob: &blob,
         read: &read,
@@ -358,7 +335,7 @@ pub(super) async fn missing(
 struct Conv<'a> {
     dir: &'a Directory,
     active_label: &'a str,
-    head_html: String,
+    header: Html,
     action: &'a str,
     blob: &'a str,
     read: &'a str,
@@ -373,50 +350,43 @@ struct Conv<'a> {
 
 fn conversation_page(c: &Conv<'_>) -> String {
     let has_side = !c.side.as_str().is_empty();
-    let shell_cls = if has_side { "chat-shell has-side" } else { "chat-shell" };
     let nav = sidebar::render(c.dir, c.action, c.active_label);
-    let mut out = format!("<div class=\"{shell_cls}\">\n{}", nav.as_str());
-    out.push_str("<section class=\"chat-main\">\n<header class=\"chat-head\">");
-    out.push_str(&c.head_html);
-    if c.unread > 0 {
+    let unread_bar = (c.unread > 0).then(|| {
         let line = Line::new().text("Unread: ").markup(&ui_chat::badge(c.unread));
-        out.push_str("<div class=\"chat-head-actions\">");
-        out.push_str(para(None, Look::Gray, &line).as_str());
+        let mut bar = para(None, Look::Gray, &line);
         let button = Button::new("Mark read").submit().html();
         let controls = Input::hidden("through", c.newest).html().then(&button);
-        out.push_str(fields::post(Some("mark-read"), Form::Action, c.read, &controls).as_str());
-        out.push_str("</div>");
-    }
-    out.push_str("</header>\n");
-    if let Some((e, _)) = c.refused {
-        out.push_str("<div class=\"chat-error-banner\">");
-        out.push_str(notice::error(e).as_str());
-        out.push_str("</div>\n");
-    }
-    out.push_str(ui_chat::feed(c.newest, &c.empty_hint, &c.items).as_str());
-    out.push_str(ui_chat::read_marker(c.read, c.newest).as_str());
+        bar.push(&fields::post(Some("mark-read"), Form::Action, c.read, &controls));
+        bar
+    });
+    let error = c.refused.map(|(e, _)| notice::error(e));
+    let feed = ui_chat::feed(c.newest, &c.empty_hint, &c.items);
+    let read_marker = ui_chat::read_marker(c.read, c.newest);
     let (msg_id, text, hashes) = if let Some((_, k)) = c.refused {
         (k.msg_id.clone(), k.text.clone(), k.blobs.clone())
     } else {
         (super::msg_id(), String::new(), Vec::new())
     };
-    let composer = ComposerView {
+    let composer = ui_chat::composer(&ComposerView {
         action: c.action.to_owned(),
         blob: c.blob.to_owned(),
         msg_id,
         text,
         hashes,
         placeholder: c.placeholder.clone(),
-    };
-    out.push_str(ui_chat::composer(&composer).as_str());
-    out.push_str("</section>\n");
-    if has_side {
-        out.push_str("<aside class=\"chat-side\" aria-label=\"Room members\">");
-        out.push_str(c.side.as_str());
-        out.push_str("</aside>\n");
-    }
-    out.push_str("</div>\n");
-    out
+    });
+    ui_chat::conversation_page(&PageView {
+        has_side,
+        nav: &nav,
+        header: &c.header,
+        unread_bar: unread_bar.as_ref(),
+        error: error.as_ref(),
+        feed: &feed,
+        read_marker: &read_marker,
+        composer: &composer,
+        side: &c.side,
+    })
+    .into_string()
 }
 
 fn items(
@@ -451,7 +421,7 @@ fn members_pane(room: &RoomId, members: &[AgentName], agents: &[String]) -> Html
             let on = members.iter().any(|m| m.as_str() == name.as_str());
             checks.push(&control::labelled(name, Input::checkbox("members", name).checked(on)));
         }
-        controls.push(&ui_chat::wrap("chat-member-list", &checks));
+        controls.push(&ui_chat::member_list(&checks));
         controls.push(&Button::new("Save members").strong().submit().html());
         let action = format!("/chat/rooms/{}/members", room.as_str());
         pane.push(&fields::post(Some("room-members"), Form::Plain, &action, &controls));

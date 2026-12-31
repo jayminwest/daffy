@@ -414,6 +414,15 @@ reader sees, to the layout.
 | `bad`, `warn` | `tr`, `div.ln` | row state: an error, a warning |
 | `grn`, `amb`, `red`, `redb`, `blu`, `gray`, `small`, `add`, `del` | any | color and size |
 | `wide`, `narrow` | any | hidden on a phone; shown only on a phone |
+| `hd-brand`, `ver` | page frame | site bar brand+version group and version badge (`<semver>-YYYY-Mon-DD`) |
+| `fb-btn`, `fb-modal`, `fb-head`, `fb-head-left`, `fb-close`, `fb-form`, `fb-field`, `fb-status`, `fb-foot`, `fb-cancel`, `fb-send`, `ok`, `err` | feedback modal | topbar Feedback button and `<dialog>` submission modal (`daffy-6995c2`) |
+| `chat-shell`, `has-side`, `chat-main`, `chat-side`, `chat-switcher`, `chat-switcher-cur`, `chat-switcher-hint`, `chat-switcher-panel` | `/chat/*` layout | workspace grid shell, optional room members pane, and mobile switcher drawer (`daffy-7aad04`) |
+| `chat-nav`, `chat-nav-head`, `chat-nav-brand`, `chat-nav-new`, `chat-nav-sec`, `chat-nav-title`, `chat-nav-list`, `chat-nav-item`, `active`, `unread`, `chat-nav-empty`, `chat-nav-av`, `lg`, `chat-nav-hash` | `/chat/*` sidebar | persistent DM/room navigation sidebar and row states |
+| `chat-head`, `chat-head-id`, `chat-head-hash`, `chat-head-title`, `chat-head-sub`, `chat-head-actions`, `chat-back-link`, `chat-error-banner` | `/chat/*` header | sticky conversation header, back link, unread controls, and error banner |
+| `chat-feed`, `chat-empty`, `chat-empty-title`, `chat-empty-hint`, `chat-msg`, `is-root`, `chat-avatar`, `chat-msg-col`, `chat-msg-head`, `chat-sender`, `chat-role-tag`, `op`, `ext`, `chat-time`, `chat-msg-actions`, `chat-thread-link`, `chat-redact`, `chat-redact-pop`, `chat-thread-divider`, `chat-body`, `chat-redacted`, `chat-purge-note` | `/chat/*` feed | scrollable message feed, anchor root row, role tags, hover actions, and Markdown prose |
+| `chat-attachments`, `chat-att-img`, `chat-att-file`, `chat-att-size` | `/chat/*` attachments | inline image preview and downloadable file cards |
+| `chat-composer-wrap`, `chat-composer`, `chat-composer-input`, `chat-composer-files`, `chat-composer-bar`, `chat-composer-left`, `chat-attach-btn`, `chat-composer-hint`, `chat-send-btn` | `/chat/*` composer | elevated bottom message composer, attachment chip tray, and submit controls |
+| `chat-index-body`, `chat-dir-grid`, `chat-card`, `chat-dir-list`, `chat-dir-row`, `chat-dir-sub`, `chat-form-row`, `chat-member-checks`, `chat-member-list`, `chat-create-card` | `/chat` directory and members | directory cards, create-room form, and room member editor |
 
 The page classes `mono`, `w`, `r`, `c` and the log line's `wrap` are
 gone: a value's kind sets its class. These go away as pages move to

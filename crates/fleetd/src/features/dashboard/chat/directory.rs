@@ -6,93 +6,33 @@ use daffy_core::fleet::AgentName;
 use super::sidebar::{self, Directory};
 use crate::features::dashboard::ui::Html;
 use crate::features::dashboard::ui::block;
-use crate::features::dashboard::ui::chat as ui_chat;
+use crate::features::dashboard::ui::chat::{self as ui_chat, DirDmView, DirRoomView};
 use crate::features::dashboard::ui::control::{self, Button, Input};
 use crate::features::dashboard::ui::fields::{self, Form};
 use crate::features::dashboard::ui::limits;
-use crate::features::dashboard::ui::notice::{Line, Look, para};
-use crate::html::escape;
 
 /// Renders the `/chat` directory `<main>`.
 pub(super) fn render(agents: &[String], dir: &Directory) -> String {
     let nav = sidebar::render(dir, "/chat", "All conversations");
-    let mut main = String::from("<div class=\"chat-shell\">\n");
-    main.push_str(nav.as_str());
-    main.push_str("<section class=\"chat-main chat-index\">\n");
-    main.push_str(
-        "<header class=\"chat-head\"><div class=\"chat-head-id\">\
-         <div><h1 class=\"chat-head-title\">Chat</h1>\
-         <span class=\"chat-head-sub\">Direct messages and multi-agent rooms</span>\
-         </div></div></header>\n<div class=\"chat-index-body\">\n\
-         <div class=\"chat-dir-grid\">\n",
-    );
-    main.push_str(&dm_card(dir));
-    main.push_str(&rooms_card(dir));
-    main.push_str("</div>\n");
-    let form = create_room_form(agents);
-    if !form.as_str().is_empty() {
-        main.push_str("<section class=\"chat-card chat-create-card\">\n");
-        main.push_str(form.as_str());
-        main.push_str("</section>\n");
-    }
-    main.push_str("</div>\n</section>\n</div>\n");
-    main
-}
-
-fn dm_card(dir: &Directory) -> String {
-    let mut out = String::from("<section class=\"chat-card\">\n<h2>Direct messages</h2>\n");
-    if dir.dms.is_empty() {
-        out.push_str(para(None, Look::Gray, &Line::new().text("No agents.")).as_str());
-    } else {
-        out.push_str("<ul id=\"dms\" class=\"chat-dir-list\">\n");
-        for (agent, unread) in &dir.dms {
-            let slug = agent.as_str();
-            let badge = if *unread > 0 {
-                format!(" {}", ui_chat::badge(*unread).as_str())
-            } else {
-                String::new()
-            };
-            out.push_str(&format!(
-                "<li class=\"chat-dir-row\"><span class=\"chat-nav-av\" data-hue=\"{}\">{}</span>\
-                 <a href=\"/chat/dm/{slug}\">{slug}</a>{badge}</li>\n",
-                ui_chat::sender_hue(slug),
-                escape(&ui_chat::initials(slug)),
-            ));
-        }
-        out.push_str("</ul>\n");
-    }
-    out.push_str("</section>\n");
-    out
-}
-
-fn rooms_card(dir: &Directory) -> String {
-    let mut out = String::from("<section class=\"chat-card\">\n<h2>Rooms</h2>\n");
-    if dir.rooms.is_empty() {
-        out.push_str(para(None, Look::Gray, &Line::new().text("No rooms yet.")).as_str());
-    } else {
-        out.push_str("<ul id=\"rooms\" class=\"chat-dir-list\">\n");
-        for (room, members, unread) in &dir.rooms {
-            let slug = room.as_str();
+    let dms: Vec<DirDmView> = dir
+        .dms
+        .iter()
+        .map(|(a, unread)| DirDmView { slug: a.as_str().to_owned(), unread: *unread })
+        .collect();
+    let rooms: Vec<DirRoomView> = dir
+        .rooms
+        .iter()
+        .map(|(room, members, unread)| {
             let names: Vec<&str> = members.iter().map(AgentName::as_str).collect();
-            let sub = if names.is_empty() {
-                String::new()
-            } else {
-                format!(" <span class=\"chat-dir-sub\">({})</span>", escape(&names.join(", ")))
-            };
-            let badge = if *unread > 0 {
-                format!(" {}", ui_chat::badge(*unread).as_str())
-            } else {
-                String::new()
-            };
-            out.push_str(&format!(
-                "<li class=\"chat-dir-row\"><span class=\"chat-nav-hash\">#</span>\
-                 <a href=\"/chat/rooms/{slug}\">#{slug}</a>{sub}{badge}</li>\n",
-            ));
-        }
-        out.push_str("</ul>\n");
-    }
-    out.push_str("</section>\n");
-    out
+            DirRoomView {
+                slug: room.as_str().to_owned(),
+                members: names.join(", "),
+                unread: *unread,
+            }
+        })
+        .collect();
+    let form = create_room_form(agents);
+    ui_chat::directory_page(&nav, &dms, &rooms, &form).into_string()
 }
 
 /// The create-room form: slug, member checkboxes, Create.
@@ -105,14 +45,13 @@ fn create_room_form(agents: &[String]) -> Html {
     body.push(&block::h2("Create a room"));
     let mut controls = Html::default();
     let name_field = control::labelled("Name", Input::text("slug").size(24).required());
-    controls.push(&ui_chat::wrap("chat-form-row", &name_field));
+    controls.push(&ui_chat::form_row(&name_field));
     let mut checks = Html::default();
     for name in agents {
         checks.push(&control::labelled(name, Input::checkbox("members", name)));
     }
-    controls.push(&ui_chat::wrap("chat-member-checks", &checks));
-    let submit = Button::new("Create room").strong().submit().html();
-    controls.push(&ui_chat::wrap("chat-form-actions", &submit));
+    controls.push(&ui_chat::member_checks(&checks));
+    controls.push(&Button::new("Create room").strong().submit().html());
     body.push(&fields::post(Some("new-room"), Form::Plain, "/chat/rooms", &controls));
     body
 }

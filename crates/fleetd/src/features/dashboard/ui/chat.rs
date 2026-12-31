@@ -115,10 +115,10 @@ pub(in crate::features::dashboard) struct NavItem {
     pub title: Option<String>,
 }
 
-/// Wraps `inner` in `<div class="{class}">...</div>\n`.
-pub(in crate::features::dashboard) fn wrap(class: &str, inner: &Html) -> Html {
-    Html(format!("<div class=\"{}\">{}</div>\n", escape(class), inner.as_str()))
-}
+pub(in crate::features::dashboard) use super::chat_shell::{
+    DirDmView, DirRoomView, PageView, conversation_page, directory_page, dm_head, form_row,
+    member_checks, member_list, room_head, thread_head,
+};
 
 /// Renders the desktop `<aside class="chat-nav">` and compact mobile
 /// `<details class="chat-switcher">` wrapping the same navigation rows.
