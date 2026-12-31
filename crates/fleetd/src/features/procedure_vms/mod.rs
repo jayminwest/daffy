@@ -24,6 +24,7 @@
 //! made and no sweep runs. The integrations a pass needs (`fleetd`) are
 //! attached to `tag:daffy-proc` once by the operator; no VM gets a token.
 
+mod aws;
 mod settings;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -31,6 +32,7 @@ use std::time::Duration;
 
 use daffy_core::control::ErrorBody;
 use daffy_core::fleet::Actor;
+use daffy_core::fleet::machines;
 use daffy_core::fleet::procedures;
 use daffy_core::fleet::supervision::{acks, alerts};
 use daffy_core::procedure::journal::RunId;
@@ -41,6 +43,7 @@ pub use settings::ProcSettings;
 
 use crate::exe_api::{ExeApi, ExecError};
 use crate::fleet::error_body;
+use crate::vm_driver::{Driver, DriverError, DriverKind};
 use crate::{Feature, Fleet, Parts, blocking, no_recover};
 
 pub const FEATURE: Feature = Feature { schema: passes::SCHEMA, recover: no_recover, mount };
@@ -102,6 +105,7 @@ pub struct Swept {
 pub struct ProcVms {
     fleet: Fleet,
     exe: ExeApi,
+    driver: Arc<Driver>,
     down: Arc<Down>,
 }
 
@@ -109,7 +113,12 @@ impl ProcVms {
     #[must_use]
     pub fn new(fleet: &Fleet) -> Self {
         let exe = ExeApi::named(&fleet.settings().proc.exe_proc_url, "daffy-exe-proc");
-        Self { fleet: fleet.clone(), exe, down: fleet.shared(Down::default) }
+        Self {
+            fleet: fleet.clone(),
+            exe,
+            driver: fleet.driver().clone(),
+            down: fleet.shared(Down::default),
+        }
     }
 
     fn settings(&self) -> &ProcSettings {
@@ -129,7 +138,10 @@ impl ProcVms {
             let hint = Some("set daffy.fleet.proc.enable and deploy".into());
             return Err(ErrorBody::new("disabled", "procedures are off on this fleet", hint));
         }
-        let auth = registry_auth(s)?;
+        let auth = match self.driver.as_ref() {
+            Driver::ExeDev(_) => registry_auth(s)?,
+            Driver::Aws(_) => None,
+        };
         let size = self.size(run).await?;
         let (fleet, fleet_vm, max) = (self.fleet.clone(), s.fleet_vm.clone(), s.max_vms);
         let pass = blocking(move || {
@@ -147,17 +159,23 @@ impl ProcVms {
         .await?;
         // A version saved under sizes the fleet no longer has fails as a
         // failed `new` would: the next pass, up to `max_passes`.
-        let made = match sized(s, &size).and_then(|size| {
-            vms::new_command(&NewVm {
-                name: &pass.vm,
-                image: &s.image,
-                build: &s.build,
-                registry_auth: auth.as_deref(),
-                size,
-            })
-        }) {
-            Ok(cmd) => self.call(&cmd).await.map(drop),
-            Err(e) => Err(e),
+        let made = match self.driver.as_ref() {
+            Driver::ExeDev(_) => match sized(s, &size).and_then(|size| {
+                vms::new_command(&NewVm {
+                    name: &pass.vm,
+                    image: &s.image,
+                    build: &s.build,
+                    registry_auth: auth.as_deref(),
+                    size,
+                })
+            }) {
+                Ok(cmd) => self.call(&cmd).await.map(drop),
+                Err(e) => Err(e),
+            },
+            Driver::Aws(_) => match sized(s, &size) {
+                Ok(_) => aws::launch(self, &pass, &size).await,
+                Err(e) => Err(e),
+            },
         };
         if made.is_ok() && !self.is_live(run, pass.pass).await? {
             // Cancelled (or otherwise ended) while `new` ran: the end's
@@ -169,14 +187,18 @@ impl ProcVms {
             // `new` may have made the VM before it failed (a cut answer):
             // finish removes it, or the sweep does.
             let _ = self.finish(run, pass.pass, End::VmFailed).await;
-            return Err(ErrorBody::new(
-                "vm_failed",
-                format!("exe.dev made no VM {} from {}:{}: {e}", pass.vm, s.image, s.build),
-                Some(
-                    "check that CI published the proc image of this build, and daffy-exe-proc"
-                        .into(),
+            let (message, hint) = match self.driver.kind() {
+                DriverKind::ExeDev => (
+                    format!("exe.dev made no VM {} from {}:{}: {e}", pass.vm, s.image, s.build),
+                    "check that CI published the proc image of this build, and daffy-exe-proc",
                 ),
-            ));
+                DriverKind::Aws => (
+                    format!("AWS made no pass VM {} from {}:{}: {e}", pass.vm, s.image, s.build),
+                    "check the AWS driver settings, the pass AMI, subnet and security \
+                     group, and the launcher role",
+                ),
+            };
+            return Err(ErrorBody::new("vm_failed", message, Some(hint.into())));
         }
         Ok(pass)
     }
@@ -247,9 +269,17 @@ impl ProcVms {
     /// DB failures.
     pub async fn finish(&self, run: RunId, pass: u32, how: End) -> Result<bool, ErrorBody> {
         let fleet = self.fleet.clone();
+        let revoke = matches!(self.driver.as_ref(), Driver::Aws(_));
+        let now = fleet.clock().now().as_millis().div_euclid(1000);
         let vm = blocking(move || {
             fleet
-                .write(|db| db.transaction(|tx| passes::end(tx, run, pass, how)))
+                .write(|db| {
+                    let vm = db.transaction(|tx| passes::end(tx, run, pass, how))?;
+                    if revoke && let Some(vm) = &vm {
+                        machines::revoke_machine(db, vm.as_str(), now)?;
+                    }
+                    Ok(vm)
+                })
                 .map_err(|e| error_body(&e))
         })
         .await?;
@@ -278,12 +308,23 @@ impl ProcVms {
             .map(|p| (p.run, p.pass))
             .collect();
         let down = |e: String| {
-            let hint =
-                "check the daffy-exe-proc integration on the fleet VM (exe.dev integrations)";
+            let hint = match self.driver.kind() {
+                DriverKind::ExeDev => {
+                    "check the daffy-exe-proc integration on the fleet VM (exe.dev integrations)"
+                }
+                DriverKind::Aws => {
+                    "check the fleet VM's AWS credentials, the launcher role and network"
+                }
+            };
             ErrorBody::new(EXE_PROC_DOWN, e, Some(hint.into()))
         };
-        let text = self.ls().await.map_err(down)?;
-        let listed = vms::listed(&text).map_err(down)?;
+        let listed = match self.driver.as_ref() {
+            Driver::ExeDev(_) => {
+                let text = self.ls().await.map_err(down)?;
+                vms::listed(&text).map_err(down)?
+            }
+            Driver::Aws(_) => self.ls_aws().await.map_err(down)?,
+        };
         // Read after `ls`: a pass started since has its row, so its new VM
         // is never removed.
         let live = self.live().await?.into_iter().map(|p| (p.run, p.pass)).collect();
@@ -346,14 +387,23 @@ impl ProcVms {
     /// `rm` of `vm`; on success its row says so and an orphan raises
     /// `proc_vm_orphan`. `Some(orphan)` when removed.
     async fn remove(&self, vm: &str, run: RunId, pass: u32) -> Result<Option<bool>, ErrorBody> {
-        if self.call(&vms::rm_command(vm)).await.is_err() {
+        let removed = match self.driver.as_ref() {
+            Driver::ExeDev(_) => self.call(&vms::rm_command(vm)).await.is_ok(),
+            Driver::Aws(_) => aws::terminate(self, vm).await.is_ok(),
+        };
+        if !removed {
             return Ok(None);
         }
         let (fleet, vm) = (self.fleet.clone(), vm.to_owned());
+        let revoke = matches!(self.driver.as_ref(), Driver::Aws(_));
+        let now = fleet.clock().now().as_millis().div_euclid(1000);
         blocking(move || {
             let orphan = fleet
                 .write(|db| {
                     let orphan = db.transaction(|tx| passes::removed(tx, &vm, run, pass))?;
+                    if revoke {
+                        machines::revoke_machine(db, &vm, now)?;
+                    }
                     if orphan {
                         let text = format!(
                             "fleetd removed {vm}, a run VM (tag daffy-proc) that no pass in fleet.db named: a lost fleet.db, or a VM made by hand"
@@ -380,6 +430,18 @@ impl ProcVms {
         answer.map_err(|e| e.to_string())
     }
 
+    /// A driver call, counting the outage as [`ProcVms::call`] does: an
+    /// outage raises `exe_proc_down`; a call that ran and failed does not.
+    async fn driver_call<T>(&self, answer: Result<T, DriverError>) -> Result<T, String> {
+        let outage = matches!(&answer, Err(e) if e.is_outage());
+        if outage {
+            self.failed().await;
+        } else {
+            self.answered().await;
+        }
+        answer.map_err(|e| e.to_string())
+    }
+
     /// `ls --json`, tried again while it fails and this outage's alert is
     /// not raised: the first sweep of a start can come before the fleet
     /// VM's network or its integration is up.
@@ -390,6 +452,19 @@ impl ProcVms {
                 return answer;
             }
             answer = self.call("ls --json").await;
+        }
+        answer
+    }
+
+    /// `list_passes` for the AWS driver, tried again while it fails and
+    /// this outage's alert is not raised, as [`ProcVms::ls`] does.
+    async fn ls_aws(&self) -> Result<Vec<vms::Listed>, String> {
+        let mut answer = aws::list(self).await;
+        for _ in 1..LS_ATTEMPTS {
+            if answer.is_ok() || self.raised() || !self.pause().await {
+                return answer;
+            }
+            answer = aws::list(self).await;
         }
         answer
     }

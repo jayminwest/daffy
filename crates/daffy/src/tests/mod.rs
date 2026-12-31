@@ -10,6 +10,7 @@ mod files;
 mod fleet;
 mod git;
 mod github;
+mod machine;
 mod proc;
 mod replica;
 mod tools;

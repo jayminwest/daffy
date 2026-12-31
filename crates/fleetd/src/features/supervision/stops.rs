@@ -13,6 +13,7 @@
 
 use daffy_core::control::ErrorBody;
 use daffy_core::fleet::supervision::{self as sup, SupError};
+use daffy_core::fleet::vm_driver::UnitAction;
 use daffy_core::fleet::{Actor, AgentName};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -21,6 +22,7 @@ use super::{Sup, watch};
 use crate::blocking;
 use crate::exe_api::{ExecError, SUDO, SW};
 use crate::fleet::error_body;
+use crate::vm_driver::{Driver, DriverKind, VmDriver as _};
 
 /// The units of `agent`'s children (`agentd/vm.md`, "Units"): a kill stops
 /// them with agentd (A13). A start starts agentd only, which starts its
@@ -138,29 +140,54 @@ pub(crate) async fn start(
 }
 
 /// Why `systemctl` on the agent VM failed.
-struct Failed(ExecError);
+struct Failed {
+    error: String,
+    outage: bool,
+    kind: DriverKind,
+}
 
 impl std::fmt::Display for Failed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
+        f.write_str(&self.error)
     }
 }
 
 impl Failed {
+    fn from_exe_dev(e: &ExecError) -> Self {
+        let outage = matches!(e, ExecError::Api(_));
+        Self { error: e.to_string(), outage, kind: DriverKind::ExeDev }
+    }
+
     fn body(&self, error: String, hint: String) -> ErrorBody {
-        match &self.0 {
-            ExecError::Api(_) => ErrorBody::new(
-                watch::EXE_API_DOWN,
-                error,
-                Some(format!("check the daffy-exe-api integration on the fleet VM; {hint}")),
-            ),
-            ExecError::Exit { .. } => ErrorBody::new("error", error, Some(hint)),
+        if self.outage {
+            let hint = match self.kind {
+                DriverKind::ExeDev => {
+                    format!("check the daffy-exe-api integration on the fleet VM; {hint}")
+                }
+                DriverKind::Aws => {
+                    format!("check the fleet VM's AWS credentials, IAM role and network; {hint}")
+                }
+            };
+            ErrorBody::new(watch::EXE_API_DOWN, error, Some(hint))
+        } else {
+            ErrorBody::new("error", error, Some(hint))
         }
     }
 }
 
 async fn exec(s: &Sup, agent: &AgentName, verb: &str) -> Result<(), Failed> {
-    let answer = s.exe.exec(&systemctl(agent.as_str(), verb)).await;
-    watch::exe_api(s, !matches!(answer, Err(ExecError::Api(_)))).await;
-    answer.map(drop).map_err(Failed)
+    match s.driver.as_ref() {
+        Driver::ExeDev(_) => {
+            let answer = s.exe.exec(&systemctl(agent.as_str(), verb)).await;
+            watch::exe_api(s, !matches!(answer, Err(ExecError::Api(_)))).await;
+            answer.map(drop).map_err(|e| Failed::from_exe_dev(&e))
+        }
+        Driver::Aws(_) => {
+            let action = if verb == "stop" { UnitAction::Stop } else { UnitAction::Start };
+            let answer = s.driver.unit_action(agent.as_str(), "agentd", action).await;
+            let outage = matches!(&answer, Err(e) if e.is_outage());
+            watch::exe_api(s, !outage).await;
+            answer.map_err(|e| Failed { error: e.to_string(), outage, kind: DriverKind::Aws })
+        }
+    }
 }

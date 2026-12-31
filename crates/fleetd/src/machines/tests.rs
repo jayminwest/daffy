@@ -287,7 +287,8 @@ async fn world() -> World {
     let mut db = FleetDb::open(&dir.path().join(DB), Arc::clone(&clock)).unwrap();
     db.migrate(&[machines::SCHEMA]).unwrap();
     let data = dir.path().to_owned();
-    let fleet = Fleet::new(db, clock, data, Arc::new(Settings::new("https://fleet.example")));
+    let fleet =
+        Fleet::new(db, clock, data, Arc::new(Settings::new("https://fleet.example"))).unwrap();
     let state = MachineAuthState {
         fleet: fleet.clone(),
         skew_seconds: DEFAULT_SKEW_SECONDS,

@@ -39,6 +39,7 @@ mod self_hosted_auth;
 pub(crate) mod socket;
 mod start;
 mod supervision;
+mod vm_driver;
 
 use std::path::Path;
 use std::sync::Arc;

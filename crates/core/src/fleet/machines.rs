@@ -157,7 +157,9 @@ impl MachineKind {
         }
     }
 
-    fn parse(s: &str) -> Option<Self> {
+    /// The kind named `s` (`agent` or `pass`), if it is one.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "agent" => Some(Self::Agent),
             "pass" => Some(Self::Pass),
@@ -190,7 +192,10 @@ impl MachineStanding {
         }
     }
 
-    fn parse(s: &str) -> Option<Self> {
+    /// The standing named `s` (`invited`, `enrolled` or `revoked`), if it
+    /// is one.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "invited" => Some(Self::Invited),
             "enrolled" => Some(Self::Enrolled),
@@ -425,6 +430,23 @@ fn public_key_of(s: &str) -> Option<[u8; 32]> {
 /// values.
 pub fn get_machine(db: &FleetDb, name: &str) -> Result<Option<MachineRecord>> {
     select_row(db.db(), name)
+}
+
+/// Every machine of the registry, ordered by `name`, each without its join
+/// token hash: the rows of `machine_ls`.
+///
+/// # Errors
+///
+/// SQLite failures; a stored `kind` or `standing` that is neither of its
+/// values.
+pub fn list_machines(db: &FleetDb) -> Result<Vec<MachineRecord>> {
+    let mut stmt = db.db().prepare(&format!("{SELECT} ORDER BY name ASC"))?;
+    let mut rows =
+        stmt.query_map([], decode_row)?.collect::<rusqlite::Result<Vec<MachineRecord>>>()?;
+    for m in &mut rows {
+        m.join_hash = None;
+    }
+    Ok(rows)
 }
 
 /// Invites `name` with a one-time `join_token` that expires at `expires_at`

@@ -192,6 +192,8 @@ struct Cli {
     proxy: proxy_auth::Args,
     #[command(flatten)]
     proc: features::procedure_vms::ProcArgs,
+    #[command(flatten)]
+    vm: vm_driver::settings::VmDriverArgs,
 }
 
 /// `gateway.backend_hosts`' default.
@@ -331,6 +333,8 @@ pub struct Settings {
     pub proxy: proxy_auth::Config,
     /// `daffy.fleet.proc.*`: the run VMs (`fleetd/procedures.md`, "Run VMs").
     pub proc: features::procedure_vms::ProcSettings,
+    /// The VM driver (`--vm-driver`): `exe-dev` by default, or `aws`.
+    pub vm_driver: vm_driver::settings::VmDriverSettings,
 }
 
 impl Settings {
@@ -372,6 +376,7 @@ impl Settings {
             edge_enforce: false,
             proxy: proxy_auth::Config::default(),
             proc: features::procedure_vms::ProcSettings::default(),
+            vm_driver: vm_driver::settings::VmDriverSettings::default(),
         }
     }
 }
@@ -531,6 +536,7 @@ fn settings(cli: &Cli, host: impl FnOnce() -> Result<String, String>) -> Result<
         proxy: cli.proxy.config(cli.listen, credentials.as_deref())?,
         fleet_tools_max_rows: cli.fleet_tools_max_rows,
         proc: cli.proc.settings(credentials.as_deref(), host_name)?,
+        vm_driver: cli.vm.settings()?,
         ..Settings::new(public_url)
     })
 }

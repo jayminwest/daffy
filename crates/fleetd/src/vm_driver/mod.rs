@@ -8,6 +8,7 @@ pub mod aws;
 pub mod aws_sigv4;
 pub mod aws_xml;
 pub mod exe_dev;
+pub mod settings;
 
 use std::fmt;
 use std::future::Future;
@@ -67,6 +68,20 @@ impl fmt::Display for DriverError {
 }
 
 impl std::error::Error for DriverError {}
+
+impl DriverError {
+    /// Whether the provider could not answer or refused the call: an outage
+    /// (`exe_api_down` or `exe_proc_down`), unlike a command that ran and
+    /// failed or a missing agent.
+    #[must_use]
+    pub fn is_outage(&self) -> bool {
+        match self {
+            Self::Transport(_) | Self::Timeout(_) | Self::Parse(_) => true,
+            Self::Api { code, .. } => code != "AgentNotFound",
+            Self::Command { .. } | Self::Refused(_) | Self::Config(_) => false,
+        }
+    }
+}
 
 /// Which [`VmDriver`] implementation a [`Driver`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
