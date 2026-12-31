@@ -109,7 +109,7 @@ fn enroll_saves_a_0600_key_and_prints_no_secret() {
         &key_path.display().to_string(),
     ]);
     assert_eq!(code, exit::OK, "{out}{err}");
-    assert!(err.is_empty(), "{err}");
+    assert_eq!(err, "");
     assert!(out.contains("enrolled example-machine (agent)"), "{out}");
     assert!(out.contains(&key_path.display().to_string()), "{out}");
     assert!(!out.contains(JOIN_TOKEN), "{out}");
@@ -144,7 +144,7 @@ fn enroll_refusal_is_one_error_without_the_token() {
         &key_path.display().to_string(),
     ]);
     assert_eq!(code, exit::ERROR, "{out}{err}");
-    assert!(out.is_empty(), "{out}");
+    assert_eq!(out, "");
     assert!(err.contains("invalid_token"), "{err}");
     assert!(err.contains("join token is not valid for this machine"), "{err}");
     assert!(!err.contains(JOIN_TOKEN), "{err}");
@@ -227,7 +227,7 @@ fn pass_bootstrap_enrolls_saves_the_key_and_removes_user_data() {
         &key_path.display().to_string(),
     ]);
     assert_eq!(code, exit::OK, "{out}{err}");
-    assert!(err.is_empty(), "{err}");
+    assert_eq!(err, "");
     assert!(out.contains("enrolled example-machine (agent)"), "{out}");
     assert!(!out.contains(JOIN_TOKEN), "{out}");
     assert!(!user_data.exists(), "user_data is removed after enrollment");

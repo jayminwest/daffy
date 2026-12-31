@@ -218,7 +218,9 @@ in
         passSubnet = fleetOption (types.nullOr (types.strMatching "subnet-[A-Za-z0-9]+")) null
           "The VPC subnet id ephemeral pass VMs launch in (fleetd --aws-pass-subnet); required when vmDriver = \"aws\".";
         passSecurityGroups = fleetOption (types.listOf (types.strMatching "sg-[A-Za-z0-9]+")) [ ]
-          "The security group ids of ephemeral pass VMs (fleetd --aws-pass-sg, comma-separated); at least one is required when vmDriver = \"aws\".";
+          "The security group id of ephemeral pass VMs (fleetd --aws-pass-sg); exactly one is required when vmDriver = \"aws\".";
+        fleetdUrl = fleetOption (types.nullOr url) null
+          "The private :8081 base URL pass VMs reach fleetd at (fleetd --aws-fleetd-url); required when vmDriver = \"aws\".";
         passSizeMap = fleetOption (types.attrsOf (types.strMatching "[A-Za-z0-9.-]+")) { }
           "Logical pass size name to EC2 instance type, such as `small = \"t4g.small\"` (fleetd --aws-pass-size-map, comma-separated name=type); a size not here gets the driver's default pass instance type.";
       };
@@ -684,8 +686,12 @@ in
           message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.passSubnet";
         }
         {
-          assertion = fleet.vmDriver != "aws" || fleet.aws.passSecurityGroups != [ ];
-          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs at least one daffy.fleet.aws.passSecurityGroups entry";
+          assertion = fleet.vmDriver != "aws" || lib.length fleet.aws.passSecurityGroups == 1;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs exactly one daffy.fleet.aws.passSecurityGroups entry";
+        }
+        {
+          assertion = fleet.vmDriver != "aws" || fleet.aws.fleetdUrl != null;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.fleetdUrl";
         }
       ];
       # fleetd/supervision.md, "Process and files".
@@ -777,6 +783,8 @@ in
               ++ lib.optionals (fleet.aws.passSubnet != null) [ "--aws-pass-subnet" fleet.aws.passSubnet ]
               ++ lib.optionals (fleet.aws.passSecurityGroups != [ ])
                 [ "--aws-pass-sg" (lib.concatStringsSep "," fleet.aws.passSecurityGroups) ]
+              ++ lib.optionals (fleet.aws.fleetdUrl != null)
+                [ "--aws-fleetd-url" fleet.aws.fleetdUrl ]
               ++ lib.optionals (fleet.aws.passSizeMap != { })
                 [ "--aws-pass-size-map" (lib.concatStringsSep ","
                   (lib.mapAttrsToList (k: v: "${k}=${v}") fleet.aws.passSizeMap)) ]
