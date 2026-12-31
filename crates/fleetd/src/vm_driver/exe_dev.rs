@@ -55,11 +55,10 @@ impl VmDriver for ExeDevDriver {
     async fn list_agents(&self) -> Result<Vec<AgentVm>, DriverError> {
         let text = self.exe.exec("ls --json").await.map_err(exec_error)?;
         let vms_by_name = status::vms(&text).map_err(DriverError::Parse)?;
-        let prefix = format!("{}-", self.fleet);
         Ok(vms_by_name
             .into_iter()
-            .filter(|(name, _)| name.starts_with(&prefix))
             .filter(|(name, _)| vms::parse_name(&self.fleet, name).is_none())
+            .filter(|(name, _)| !is_any_pass_name(name))
             .map(|(name, state)| AgentVm { instance_id: name.clone(), name, state })
             .collect())
     }
@@ -158,6 +157,20 @@ impl VmDriver for ExeDevDriver {
         self.proc()?.exec(&vms::rm_command(name)).await.map_err(exec_error)?;
         Ok(())
     }
+}
+
+/// Whether `name` has any fleet's pass-VM shape (`<fleet>-r<digits>-pass<digits>`),
+/// so `list_agents` drops other fleets' pass VMs without hiding exe.dev agent
+/// VMs (which are named `<agent>`, not `<fleet>-<agent>`).
+fn is_any_pass_name(name: &str) -> bool {
+    let Some((prefix, pass)) = name.rsplit_once("-pass") else {
+        return false;
+    };
+    let Some((fleet, run)) = prefix.rsplit_once("-r") else {
+        return false;
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    !fleet.is_empty() && digits(run) && digits(pass)
 }
 
 /// A VM name safe for exe.dev's `ssh` and `rm`: non-empty ASCII letters,

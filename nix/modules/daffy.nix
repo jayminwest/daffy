@@ -13,10 +13,11 @@ let
   # The public trigger listener's address (--public-listen :8001): its own,
   # or fleet.listenAddress when null.
   publicListen = if fleet.publicListenAddress != null then fleet.publicListenAddress else fleet.listenAddress;
-  # The uids allowed to reach the cloud metadata addresses: on a pass VM
-  # (role proc) only root, for the pass bootstrap's IMDSv2 user_data read;
-  # on the agent role root and daffy (the integration proxy and git relay).
-  imdsUids = if cfg.role == "proc" then "0" else "{ 0, ${toString uids.daffy} }";
+  # The uids allowed to reach the cloud metadata addresses: on a self-hosted
+  # pass VM (role proc with machineKeyFile) only root, for the pass bootstrap's
+  # IMDSv2 user_data read; on exe.dev (agent and proc without machineKeyFile)
+  # root and daffy (the integration proxy and git relay).
+  imdsUids = if cfg.role == "proc" && cfg.machineKeyFile != null then "0" else "{ 0, ${toString uids.daffy} }";
   # agentd's own settings, which daffy-child@ has too (children.nix): a
   # subagent is a full agentd (agentd/vm.md, "Units").
   agentdUnit = import ../agentd-unit.nix { inherit pkgs cfg; };
@@ -632,12 +633,13 @@ in
       # address of the integration host, the EC2 IPv6 metadata address
       # (fd00:ec2::254), and IPv6 link-local (fe80::/10), where a metadata or
       # integration service could answer over IPv6.
-      # A pass VM (role proc) has no IAM profile and its only IMDS read is the
-      # pass bootstrap's user_data as root, so only uid 0 may reach the
-      # metadata addresses there (daffy and the tool user get reject). On the
-      # agent role root and daffy (the integration proxy and the git relay)
-      # may. The fleet role is not in this table: it keeps full IMDS access for
-      # IAM/STS credentials.
+      # A self-hosted pass VM (role proc with machineKeyFile) has no IAM
+      # profile and its only IMDS read is the pass bootstrap's user_data as
+      # root, so only uid 0 may reach the metadata addresses there (daffy and
+      # the tool user get reject). On exe.dev (agent, and proc without
+      # machineKeyFile) root and daffy (the integration proxy and the git
+      # relay) may. The fleet role is not in this table: it keeps full IMDS
+      # access for IAM/STS credentials.
       # The IPv6 reject matches only a socket of another uid (`!=`): a packet
       # the kernel sends itself, neighbor discovery to fe80::/10, has no
       # socket uid, so no skuid match, and passes.

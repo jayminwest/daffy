@@ -56,13 +56,7 @@ async fn exe_dev_terminate_pass_refuses_non_pass_names() {
     let exe = FakeExe::default();
     let url = serve_exe(&exe).await;
     let driver = ExeDevDriver::new(ExeApi::new(&url), FLEET).with_proc(ExeApi::new(&url));
-    let names = [
-        "daffy-researcher",
-        "example-fleet-agent-a",
-        "example-fleet-r42-pass1x",
-        "-F",
-        "-i",
-    ];
+    let names = ["agent-a", "example-fleet-agent-a", "example-fleet-r42-pass1x", "-F", "-i"];
     for name in names {
         let refused = driver.terminate_pass(name).await;
         assert!(matches!(refused, Err(DriverError::Refused(_))), "{name}: {refused:?}");
@@ -88,14 +82,14 @@ async fn exe_dev_refuses_option_like_names_for_ssh_and_rm() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn exe_dev_lists_only_this_fleets_agents_and_passes() {
+async fn exe_dev_lists_agents_without_pass_vms_and_scopes_passes() {
     let exe = FakeExe::default();
     *exe.listing.lock().unwrap() = LISTING.to_owned();
     let url = serve_exe(&exe).await;
     let driver = ExeDevDriver::new(ExeApi::new(&url), FLEET).with_proc(ExeApi::new(&url));
     let agents: Vec<String> =
         driver.list_agents().await.unwrap().into_iter().map(|vm| vm.name).collect();
-    assert_eq!(agents, ["example-fleet-agent-a", "example-fleet-stray"]);
+    assert_eq!(agents, ["example-fleet-agent-a", "example-fleet-stray", "other-fleet-agent-b"]);
     let passes: Vec<String> =
         driver.list_passes().await.unwrap().into_iter().map(|vm| vm.machine).collect();
     assert_eq!(passes, ["example-fleet-r42-pass1"]);

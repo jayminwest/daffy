@@ -32,11 +32,11 @@
 
   # Note: the daffy module's nftables table (role agent and proc, never
   # fleet) blocks non-root uids from the cloud metadata addresses
-  # (169.254.169.254 and fd00:ec2::254); on a proc (pass) VM only root (uid 0)
-  # may reach them, so the pass bootstrap can read IMDSv2 user_data while
-  # daffy and the tool user cannot. The fleet role keeps its IMDS access for
-  # IAM/STS credentials. Deployment-specific nftables rules stay out of this
-  # host-agnostic profile.
+  # (169.254.169.254 and fd00:ec2::254); on a self-hosted proc (pass) VM
+  # (machineKeyFile set) only root (uid 0) may reach them, so the pass
+  # bootstrap can read IMDSv2 user_data while daffy and the tool user cannot.
+  # The fleet role keeps its IMDS access for IAM/STS credentials.
+  # Deployment-specific nftables rules stay out of this host-agnostic profile.
 
   # Keep the clock in sync: Ed25519 signed requests fail on clock skew
   # (daffy-4f47ad; spec/fleetd/self-hosted.md, "Agent/Pass auth on :8081").
