@@ -24,7 +24,7 @@ use tokio::task::JoinSet;
 
 use crate::exit::{self, Exit};
 use crate::feature::{self, Feature};
-use crate::{BINARY, Fleet, Settings, edge, http, serve, socket};
+use crate::{BINARY, Fleet, Settings, edge, http, machines, serve, socket};
 
 /// What `start` needs.
 pub struct Options {
@@ -34,6 +34,8 @@ pub struct Options {
     pub listen: SocketAddr,
     /// The public port: the procedures' trigger URLs only.
     pub public_listen: SocketAddr,
+    /// Optional Ed25519 agent API listener (`:8081` on self-hosted fleets).
+    pub agent_listen: Option<SocketAddr>,
     /// The only uid the control socket answers (`exedev`).
     pub operator_uid: u32,
     pub clock: Arc<dyn Clock>,
@@ -47,8 +49,9 @@ pub struct Fleetd {
     fleet: Fleet,
     agent_addr: SocketAddr,
     public_addr: SocketAddr,
+    agent_api_addr: Option<SocketAddr>,
     socket: PathBuf,
-    /// The two ports' accept loops.
+    /// The HTTP ports' accept loops.
     http: JoinSet<()>,
     /// The socket and the features' tasks.
     tasks: JoinSet<()>,
@@ -66,6 +69,12 @@ impl Fleetd {
     #[must_use]
     pub fn public_addr(&self) -> SocketAddr {
         self.public_addr
+    }
+
+    /// The Ed25519 agent API listener's address, when `--agent-listen` was set.
+    #[must_use]
+    pub fn agent_api_addr(&self) -> Option<SocketAddr> {
+        self.agent_api_addr
     }
 
     /// The control socket.
@@ -101,6 +110,12 @@ impl Fleetd {
 ///
 /// The failed step's [`Exit`].
 pub async fn start(o: Options) -> Result<Fleetd, Exit> {
+    daffy_core::fleet::auth::proxy::validate_proxy_startup(
+        o.settings.proxy.operator_auth,
+        o.listen,
+        &o.settings.proxy.proxy_secrets,
+    )
+    .map_err(|msg| Exit::new(exit::USAGE, "step 1 (proxy auth)", msg, ""))?;
     let shown = o.data.display();
     if !o.data.is_dir() {
         return Err(Exit::new(
@@ -144,18 +159,32 @@ pub async fn start(o: Options) -> Result<Fleetd, Exit> {
     let agent = listen(o.listen).await?;
     let public = listen(o.public_listen).await?;
     let (agent_addr, public_addr) = (local(&agent)?, local(&public)?);
+    let agent_api = match o.agent_listen {
+        Some(addr) => Some(listen(addr).await?),
+        None => None,
+    };
+    let agent_api_addr = agent_api.as_ref().map(local).transpose()?;
 
     let mut tasks = JoinSet::new();
     let server = socket::Server::new(mounted.ops, o.operator_uid);
     tasks.spawn(socket::serve(unix, Arc::new(server)));
     let mut http = JoinSet::new();
+    if let Some(listener) = agent_api {
+        let state = machines::MachineAuthState {
+            fleet: fleet.clone(),
+            skew_seconds: fleet.settings().proxy.machine_skew_seconds,
+            max_body_bytes: fleet.settings().proxy.machine_max_body_bytes,
+        };
+        let router = http::agent_listener(mounted.agent.clone(), state);
+        http.spawn(serve::serve(listener, router, fleet.clone()));
+    }
     let private = http::private(mounted.agent, mounted.dashboard, &fleet);
     http.spawn(serve::serve(agent, private, fleet.clone()));
     http.spawn(serve::serve(public, http::public(mounted.public), fleet.clone()));
     for task in mounted.tasks {
         tasks.spawn(task);
     }
-    Ok(Fleetd { fleet, agent_addr, public_addr, socket, http, tasks, _lock: lock })
+    Ok(Fleetd { fleet, agent_addr, public_addr, agent_api_addr, socket, http, tasks, _lock: lock })
 }
 
 /// Step 2.

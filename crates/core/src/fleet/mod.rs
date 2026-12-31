@@ -20,6 +20,8 @@
 //! - [`supervision`]: the kill switch, holds, commands, status and alerts.
 //! - [`gateway`]: the tool gateway's backends, catalog, grants and calls.
 //! - [`git`]: the agents' repo grants and the record of their pushes.
+//! - [`machines`]: the machine registry and the Ed25519 `:8081` request
+//!   auth (`fleetd/self-hosted.md`).
 //! - [`FleetDb::transaction`]: a feature's tables and its `fleet_events`
 //!   rows commit together (invariant 1: the event before the effect).
 //!
@@ -37,6 +39,7 @@ mod events;
 pub mod gateway;
 pub mod git;
 pub mod inbound;
+pub mod machines;
 pub mod procedures;
 mod schema;
 pub mod supervision;

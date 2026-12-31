@@ -57,4 +57,5 @@ pub const FEATURES: &[Feature] = &[
     proc_runner::LOGS,
     proc_runner::schedule::FEATURE,
     proc_triggers::FEATURE,
+    crate::machines::FEATURE,
 ];

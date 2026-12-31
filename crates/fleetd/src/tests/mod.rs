@@ -35,6 +35,7 @@ mod procedure_vms;
 mod procedure_vms_down;
 mod procedures;
 pub(crate) mod run_fixture;
+mod self_hosted_auth;
 pub(crate) mod socket;
 mod start;
 mod supervision;
@@ -150,6 +151,7 @@ pub(crate) fn options(
         data: data.to_owned(),
         listen: "127.0.0.1:0".parse().unwrap(),
         public_listen: "127.0.0.1:0".parse().unwrap(),
+        agent_listen: None,
         operator_uid: nix::unistd::getuid().as_raw(),
         clock: clock.clone(),
         features,

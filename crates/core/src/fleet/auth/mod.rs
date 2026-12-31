@@ -38,6 +38,7 @@ use crate::procedure::vms::parse_name;
 
 pub mod edge;
 mod operators;
+pub mod proxy;
 
 pub use operators::{EntryError, OPERATORS_FILE, Operators, Role};
 
@@ -103,7 +104,8 @@ pub enum Caller {
     Anonymous,
 }
 
-/// The headers [`caller`] and [`allow`] read, each with all its values.
+/// The headers [`caller`], [`allow`] and [`proxy`] read, each with all its
+/// values.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Headers<'a> {
     pub source_vm: Vec<&'a [u8]>,
@@ -113,6 +115,12 @@ pub struct Headers<'a> {
     pub sec_fetch_site: Vec<&'a [u8]>,
     /// For the edge secret ([`edge`]): only on a request with a source VM.
     pub authorization: Vec<&'a [u8]>,
+    /// For proxy operator auth ([`proxy`]): `X-Daffy-Proxy-Secret`.
+    pub proxy_secret: Vec<&'a [u8]>,
+    /// For proxy operator auth ([`proxy`]): `X-Daffy-Operator-Id`.
+    pub operator_id: Vec<&'a [u8]>,
+    /// For proxy operator auth ([`proxy`]): `X-Daffy-Operator-Email`.
+    pub operator_email: Vec<&'a [u8]>,
 }
 
 impl<'a> Headers<'a> {
@@ -127,6 +135,9 @@ impl<'a> Headers<'a> {
                 ORIGIN => &mut h.origin,
                 SEC_FETCH_SITE => &mut h.sec_fetch_site,
                 edge::AUTHORIZATION => &mut h.authorization,
+                proxy::HEADER_SECRET => &mut h.proxy_secret,
+                proxy::HEADER_OPERATOR_ID => &mut h.operator_id,
+                proxy::HEADER_OPERATOR_EMAIL => &mut h.operator_email,
                 _ => continue,
             };
             list.push(value);

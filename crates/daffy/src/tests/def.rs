@@ -52,6 +52,7 @@ impl Fleet {
             data: dir.path().join("fleet"),
             listen: "127.0.0.1:0".parse().unwrap(),
             public_listen: "127.0.0.1:0".parse().unwrap(),
+            agent_listen: None,
             operator_uid: operator(std::fs::metadata(dir.path()).unwrap().uid()),
             clock: Arc::new(FakeClock::default()),
             features: fleetd::features::FEATURES,

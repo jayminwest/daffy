@@ -17,8 +17,10 @@ pub mod fleet;
 pub mod github_app;
 pub mod html;
 pub mod http;
+pub mod machines;
 pub mod model_key;
 pub mod notify;
+pub mod proxy_auth;
 mod serve;
 mod socket;
 pub mod start;
@@ -186,6 +188,8 @@ struct Cli {
     #[arg(long, value_name = "FILE")]
     edge_secret_previous: Option<PathBuf>,
     #[command(flatten)]
+    proxy: proxy_auth::Args,
+    #[command(flatten)]
     proc: features::procedure_vms::ProcArgs,
 }
 
@@ -322,6 +326,8 @@ pub struct Settings {
     /// `daffy.fleet.edgeSecret.enforce`: refuse a request with
     /// `X-Exedev-Source-Vm` and no right secret; `false` logs and answers.
     pub edge_enforce: bool,
+    /// Self-hosted listener and reverse-proxy operator auth settings.
+    pub proxy: proxy_auth::Config,
     /// `daffy.fleet.proc.*`: the run VMs (`fleetd/procedures.md`, "Run VMs").
     pub proc: features::procedure_vms::ProcSettings,
 }
@@ -363,6 +369,7 @@ impl Settings {
             github: None,
             edge_secrets: daffy_core::fleet::auth::edge::EdgeSecrets::default(),
             edge_enforce: false,
+            proxy: proxy_auth::Config::default(),
             proc: features::procedure_vms::ProcSettings::default(),
         }
     }
@@ -419,10 +426,12 @@ where
     };
     // Written once fleetd has started, so a failed start's error comes first.
     let note = edge::note(&settings.edge_secrets, settings.edge_enforce);
+    let proxy_note = proxy_auth::note(&settings.proxy.proxy_secrets);
     let options = Options {
         data: cli.data,
         listen: cli.listen,
         public_listen: cli.public_listen,
+        agent_listen: cli.proxy.agent_listen,
         operator_uid,
         clock: Arc::new(daffy_core::SystemClock),
         features: features::FEATURES,
@@ -437,6 +446,9 @@ where
             }
         };
         if let Some(note) = note {
+            let _ = writeln!(err, "{note}");
+        }
+        if let Some(note) = proxy_note {
             let _ = writeln!(err, "{note}");
         }
         let code = match stop_signal().await {
@@ -515,6 +527,7 @@ fn settings(cli: &Cli, host: impl FnOnce() -> Result<String, String>) -> Result<
             credentials.as_deref(),
         )),
         edge_enforce: cli.edge_secret_enforce,
+        proxy: cli.proxy.config(cli.listen, credentials.as_deref())?,
         fleet_tools_max_rows: cli.fleet_tools_max_rows,
         proc: cli.proc.settings(credentials.as_deref(), host_name)?,
         ..Settings::new(public_url)

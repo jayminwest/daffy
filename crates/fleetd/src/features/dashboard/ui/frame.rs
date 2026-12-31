@@ -18,6 +18,7 @@
 
 use std::fmt::Write as _;
 
+use daffy_core::fleet::auth::proxy::OperatorAuth;
 use daffy_core::timefmt::{self, Zone};
 
 use super::super::page::{CSS, Head, Nav, SCRIPT, VERSION_BADGE, query_value};
@@ -87,14 +88,25 @@ fn header(head: &Head<'_>, nav: Option<&Nav<'_>>) -> String {
     if let Some(user) = head.user {
         let who = if user.email.is_empty() { &user.id } else { &user.email };
         // A read-only operator is marked beside the name (`fleetd/auth.md`,
-        // "Writes"); it keeps the sign-out form.
+        // "Writes"); it keeps the sign-out form when one is configured.
         let role = if user.read_only { " (read-only)" } else { "" };
-        let _ = write!(
-            h,
-            " <span>{}{role} [<form method=\"post\" action=\"/__exe.dev/logout\">\
-             <button>sign out</button></form>]</span>",
-            escape(who)
-        );
+        let logout = match head.settings.proxy.operator_auth {
+            OperatorAuth::ExeDev => Some("/__exe.dev/logout"),
+            OperatorAuth::Proxy => {
+                head.settings.proxy.logout_url.as_deref().map(str::trim).filter(|s| !s.is_empty())
+            }
+        };
+        if let Some(action) = logout {
+            let _ = write!(
+                h,
+                " <span>{}{role} [<form method=\"post\" action=\"{}\">\
+                 <button>sign out</button></form>]</span>",
+                escape(who),
+                escape(action)
+            );
+        } else {
+            let _ = write!(h, " <span>{}{role}</span>", escape(who));
+        }
     }
     h.push_str("</span></header>\n");
     h
@@ -482,5 +494,43 @@ mod tests {
             "<nav id=\"m\" class=\"tabs\"><span class=\"tab cur\" aria-current=\"page\">Log</span>\
              <a class=\"tab\" href=\"/b\">Trigger<span id=\"c\" class=\"count\">2</span></a></nav>\n"
         );
+    }
+
+    #[test]
+    fn proxy_mode_omits_exe_dev_logout_or_uses_configured_logout_url() {
+        let user = User { id: "usr-op".into(), email: "op@x.y".into(), read_only: false };
+        let mut s = settings();
+        s.proxy.operator_auth = OperatorAuth::Proxy;
+        let head = Head { settings: &s, now: Timestamp(0), theme: Theme::Dark, user: Some(&user) };
+        let page = render(&head, None, "Fleet", "<p>hi</p>");
+        assert!(page.contains("<span>op@x.y</span></span></header>"), "{page}");
+        assert!(!page.contains("/__exe.dev/logout"), "{page}");
+        assert!(!page.contains("sign out"), "{page}");
+
+        let ro = User { id: "usr-ro".into(), email: String::new(), read_only: true };
+        let ro_head = Head { settings: &s, now: Timestamp(0), theme: Theme::Dark, user: Some(&ro) };
+        let ro_page = render(&ro_head, None, "Fleet", "<p>hi</p>");
+        assert!(ro_page.contains("<span>usr-ro (read-only)</span></span></header>"), "{ro_page}");
+        assert!(!ro_page.contains("sign out"), "{ro_page}");
+
+        s.proxy.logout_url = Some("   ".into());
+        let blank_head =
+            Head { settings: &s, now: Timestamp(0), theme: Theme::Dark, user: Some(&user) };
+        let blank_page = render(&blank_head, None, "Fleet", "<p>hi</p>");
+        assert!(!blank_page.contains("sign out"), "{blank_page}");
+
+        s.proxy.logout_url = Some(" https://sso.example/logout?a=1&b=2 ".into());
+        let url_head =
+            Head { settings: &s, now: Timestamp(0), theme: Theme::Dark, user: Some(&user) };
+        let url_page = render(&url_head, None, "Fleet", "<p>hi</p>");
+        assert!(
+            url_page.contains(
+                "<span>op@x.y [<form method=\"post\" \
+                 action=\"https://sso.example/logout?a=1&amp;b=2\">\
+                 <button>sign out</button></form>]</span>"
+            ),
+            "{url_page}"
+        );
+        assert!(!url_page.contains("/__exe.dev/logout"), "{url_page}");
     }
 }
