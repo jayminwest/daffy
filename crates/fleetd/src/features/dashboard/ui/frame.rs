@@ -413,18 +413,18 @@ mod tests {
             "{page}"
         );
         let nav = Nav { path: "/events", counts: None, chat: None };
-        let ro_page = render(&head, Some(&nav), "Events", "<p>hi</p>");
-        assert!(!ro_page.contains("feedback-open"), "{ro_page}");
-        assert!(!ro_page.contains("feedback-modal"), "{ro_page}");
-        assert_eq!(ro_page.matches("method=\"post\"").count(), 1, "{ro_page}");
+        let readonly_page = render(&head, Some(&nav), "Events", "<p>hi</p>");
+        assert!(!readonly_page.contains("feedback-open"), "{readonly_page}");
+        assert!(!readonly_page.contains("feedback-modal"), "{readonly_page}");
+        assert_eq!(readonly_page.matches("method=\"post\"").count(), 1, "{readonly_page}");
         let full = User { id: "usr-ro".into(), email: String::new(), read_only: false };
         let head = Head { settings: &s, now: Timestamp(0), theme: Theme::Dark, user: Some(&full) };
         let page = render(&head, None, "Fleet", "<p>hi</p>");
         assert!(page.contains("<span>usr-ro [<form"), "{page}");
         assert!(!page.contains("(read-only)"), "{page}");
-        let rw_page = render(&head, Some(&nav), "Events", "<p>hi</p>");
-        assert!(rw_page.contains("feedback-open"), "{rw_page}");
-        assert!(rw_page.contains("feedback-modal"), "{rw_page}");
+        let writable_page = render(&head, Some(&nav), "Events", "<p>hi</p>");
+        assert!(writable_page.contains("feedback-open"), "{writable_page}");
+        assert!(writable_page.contains("feedback-modal"), "{writable_page}");
     }
 
     #[test]
