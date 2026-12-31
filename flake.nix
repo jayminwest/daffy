@@ -123,6 +123,12 @@
     in
     {
       nixosModules.daffy = import ./nix/modules/daffy.nix;
+      # The host-agnostic self-hosted VM boot profile (nix/self-hosted.nix;
+      # spec/fleetd/self-hosted.md, "Supporting cutover changes" item 6):
+      # non-container boot, DHCP, firewall and timesyncd. Use it instead of
+      # nix/exe-dev.nix; the role configurations below stay on exe.dev until
+      # the cutover.
+      nixosModules.self-hosted = import ./nix/self-hosted.nix;
 
       nixosConfigurations.agent = role "agent";
       nixosConfigurations.fleet = role "fleet";
