@@ -11,6 +11,7 @@ pub mod definition;
 pub mod exit;
 pub mod files;
 pub mod init;
+pub mod machine_auth;
 pub mod plugin;
 pub mod proc;
 pub mod processes;

@@ -27,6 +27,7 @@ clap.workspace = true
 http-body.workspace = true
 nix = { workspace = true, features = ["hostname"] }
 reqwest = { workspace = true, features = ["form"] }
+ring.workspace = true
 rquickjs.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
