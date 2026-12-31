@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use agentd::agent::Model;
 use agentd::codemode::Launch;
+use agentd::machine_auth::cli::MachineArgs;
 use agentd::proc::call::{create, push_log, read_result};
 use agentd::proc::{AgentCall, Calls, Fleet as RunnerFleet, Http, Passed, pass};
 use agentd::startup::{Options, start};
@@ -217,11 +218,13 @@ impl Calls for InProcess {
                 disk: |_| Ok(daffy_core::log::DiskSpace { free: 1 << 40, total: 1 << 41 }),
                 subsession: Some(prepared),
                 watch_every: Some(agentd::agent::POLL),
+                machine: MachineArgs::default(),
+                signer: None,
             };
             let mut agent = start(options, &Handle::current()).unwrap_or_else(|e| panic!("{e:?}"));
             agent.run().await.unwrap();
         });
-        push_log(&self.base, &call, &dir)?;
+        push_log(&self.base, &call, &dir, None)?;
         read_result(&dir)
     }
 

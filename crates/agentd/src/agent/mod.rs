@@ -31,6 +31,7 @@ use crate::channels::cli::CliChannel;
 use crate::channels::web::WebChatChannel;
 use crate::definition::{self, Env, Source};
 use crate::files::Tracker;
+use crate::machine_auth::MachineSigner;
 
 pub use defined::{Defined, Effects, Model};
 pub(crate) use end::Sub;
@@ -84,6 +85,8 @@ pub struct Agent {
     pub(crate) env: Env,
     pub(crate) now: Defined,
     pub(crate) model: Model,
+    /// Signs fleetd `:8081` calls when `--machine-key` is set.
+    pub(crate) signer: Option<MachineSigner>,
     pub(crate) inbox: Inbox,
     pub(crate) outputs: Outputs,
     pub(crate) tracker: Arc<Tracker>,

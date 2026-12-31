@@ -110,6 +110,30 @@ impl HttpBody for Upload {
     }
 }
 
+/// Buffers git's request body up to `cap` bytes for signing: each frame
+/// counts into `count` and marks `moved`. `Ok(None)` when the body goes
+/// over `cap`; `Err` when the body itself fails.
+pub(super) async fn buffer(
+    mut body: Body,
+    count: &Counter,
+    cap: u64,
+    moved: &Progress,
+) -> Result<Option<Vec<u8>>, axum::Error> {
+    let mut out = Vec::new();
+    loop {
+        let next = std::future::poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await;
+        let Some(frame) = next else { return Ok(Some(out)) };
+        moved.frame();
+        let data = frame?.into_data().unwrap_or_default();
+        let len = bytes(data.len());
+        let sent = count.fetch_add(len, Ordering::Relaxed);
+        if sent.saturating_add(len) > cap {
+            return Ok(None);
+        }
+        out.extend_from_slice(&data);
+    }
+}
+
 /// The upstream's response body on its way to git. Dropping it (at the
 /// end, or when git closes the connection) drops the upstream request and
 /// writes the journal line. A frame that keeps the upstream silent for

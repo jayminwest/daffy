@@ -35,6 +35,8 @@ use serde_json::json;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
+use crate::machine_auth::{self, MachineSigner};
+
 const FIRST_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_mins(1);
 /// The time a poll may take past its `wait`.
@@ -104,6 +106,8 @@ pub(crate) struct Inbound {
     clock: Arc<dyn Clock>,
     alert: Alert,
     runtime: Handle,
+    /// Signs fleetd `:8081` calls when `--machine-key` is set.
+    signer: Option<MachineSigner>,
     handlers: RwLock<Vec<Arc<dyn Handler>>>,
     settings: RwLock<Timing>,
     task: Mutex<Option<JoinHandle<()>>>,
@@ -125,10 +129,23 @@ impl Inbound {
             clock,
             alert,
             runtime,
+            signer: None,
             handlers: RwLock::default(),
             settings: RwLock::new(Timing::of(def)),
             task: Mutex::default(),
         }
+    }
+
+    /// Sets the machine signer for fleetd's `:8081` plane.
+    #[must_use]
+    pub(crate) fn with_signer(mut self, signer: Option<MachineSigner>) -> Self {
+        self.signer = signer;
+        self
+    }
+
+    /// The machine signer for fleetd calls, when `--machine-key` is set.
+    pub(crate) fn signer(&self) -> Option<&MachineSigner> {
+        self.signer.as_ref()
     }
 
     /// The fleetd base URL; `None` when agentd has no `--fleetd`.
@@ -257,10 +274,10 @@ async fn run(d: Weak<Inbound>, fleetd: String, inbox: Arc<dyn InboxHandle>) {
 async fn poll(d: &Inbound, fleetd: &str, inbox: &Arc<dyn InboxHandle>) -> Result<(), String> {
     let wait = d.timing().wait;
     let url = format!("{fleetd}/v1/inbound?wait={}", wait.as_secs());
-    let res = d
-        .http
-        .get(url)
-        .timeout(wait + GRACE)
+    let req = d.http.get(url.as_str()).timeout(wait + GRACE);
+    let req = machine_auth::sign(d.signer.as_ref(), req, &reqwest::Method::GET, &url, b"")
+        .map_err(|e| e.to_string())?;
+    let res = req
         .send()
         .await
         .map_err(|e| format!("cannot reach fleetd: {}", e.without_url()))?;
@@ -314,10 +331,16 @@ async fn receive(inbox: &Arc<dyn InboxHandle>, item: InboxItem) -> Result<(), St
 async fn ack(d: &Inbound, fleetd: &str, ids: Vec<i64>) -> Result<(), String> {
     let url = format!("{fleetd}/v1/inbound/ack");
     let body = json!(Ack { ids }).to_string();
-    let res = d
-        .http
-        .post(url)
-        .header("content-type", "application/json")
+    let req = d.http.post(url.as_str()).header("content-type", "application/json");
+    let req = machine_auth::sign(
+        d.signer.as_ref(),
+        req,
+        &reqwest::Method::POST,
+        &url,
+        body.as_bytes(),
+    )
+    .map_err(|e| e.to_string())?;
+    let res = req
         .body(body)
         .send()
         .await

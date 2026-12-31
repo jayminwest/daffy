@@ -153,6 +153,7 @@ impl H {
             clock: clock.clone(),
             sleep: Arc::new(Nap(clock.clone())),
             stderr: Arc::new(move |l: &str| sink.lock().unwrap().push(l.to_owned())),
+            signer: None,
         };
         let gateway = Gateway::new(&url, rt.handle().clone(), parts);
         let settings = Settings {

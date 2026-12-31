@@ -21,6 +21,8 @@ use daffy_core::step::{CEILING, FIRST};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::machine_auth::{self, MachineSigner};
+
 /// One request waits at most this long; a request cut here is sent again.
 const TIMEOUT: Duration = Duration::from_mins(5);
 
@@ -117,6 +119,8 @@ pub struct Http {
     client: reqwest::Client,
     runtime: tokio::runtime::Runtime,
     backoff: Backoff,
+    /// Signs `:8081` requests when `--machine-key` is set.
+    signer: Option<MachineSigner>,
 }
 
 impl Http {
@@ -142,16 +146,42 @@ impl Http {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap_or_default();
-        Ok(Self { base: base.trim_end_matches('/').to_owned(), client: http, runtime, backoff })
+        Ok(Self {
+            base: base.trim_end_matches('/').to_owned(),
+            client: http,
+            runtime,
+            backoff,
+            signer: None,
+        })
+    }
+
+    /// Signs `:8081` requests with `signer` when set; `None` keeps them
+    /// unsigned.
+    #[must_use]
+    pub fn with_signer(mut self, signer: Option<MachineSigner>) -> Self {
+        self.signer = signer;
+        self
+    }
+
+    /// `req` with the five signed headers when a signer is configured.
+    fn signed(
+        &self,
+        req: reqwest::RequestBuilder,
+        method: &reqwest::Method,
+        url: &str,
+        body: &[u8],
+    ) -> Result<reqwest::RequestBuilder, Failure> {
+        machine_auth::sign(self.signer.as_ref(), req, method, url, body)
+            .map_err(|e| Failure::Refused(e.to_string()))
     }
 
     fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T, Failure> {
         let body = serde_json::to_vec(body).unwrap_or_default();
+        let url = format!("{}{path}", self.base);
         self.send(|| {
-            self.client
-                .post(format!("{}{path}", self.base))
-                .header("content-type", "application/json")
-                .body(body.clone())
+            let req = self.client.post(&url).header("content-type", "application/json");
+            let req = self.signed(req, &reqwest::Method::POST, &url, &body)?;
+            Ok(req.body(body.clone()))
         })
     }
 
@@ -159,12 +189,12 @@ impl Http {
     /// 5xx for `give_up` in a row.
     fn send<T: DeserializeOwned>(
         &self,
-        req: impl Fn() -> reqwest::RequestBuilder,
+        req: impl Fn() -> Result<reqwest::RequestBuilder, Failure>,
     ) -> Result<T, Failure> {
         let mut pause = self.backoff.first;
         let mut failing: Option<Instant> = None;
         loop {
-            match self.runtime.block_on(once(req())) {
+            match self.runtime.block_on(once(req()?)) {
                 Ok(out) => return out,
                 Err(Retry::Away) => failing = None,
                 Err(Retry::Failing(text)) => {
@@ -240,7 +270,11 @@ mod tests;
 
 impl Fleet for Http {
     fn run(&self) -> Result<RunInfo, Failure> {
-        self.send(|| self.client.get(format!("{}{RUN_PATH}", self.base)))
+        let url = format!("{}{RUN_PATH}", self.base);
+        self.send(|| {
+            let req = self.client.get(&url);
+            self.signed(req, &reqwest::Method::GET, &url, b"")
+        })
     }
 
     fn heartbeat(&self, runtime: &str) -> Result<(), Failure> {
@@ -269,15 +303,18 @@ impl Fleet for Http {
 
     fn execute(&self, run: u64, n: u32, call: &gateway::Call) -> Result<gateway::Answer, Failure> {
         let body = serde_json::to_vec(call).unwrap_or_default();
+        let url = format!("{}{CALL_PATH}", self.base);
         self.send(|| {
-            self.client
-                .post(format!("{}{CALL_PATH}", self.base))
+            let req = self
+                .client
+                .post(&url)
                 .header(AGENT, format!("run-{run}"))
                 .header(STEP, 0)
                 .header(ATTEMPT, 1)
                 .header(CALL, n)
-                .header("content-type", "application/json")
-                .body(body.clone())
+                .header("content-type", "application/json");
+            let req = self.signed(req, &reqwest::Method::POST, &url, &body)?;
+            Ok(req.body(body.clone()))
         })
     }
 }

@@ -2,6 +2,7 @@
 //! with a key (M0-M2), or through fleetd's model proxy with none (M3,
 //! `fleetd/model-proxy.md`).
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::{Instant, timeout, timeout_at};
@@ -9,8 +10,8 @@ use tokio::time::{Instant, timeout, timeout_at};
 use super::error::parse_retry_after;
 use super::sse::Joiner;
 use super::{
-    ApiKey, CallFuture, Provider, ProviderConfig, ProviderError, Request, Response, serialize,
-    upstream_matches,
+    ApiKey, CallFuture, Provider, ProviderConfig, ProviderError, Request, RequestSigner, Response,
+    serialize, upstream_matches,
 };
 use crate::proxy::{AGENT, ATTEMPT, REFUSED, STEP, UPSTREAM};
 use crate::{Seq, source_chain};
@@ -26,6 +27,9 @@ pub struct OpenRouter {
     /// `x-daffy-agent` through fleetd: the log's agent, a caller's path
     /// (M7). `None` sends none: fleetd takes the VM's agent.
     agent: Option<String>,
+    /// Signs every call through fleetd when `--machine-key` is set
+    /// (`fleetd/self-hosted.md`, "Agent/Pass auth on `:8081`").
+    signer: Option<Arc<dyn RequestSigner>>,
     http: reqwest::Client,
 }
 
@@ -42,7 +46,7 @@ impl OpenRouter {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| ProviderError::Transport(format!("cannot start the HTTP client: {e}")))?;
-        Ok(Self { cfg, key, agent: None, http })
+        Ok(Self { cfg, key, agent: None, signer: None, http })
     }
 
     /// The same client, whose calls through fleetd name `agent`, the
@@ -50,6 +54,14 @@ impl OpenRouter {
     #[must_use]
     pub fn for_agent(self, agent: &str) -> Self {
         Self { agent: Some(agent.to_owned()), ..self }
+    }
+
+    /// The same client, signing every call through fleetd with `signer`
+    /// (`fleetd/self-hosted.md`, "Agent/Pass auth on `:8081`").
+    #[must_use]
+    pub fn with_signer(mut self, signer: Arc<dyn RequestSigner>) -> Self {
+        self.signer = Some(signer);
+        self
     }
 
     /// The settings this client uses.
@@ -82,6 +94,10 @@ impl OpenRouter {
                 if let Some(agent) = agent { post.header(AGENT, agent) } else { post }
             }
         };
+        let post = match (&self.key, &self.signer) {
+            (None, Some(signer)) => sign_post(post, signer.as_ref(), &url, &body)?,
+            _ => post,
+        };
         let sent = post.body(body).send();
         let mut resp = within(deadline, idle, total, sent)
             .await?
@@ -108,6 +124,30 @@ impl OpenRouter {
         let response = read_stream(&mut chunks, idle, total, deadline).await?;
         check_upstream(pinned, response)
     }
+}
+
+/// `post` with the five signed headers of `signer` for `url` and `body`
+/// (`fleetd/self-hosted.md`, "Agent/Pass auth on `:8081`").
+fn sign_post(
+    mut post: reqwest::RequestBuilder,
+    signer: &dyn RequestSigner,
+    url: &str,
+    body: &[u8],
+) -> Result<reqwest::RequestBuilder, ProviderError> {
+    let parsed = reqwest::Url::parse(url)
+        .map_err(|e| ProviderError::Transport(format!("POST {url}: {e}")))?;
+    let mut path = parsed.path().to_owned();
+    if let Some(query) = parsed.query() {
+        path.push('?');
+        path.push_str(query);
+    }
+    let headers = signer
+        .sign("POST", &path, body)
+        .map_err(|e| ProviderError::Transport(format!("POST {url}: {e}")))?;
+    for (name, value) in headers {
+        post = post.header(name, value);
+    }
+    Ok(post)
 }
 
 impl Provider for OpenRouter {

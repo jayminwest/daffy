@@ -34,6 +34,8 @@ use serde_json::json;
 use crate::definition::{self, Env};
 use crate::exit::{self, Exit};
 use crate::init;
+use crate::machine_auth::MachineSigner;
+use crate::machine_auth::cli::MachineArgs;
 use crate::replication::Link;
 use crate::startup::DB;
 use crate::subsession::{Ending, Prepared, RESULT, atomic};
@@ -131,6 +133,10 @@ pub struct Processes {
     pub tool_user: Option<String>,
     /// `tool_user` as this process resolved it: who a call's tools run as.
     pub user: ToolUser,
+    /// `--machine-key` and `--machine-name` for each call's agentd.
+    pub machine: MachineArgs,
+    /// Signs the call's log push when `--machine-key` is set.
+    pub signer: Option<MachineSigner>,
     /// The kill harness: the failpoint of the first call this pass starts
     /// (`DAFFY_CALL_FAILPOINT`); no other call inherits the runner's.
     pub failpoint: Mutex<Option<String>>,
@@ -178,6 +184,7 @@ impl Calls for Processes {
         if let Some(user) = &self.tool_user {
             cmd.arg("--tool-user").arg(user);
         }
+        self.machine.apply(&mut cmd);
         cmd.env_remove(daffy_core::failpoint::VAR);
         if let Some(f) = self.failpoint.lock().unwrap_or_else(PoisonError::into_inner).take() {
             cmd.env(daffy_core::failpoint::VAR, f);
@@ -194,7 +201,7 @@ impl Calls for Processes {
             return Err(STOPPED.into());
         }
         if let Some(url) = &self.fleetd
-            && let Err(e) = push_log(url, call, &dir)
+            && let Err(e) = push_log(url, call, &dir, self.signer.as_ref())
         {
             stderr::sink()(&format!("agentd: proc: {e}"));
         }
@@ -231,7 +238,12 @@ impl Calls for Processes {
 ///
 /// The log does not read, or fleetd refuses or cannot be reached: the
 /// text names the call.
-pub fn push_log(fleetd: &str, call: &AgentCall, dir: &Path) -> Result<(), String> {
+pub fn push_log(
+    fleetd: &str,
+    call: &AgentCall,
+    dir: &Path,
+    signer: Option<&MachineSigner>,
+) -> Result<(), String> {
     let path = call.path();
     let fail = |e: String| format!("cannot push the log of {path} to fleetd: {e}");
     let Some(log) = children::log_of(dir).map_err(|e| fail(e.to_string()))? else {
@@ -241,7 +253,7 @@ pub fn push_log(fleetd: &str, call: &AgentCall, dir: &Path) -> Result<(), String
         .enable_all()
         .build()
         .map_err(|e| fail(e.to_string()))?;
-    rt.block_on(Link::new(fleetd).drain(&path, &log)).map_err(fail)
+    rt.block_on(Link::new(fleetd).with_signer(signer.cloned()).drain(&path, &log)).map_err(fail)
 }
 
 /// The environment variable that arms the first agent call of a pass in
