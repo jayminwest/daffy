@@ -143,7 +143,7 @@ async fn launch_pass_sends_a_stable_client_token() {
 async fn list_passes_asks_for_live_instance_states() {
     let aws = FakeAws::default();
     let driver = driver(&aws).await;
-    assert!(driver.list_passes().await.unwrap().is_empty());
+    assert_eq!(driver.list_passes().await.unwrap(), []);
     let request = aws.last("DescribeInstances");
     assert_eq!(param(&request.form, "Filter.3.Name"), Some("instance-state-name"));
     let states = ["pending", "running", "stopping", "stopped"];
