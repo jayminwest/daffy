@@ -12,6 +12,7 @@ dependencies = [
  "http-body",
  "nix",
  "reqwest",
+ "ring",
  "rquickjs",
  "rusqlite",
  "serde",
