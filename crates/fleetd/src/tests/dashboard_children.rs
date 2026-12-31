@@ -258,7 +258,8 @@ async fn the_children_page_shows_each_child_and_each_childs_page_its_steps() {
         assert!(page.contains("<a href=\"/agents/pm/children\">Children</a> &gt; "), "{page}");
         assert!(page.contains(&format!(" &gt; </span>{last} <span id=\"head-status\"")), "{page}");
         assert!(!page.contains("id=\"lost\""), "{child}\n{page}");
-        let main = &page[page.find("<main>").unwrap()..];
+        let start = page.find("<main>").unwrap();
+        let main = &page[start..start + page[start..].find("</main>").unwrap()];
         assert!(!main.contains("<form"), "the children pages have no form: {main}");
         assert!(main.contains("<dt>Upstream</dt>"), "{child}: its summary\n{main}");
         assert!(main.contains("Anthropic"), "{child}: the served upstream\n{main}");

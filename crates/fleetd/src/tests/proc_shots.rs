@@ -246,7 +246,8 @@ async fn an_agent_call_has_the_agents_context_model_and_tools_pages_read_only() 
     let (_, tools) = w.get("/runs/1/calls/c2-1/tools").await;
     assert!(tools.contains("Read only: an agent call has no form"), "{tools}");
     assert!(tools.contains("href=\"/runs/1\""), "{tools}");
-    let main = &tools[tools.find("<main>").unwrap()..];
+    let start = tools.find("<main>").unwrap();
+    let main = &tools[start..start + tools[start..].find("</main>").unwrap()];
     assert!(!main.contains("<form"), "no form: {tools}");
     let stream = reqwest::Client::new()
         .get(format!("http://{}/runs/1/calls/c2-1/model/stream", w.fleetd.agent_addr()))
