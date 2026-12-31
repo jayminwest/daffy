@@ -5,7 +5,7 @@
 # the release (the same files, fetched another way). --reboot then reboots
 # the VM, once its running subsessions end or after subsession_wait
 # seconds, whichever is first (A20). Set by Nix above: role, repo, bin,
-# subsession_wait.
+# subsession_wait, releases_api.
 usage() {
   echo "usage: daffy-deploy <sha12> [--from <dir>] [--reboot]" >&2
   exit 2
@@ -48,13 +48,15 @@ if [ -n "$from" ]; then
     exit 1
   }
 else
-  # The GitHub API through the daffy-builds integration, which adds the
-  # token. gh would fetch an asset from api.github.com itself (404 for a
-  # private repo), so the assets come by id through the integration too.
-  api="https://github.int.exe.xyz/api/v3/repos/$repo"
-  if ! release=$(curl -sS --fail-with-body --max-time 60 "$api/releases/tags/$tag"); then
+  # Releases come straight from public GitHub Releases over HTTPS by default
+  # (api.github.com); daffy.deploy.releasesApi overrides the base for a proxy
+  # or private mirror (such as an integration's /api/v3/repos). Assets are
+  # fetched by id with Accept: application/octet-stream, which works on both:
+  # api.github.com redirects to the asset's storage, a proxy answers directly.
+  api="${releases_api:-https://api.github.com/repos}/$repo"
+  if ! release=$(curl -sS --fail-with-body --max-time 60 -H 'User-Agent: daffy-deploy' "$api/releases/tags/$tag"); then
     echo "daffy-deploy: cannot find release $tag of $repo: $(head -c 300 <<<"$release")" >&2
-    kept=$(curl -sS --fail --max-time 60 "$api/releases?per_page=100" 2>/dev/null \
+    kept=$(curl -sS --fail --max-time 60 -H 'User-Agent: daffy-deploy' "$api/releases?per_page=100" 2>/dev/null \
       | jq -r '.[].tag_name | select(startswith("build-"))' 2>/dev/null | tr '\n' ' ' || true)
     echo "hint: kept builds: ${kept:-none listed}" >&2
     exit 1
@@ -65,6 +67,7 @@ else
       exit 1
     }
     curl -sS --fail --location --max-time 1800 -H 'Accept: application/octet-stream' \
+      -H 'User-Agent: daffy-deploy' \
       -o "$tmp/$file" "$api/releases/assets/$id" || {
       echo "daffy-deploy: cannot download $file of release $tag" >&2
       exit 1

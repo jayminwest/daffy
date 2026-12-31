@@ -19,6 +19,11 @@ pub const HOSTS: &str = "*.int.exe.xyz";
 /// The hint of a URL that fails the hosts check.
 pub const NOT_INTEGRATION_HINT: &str = "fleetd holds no tool credential: make an http-proxy integration with the credential and attach it to tag:daffy-fleet";
 
+/// The hint of a URL that fails a custom `gateway.backend_hosts` (one
+/// without [`HOSTS`]): the host list is the fleet's own, so the hint names
+/// the flag that sets it.
+pub const NOT_ALLOWED_HINT: &str = "fleetd holds no tool credential for this host: add its host to gateway.backend_hosts (--gateway-backend-hosts) and attach an integration that holds the credential, or use --auth github-app with a matching github.mcpHosts";
+
 /// The hint of a `github-app` URL that fails `github.mcp_hosts`.
 pub const NOT_MCP_HOST_HINT: &str = "a github-app backend gets fleetd's GitHub App token, so its URL must match daffy.fleet.githubApp.mcpHosts (https://api.githubcopilot.com/mcp/); any other MCP server is an exe.dev http-proxy integration with --auth integration";
 
@@ -123,6 +128,32 @@ pub fn not_integration(url: &str) -> String {
     format!("{url} is not an exe.dev integration (https://<name>.int.exe.xyz/...)")
 }
 
+/// True when `hosts` includes the exe.dev integrations default ([`HOSTS`]):
+/// the refusal texts then speak of exe.dev integrations.
+#[must_use]
+pub fn default_hosts(hosts: &[String]) -> bool {
+    hosts.iter().any(|h| h.trim().eq_ignore_ascii_case(HOSTS))
+}
+
+/// The refusal text of a URL that fails [`allowed`] for `hosts`:
+/// [`not_integration`] when `hosts` includes [`HOSTS`], else a
+/// host-agnostic one naming `gateway.backend_hosts`.
+#[must_use]
+pub fn not_allowed(url: &str, hosts: &[String]) -> String {
+    if default_hosts(hosts) {
+        return not_integration(url);
+    }
+    let hosts = if hosts.is_empty() { "none".to_owned() } else { hosts.join(", ") };
+    format!("{url} is not an allowed backend host (gateway.backend_hosts: {hosts})")
+}
+
+/// The hint of [`not_allowed`]: [`NOT_INTEGRATION_HINT`] when `hosts`
+/// includes [`HOSTS`], else [`NOT_ALLOWED_HINT`].
+#[must_use]
+pub fn not_allowed_hint(hosts: &[String]) -> &'static str {
+    if default_hosts(hosts) { NOT_INTEGRATION_HINT } else { NOT_ALLOWED_HINT }
+}
+
 /// The refusal text of a `github-app` URL that fails [`allowed`] for
 /// `hosts` (`github.mcp_hosts`); its hint is [`NOT_MCP_HOST_HINT`].
 #[must_use]
@@ -221,6 +252,31 @@ mod tests {
             not_integration("https://example.com/mcp"),
             "https://example.com/mcp is not an exe.dev integration (https://<name>.int.exe.xyz/...)"
         );
+    }
+
+    #[test]
+    fn a_custom_host_list_refuses_with_host_agnostic_wording() {
+        let default = [HOSTS.to_owned()];
+        let url = "https://example.com/mcp";
+        assert_eq!(not_allowed(url, &default), not_integration(url));
+        assert_eq!(not_allowed_hint(&default), NOT_INTEGRATION_HINT);
+        let with_local = [HOSTS.to_owned(), "127.0.0.1".to_owned()];
+        assert_eq!(not_allowed(url, &with_local), not_integration(url));
+        assert_eq!(not_allowed_hint(&with_local), NOT_INTEGRATION_HINT);
+        let custom = ["mcp.example.com".to_owned(), "127.0.0.1".to_owned()];
+        let text = not_allowed("https://github-mcp.int.exe.xyz/mcp/", &custom);
+        assert_eq!(
+            text,
+            "https://github-mcp.int.exe.xyz/mcp/ is not an allowed backend host \
+             (gateway.backend_hosts: mcp.example.com, 127.0.0.1)"
+        );
+        assert!(!text.contains("exe.dev"), "{text}");
+        let hint = not_allowed_hint(&custom);
+        assert_eq!(hint, NOT_ALLOWED_HINT);
+        assert!(hint.contains("--gateway-backend-hosts"), "{hint}");
+        assert!(!hint.contains("exe.dev"), "{hint}");
+        assert!(not_allowed("https://x/", &[]).ends_with("(gateway.backend_hosts: none)"));
+        assert_eq!(not_allowed_hint(&[]), NOT_ALLOWED_HINT);
     }
 
     #[test]

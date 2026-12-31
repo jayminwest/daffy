@@ -17,6 +17,7 @@ pub mod fleet;
 pub mod github_app;
 pub mod html;
 pub mod http;
+pub mod model_key;
 pub mod notify;
 mod serve;
 mod socket;
@@ -89,6 +90,9 @@ struct Cli {
         default_value = "https://llm.int.exe.xyz/openrouter/v1/messages"
     )]
     upstream: String,
+    /// The model key the proxy sends as `Authorization: Bearer`; default: `$CREDENTIALS_DIRECTORY/model-key`
+    #[arg(long, value_name = "FILE")]
+    model_key_file: Option<PathBuf>,
     /// How long a model call waits for the agent's replica (`proxy.replica_wait`)
     #[arg(long, value_name = "DURATION", default_value = "5s", value_parser = duration)]
     replica_wait: Duration,
@@ -245,6 +249,10 @@ pub struct Settings {
     pub exe_api_url: String,
     /// The model upstream, the `llm` integration (`fleetd/model-proxy.md`).
     pub upstream: String,
+    /// The provider key the model proxy sends as `Authorization: Bearer`
+    /// to [`Settings::upstream`] only; `None`: no `Authorization` header.
+    /// Its `Debug` is redacted.
+    pub model_key: Option<model_key::ModelKey>,
     /// `proxy.replica_wait`: check 4's wait for the replica.
     pub replica_wait: Duration,
     /// `supervision.vm_poll`: how often fleetd runs `ls --json`.
@@ -330,6 +338,7 @@ impl Settings {
             public_url,
             exe_api_url: "https://daffy-exe-api.int.exe.xyz".into(),
             upstream: "https://llm.int.exe.xyz/openrouter/v1/messages".into(),
+            model_key: None,
             replica_wait: Duration::from_secs(5),
             vm_poll: Duration::from_mins(1),
             silent_after: Duration::from_secs(90),
@@ -461,6 +470,7 @@ fn settings(cli: &Cli, host: impl FnOnce() -> Result<String, String>) -> Result<
         dashboard_url: dashboard_url.trim_end_matches('/').to_owned(),
         exe_api_url: cli.exe_api_url.trim_end_matches('/').to_owned(),
         upstream: cli.upstream.clone(),
+        model_key: model_key::load(cli.model_key_file.as_deref(), credentials.as_deref())?,
         replica_wait: cli.replica_wait,
         vm_poll: cli.vm_poll,
         silent_after: cli.silent_after,

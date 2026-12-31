@@ -24,9 +24,10 @@ let
   # A duration whose every part is over 0, such as a keep-alive.
   positiveDuration = types.strMatching "([0-9]*[1-9][0-9]*(ms|s|m|h|d))+";
   url = types.strMatching "https?://[^[:space:]]+";
-  # The relay's upstream: https, a host and no path (agentd git-relay
-  # --upstream also takes http, for its in-process tests only).
-  origin = types.strMatching "https://[A-Za-z0-9.-]+(:[0-9]+)?";
+  # The relay's upstream: http or https, a host, an optional port and an
+  # optional path prefix (such as https://host/v1/git), no query, fragment
+  # or userinfo (agentd/git.md; spec/fleetd/github-app.md, "Path").
+  gitUpstream = types.strMatching "https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?";
   percent = types.strMatching "(100|[1-9]?[0-9])%";
   # Size::parse's form (core::units): one integer and KB, MB or GB.
   size = types.strMatching "[0-9]+(KB|MB|GB)";
@@ -61,6 +62,7 @@ let
     repo = cfg.buildsRepo;
     bin = roleBinary;
     subsession_wait = toString (seconds cfg.deploy.subsessionWait);
+    releases_api = cfg.deploy.releasesApi;
   };
   provision = script "daffy-provision" ../scripts/daffy-provision.sh {
     data = data;
@@ -71,6 +73,8 @@ let
     bounding = bounding;
     # Empty: no git relay, so no commit author to write.
     git_email_domain = if cfg.git.enable then cfg.git.emailDomain else "";
+    # Empty: <agent>@<git_email_domain>, as before.
+    git_email = if cfg.git.enable && cfg.git.email != null then cfg.git.email else "";
   };
   restore = script "daffy-restore" ../scripts/daffy-restore.sh {
     data = data;
@@ -126,6 +130,8 @@ in
       replicaWait = fleetOption duration "5s" "proxy.replica_wait (fleetd --replica-wait).";
       upstream = fleetOption url "https://llm.int.exe.xyz/openrouter/v1/messages"
         "The model upstream: the `llm` integration's Anthropic-shape endpoint (fleetd --upstream).";
+      modelKeyFile = fleetOption (types.nullOr (types.strMatching "/[^[:space:]]+")) null
+        "The file with the model provider's API key, root's, 0600: the LoadCredential source of model-key, which fleetd reads as $CREDENTIALS_DIRECTORY/model-key and injects as a bearer token upstream. SetCredential=model-key:\\n gives a blank when the file is missing, as github-app.pem. Never in the store. null: no key file.";
       publicUrl = mkOption {
         type = url;
         default = "https://${cfg.fleetVm}.exe.xyz";
@@ -134,8 +140,8 @@ in
       };
       exeApiUrl = fleetOption url "https://daffy-exe-api.int.exe.xyz"
         "The `daffy-exe-api` integration (fleetd --exe-api-url).";
-      notifyUrl = fleetOption url "https://notify.int.exe.xyz/"
-        "The `notify` integration: alerts to the operator's devices (fleetd --notify-url).";
+      notifyUrl = fleetOption (types.nullOr url) "https://notify.int.exe.xyz/"
+        "The `notify` integration: alerts to the operator's devices (fleetd --notify-url); null: none (an empty --notify-url).";
       diskAlert = fleetOption percent "10%"
         "Free space of fleetd's data filesystem under which it raises disk_low (fleetd --disk-alert).";
       # fleetd/auth.md and fleetd/dashboard.md, "NixOS options".
@@ -250,6 +256,11 @@ in
           "Runs in a chain of triggers (fleetd --proc-max-depth).";
       };
     };
+    deploy.releasesApi = mkOption {
+      type = url;
+      default = "https://api.github.com/repos";
+      description = "The GitHub Releases API base, no trailing slash: public GitHub Releases over HTTPS by default (daffy-deploy); set to a proxy or private mirror, such as an integration's /api/v3/repos.";
+    };
     deploy.subsessionWait = mkOption {
       type = duration;
       default = "10m";
@@ -282,14 +293,19 @@ in
         description = "The relay's port on 127.0.0.1.";
       };
       upstream = mkOption {
-        type = origin;
+        type = gitUpstream;
         default = "https://github.int.exe.xyz";
-        description = "The `github` integration host, https with no path: the relay's --upstream, and the URL git's insteadOf rewrites.";
+        description = "The relay's upstream: http or https, a host, an optional port and an optional path prefix (such as https://host/v1/git), no query or fragment. The relay's --upstream, and the URL git's insteadOf rewrites.";
       };
       emailDomain = mkOption {
         type = types.strMatching "[A-Za-z0-9.-]+";
         default = "agents.daffy.invalid";
-        description = "Domain of the tool user's commit email, <agent>@<emailDomain> (daffy-provision).";
+        description = "Domain of the tool user's commit email, <agent>@<emailDomain>, when daffy.git.email is null (daffy-provision).";
+      };
+      email = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        description = "The tool user's commit email (daffy-provision); null: <agent>@<emailDomain>.";
       };
     };
   };
@@ -543,7 +559,10 @@ in
       programs.git = {
         enable = true;
         config = {
-          url."http://127.0.0.1:${toString cfg.git.port}/".insteadOf = "${cfg.git.upstream}/";
+          # A trailing slash on upstream is stripped, so either form rewrites
+          # <upstream>/<owner>/<repo>.git to the relay.
+          url."http://127.0.0.1:${toString cfg.git.port}/".insteadOf =
+            "${lib.removeSuffix "/" cfg.git.upstream}/";
           credential.helper = "";
         };
       };
@@ -598,7 +617,7 @@ in
               "--silent-after" fleet.silentAfter
               "--alert-quiet" fleet.alertQuiet
               "--provider-down-after" fleet.providerDownAfter
-              "--notify-url" fleet.notifyUrl
+              "--notify-url" (if fleet.notifyUrl == null then "" else fleet.notifyUrl)
               "--disk-alert" fleet.diskAlert
               "--dashboard-url" fleet.dashboardUrl
               "--dashboard-page-events" (toString fleet.dashboardPageEvents)
@@ -657,16 +676,22 @@ in
           # secret) and `daffy fleet edge-secret retire` empties the previous one.
           # The registry credential of the run VMs' image (fleetd/procedures.md, "Run VMs"):
           # fleetd reads $CREDENTIALS_DIRECTORY/registry-auth at each new; it never reaches a VM.
+          # The model provider's key: fleetd reads $CREDENTIALS_DIRECTORY/model-key
+          # and injects it as a bearer token to the upstream.
           LoadCredential = lib.optionals (fleet.githubApp.appId != null) [ "github-app.pem:${fleet.githubApp.keyFile}" ]
             ++ lib.optionals (fleet.proc.registryAuth != null) [ "registry-auth:${fleet.proc.registryAuth}" ]
+            ++ lib.optionals (fleet.modelKeyFile != null) [ "model-key:${fleet.modelKeyFile}" ]
             ++ [ "edge-secret:/etc/daffy/edge-secret" "edge-secret.previous:/etc/daffy/edge-secret.previous" ];
-          # The same for registry-auth: fleetd reads it as a public image. The value is
-          # one newline (\n, unescaped by systemd), which fleetd reads as empty: systemd
-          # refuses an empty value ("Invalid syntax, ignoring") and the start then fails
-          # at step CREDENTIALS (daffy-1d1c25).
-          SetCredential = mkIf (fleet.githubApp.appId != null || fleet.proc.registryAuth != null)
+          # The same for registry-auth and model-key: fleetd reads them as a public
+          # image and a keyless upstream. The value is one newline (\n, unescaped by
+          # systemd), which fleetd reads as empty: systemd refuses an empty value
+          # ("Invalid syntax, ignoring") and the start then fails at step CREDENTIALS
+          # (daffy-1d1c25).
+          SetCredential = mkIf (fleet.githubApp.appId != null || fleet.proc.registryAuth != null
+            || fleet.modelKeyFile != null)
             (lib.optionals (fleet.githubApp.appId != null) [ "github-app.pem:\\n" ]
-              ++ lib.optionals (fleet.proc.registryAuth != null) [ "registry-auth:\\n" ]);
+              ++ lib.optionals (fleet.proc.registryAuth != null) [ "registry-auth:\\n" ]
+              ++ lib.optionals (fleet.modelKeyFile != null) [ "model-key:\\n" ]);
         };
       };
     })

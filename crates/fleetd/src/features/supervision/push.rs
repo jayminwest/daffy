@@ -20,6 +20,9 @@
 //!   and one `alert_push_stalled` alert after [`STALL_AFTER`] in a row, with
 //!   backoff up to [`BACKOFF_MAX`]: a stuck pusher says so instead of
 //!   looping silently (daffy-21a89e).
+//! - An empty `notify_url` disables notify ([`crate::notify::Notify::push`]):
+//!   no request is made, no failure is recorded, and the rows are handled
+//!   and the cursor moves on as usual.
 
 use std::io::Write as _;
 use std::time::Duration;

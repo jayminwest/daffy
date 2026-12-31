@@ -70,11 +70,17 @@ impl Drop for Row {
 }
 
 pub(super) async fn forward(p: &Proxy, row: Row, headers: &HeaderMap, body: Bytes) -> Response {
-    let mut req = p.http.post(&p.fleet.settings().upstream);
+    let settings = p.fleet.settings();
+    let mut req = p.http.post(&settings.upstream);
     for name in FORWARDED {
         for value in headers.get_all(name) {
             req = req.header(name, value);
         }
+    }
+    // The model key goes to the configured upstream only; a client's own
+    // `Authorization` is never in `FORWARDED`.
+    if let Some(key) = &settings.model_key {
+        req = req.bearer_auth(key.expose());
     }
     // `Bytes` goes out as it is: no layer parses or re-encodes it (R9).
     let mut resp = match req.body(body).send().await {
@@ -84,7 +90,7 @@ pub(super) async fn forward(p: &Proxy, row: Row, headers: &HeaderMap, body: Byte
             row.finish(end).await;
             let body = ErrorBody::new(
                 "upstream",
-                format!("cannot reach the model upstream: {e}"),
+                format!("cannot reach the model upstream: {}", e.without_url()),
                 Some("agentd retries; check the fleet VM's llm integration".into()),
             );
             let mut res = crate::http::error(StatusCode::BAD_GATEWAY, &body);

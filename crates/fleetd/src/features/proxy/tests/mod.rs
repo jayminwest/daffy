@@ -4,6 +4,7 @@
 
 mod attribution;
 mod fake;
+mod model_key;
 mod provider_down;
 mod rerun;
 mod runs;
@@ -76,17 +77,19 @@ async fn world(wait: Duration, agents: &[(&str, &str)]) -> World {
 async fn world_at(wait: Duration, agents: &[(&str, &str)], upstream: Option<String>) -> World {
     let defs: Vec<(&str, &str, &str)> =
         agents.iter().map(|(name, limits)| (*name, "anthropic", *limits)).collect();
-    world_defs(wait, &defs, upstream, Duration::from_mins(2)).await
+    world_defs(wait, &defs, upstream, Duration::from_mins(2), None).await
 }
 
 /// As [`world_at`], with each agent's definition pinned to its own
-/// upstream (name, upstream, `[limits]` lines) and a
-/// `supervision.provider_down_after` of `down_after`.
+/// upstream (name, upstream, `[limits]` lines), a
+/// `supervision.provider_down_after` of `down_after`, and `model_key` as
+/// the model proxy's provider key.
 async fn world_defs(
     wait: Duration,
     defs: &[(&str, &str, &str)],
     upstream: Option<String>,
     down_after: Duration,
+    model_key: Option<crate::model_key::ModelKey>,
 ) -> World {
     let dir = tempfile::tempdir().unwrap();
     let clock = Arc::new(FakeClock::default());
@@ -95,6 +98,7 @@ async fn world_defs(
     o.settings.upstream = upstream.unwrap_or_else(|| up.url.clone());
     o.settings.replica_wait = wait;
     o.settings.provider_down_after = down_after;
+    o.settings.model_key = model_key;
     o.settings.proc.fleet_vm = crate::tests::run_fixture::FLEET_VM.into();
     let fleetd = crate::start(o).await.unwrap();
     let mut w = World { dir, clock, fleetd, up, logs: HashMap::new() };

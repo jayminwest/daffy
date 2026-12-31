@@ -14,7 +14,7 @@ use daffy_core::codemode::grants::is_backend;
 use daffy_core::control::ErrorBody;
 use daffy_core::fleet::Actor;
 use daffy_core::fleet::gateway::backends::{
-    self, Auth, NO_APP_HINT, NOT_INTEGRATION_HINT, not_integration,
+    self, Auth, NO_APP_HINT, not_allowed, not_allowed_hint,
 };
 use daffy_core::fleet::gateway::builtin;
 use daffy_core::fleet::gateway::catalog::{self, Counts};
@@ -33,7 +33,8 @@ const TICK: Duration = Duration::from_mins(1);
 /// `url` fits `auth` (`fleetd/github-app.md`, invariant 7): an
 /// `integration` URL passes `gateway.backend_hosts`; a `github-app` URL,
 /// on a fleetd with a GitHub App, `github.mcp_hosts` and `https`
-/// ([`auth::refusal`]).
+/// ([`auth::refusal`]). A `gateway.backend_hosts` without the default
+/// `*.int.exe.xyz` refuses with host-agnostic wording ([`not_allowed`]).
 ///
 /// # Errors
 ///
@@ -43,7 +44,10 @@ pub fn check_url(fleet: &Fleet, url: &str, auth: Auth) -> Result<(), ErrorBody> 
         |text: String, hint: &str| Err(ErrorBody::new("invalid", text, Some(hint.into())));
     match auth {
         Auth::Integration if backends::allowed(url, &fleet.settings().backend_hosts) => Ok(()),
-        Auth::Integration => refused(not_integration(url), NOT_INTEGRATION_HINT),
+        Auth::Integration => {
+            let hosts = &fleet.settings().backend_hosts;
+            refused(not_allowed(url, hosts), not_allowed_hint(hosts))
+        }
         Auth::GithubApp => match &fleet.settings().github {
             None => refused(format!("{url}: {}", auth::NO_APP), NO_APP_HINT),
             Some(app) => auth::refusal(url, &app.mcp_hosts)

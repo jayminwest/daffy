@@ -1,7 +1,8 @@
 //! The exe.dev `notify` integration (`fleetd/supervision.md`, "Alerts to
 //! the operator"; P10): a push to the operator's devices. fleetd posts
 //! `{"title": ..., "body": ...}` as JSON to `/` (the integration answers 400
-//! to any other body); it is attached to the fleet VM only.
+//! to any other body); it is attached to the fleet VM only. An empty URL
+//! disables pushes: no request is made and every push answers `Ok(())`.
 
 use std::time::Duration;
 
@@ -24,7 +25,8 @@ pub struct Notify {
 }
 
 impl Notify {
-    /// A client of the integration at `url` (`https://notify.int.exe.xyz/`).
+    /// A client of the integration at `url` (`https://notify.int.exe.xyz/`);
+    /// a blank `url` disables pushes.
     #[must_use]
     pub fn new(url: &str) -> Self {
         let http = reqwest::Client::builder()
@@ -32,15 +34,19 @@ impl Notify {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .unwrap_or_default();
-        Self { http, url: url.to_owned() }
+        Self { http, url: url.trim().to_owned() }
     }
 
-    /// Pushes `title` and `body`.
+    /// Pushes `title` and `body`. With no URL (blank), notify is disabled:
+    /// no request is made and the push answers `Ok(())`.
     ///
     /// # Errors
     ///
     /// Why the push did not arrive: no answer, or a status other than 2xx.
     pub async fn push(&self, title: &str, body: &str) -> Result<(), PushError> {
+        if self.url.is_empty() {
+            return Ok(());
+        }
         let json = serde_json::json!({"title": title, "body": body}).to_string();
         let res = self
             .http
@@ -63,5 +69,21 @@ impl Notify {
             text: format!("notify answered {}: {}", status.as_u16(), body.trim()),
             permanent,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_blank_url_disables_pushes_with_no_request() {
+        for url in ["", "   \n"] {
+            let notify = Notify::new(url);
+            assert_eq!(notify.push("daffy fleet: test", "body").await, Ok(()), "{url:?}");
+        }
+        // A non-empty URL is not disabled: one that cannot be reached fails.
+        let bad = Notify::new("http://");
+        assert!(bad.push("t", "b").await.is_err());
     }
 }
