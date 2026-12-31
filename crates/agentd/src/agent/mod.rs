@@ -87,6 +87,8 @@ pub struct Agent {
     pub(crate) model: Model,
     /// Signs fleetd `:8081` calls when `--machine-key` is set.
     pub(crate) signer: Option<MachineSigner>,
+    /// `--fleetd`: each definition's model calls go through its `/v1`.
+    pub(crate) fleetd: Option<String>,
     pub(crate) inbox: Inbox,
     pub(crate) outputs: Outputs,
     pub(crate) tracker: Arc<Tracker>,

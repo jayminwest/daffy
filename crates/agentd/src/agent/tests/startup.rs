@@ -204,3 +204,17 @@ async fn web_enabled_without_fleetd_exits_2_and_appends_nothing() {
     assert!(err.hint.contains("channels.enabled"), "{err:?}");
     assert_eq!(count(), before);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn fleetd_routes_the_model_through_its_proxy_with_no_key() {
+    let h = Harness::new("");
+    let port = daffy_core::testing::unused_port();
+    let fleetd = format!("http://127.0.0.1:{port}/");
+    let agent = h
+        .try_start_with(&faux(Vec::new()), |o| {
+            o.model = crate::agent::Model::OpenRouter(None);
+            o.fleetd = Some(fleetd.clone());
+        })
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(agent.now.loaded.def.provider.base_url, format!("http://127.0.0.1:{port}/v1"));
+}

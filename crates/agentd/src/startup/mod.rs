@@ -244,6 +244,7 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
         effects: &effects,
         codemode: &reach,
         signer: o.signer.as_ref(),
+        fleetd: o.fleetd.as_deref(),
     };
     let mut now = Defined::new(loaded, &parts, Enabled::default())
         .map_err(|e| fail("step 7 (definition)", e))?;
@@ -329,6 +330,7 @@ pub fn start(o: Options, runtime: &Handle) -> Result<Agent, Exit> {
         quiet: crate::agent::quiet::Quiet::default(),
         subsession: sub,
         signer: o.signer,
+        fleetd: o.fleetd,
         _lock: lock_file,
     })
 }

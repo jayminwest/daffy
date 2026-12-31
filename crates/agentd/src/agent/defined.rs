@@ -122,17 +122,30 @@ pub struct Parts<'a> {
     pub codemode: &'a Reach,
     /// Signs fleetd model proxy calls when `--machine-key` is set.
     pub signer: Option<&'a MachineSigner>,
+    /// `--fleetd`: model calls go through fleetd's proxy (`<fleetd>/v1`).
+    pub fleetd: Option<&'a str>,
+}
+
+/// Sends model calls through fleetd's proxy: `provider.base_url` becomes
+/// `<fleetd>/v1`, as `agentd proc-call` does (`fleetd/self-hosted.md`).
+fn route_through_fleetd(def: &mut definition::Definition, fleetd: Option<&str>) {
+    if let Some(url) = fleetd {
+        def.provider.base_url = format!("{}/v1", url.trim_end_matches('/'));
+    }
 }
 
 impl Defined {
     /// Builds the hooks, the tools and the provider of `loaded`. `enabled`
-    /// comes from the `definition_loaded` history in the log.
+    /// comes from the `definition_loaded` history in the log. With
+    /// `--fleetd`, model calls go to `<fleetd>/v1`, whatever
+    /// `provider.base_url` the definition has (`fleetd/self-hosted.md`).
     ///
     /// # Errors
     ///
     /// An unknown time zone, a provider that cannot be built, a log whose
     /// `agent` row cannot be read.
-    pub fn new(loaded: Loaded, p: &Parts<'_>, enabled: Enabled) -> Result<Self, String> {
+    pub fn new(mut loaded: Loaded, p: &Parts<'_>, enabled: Enabled) -> Result<Self, String> {
+        route_through_fleetd(&mut loaded.def, p.fleetd);
         let def = &loaded.def;
         let zone = Zone::named(&def.timezone).map_err(|e| e.to_string())?;
         let hooks = hooks(def, p.home, p.clock, p.stderr, &p.codemode.launch);
@@ -290,5 +303,28 @@ mod tests {
         assert!(none.provider(&def("https://fleetd.int.exe.xyz/v1"), "pm", None).is_ok());
         let key = Model::OpenRouter(Some(ApiKey::new("sk".into())));
         assert!(key.provider(&def("https://openrouter.ai/api/v1"), "pm", None).is_ok());
+    }
+
+    /// A definition that leaves `provider.base_url` out: `OpenRouter`'s URL.
+    fn default_url() -> definition::Definition {
+        let text = "name = \"pm\"\nidentity = \"x\"\nmodel = \"m\"\nprovider.upstream = \"x\"\n";
+        definition::parse(text).unwrap()
+    }
+
+    #[test]
+    fn fleetd_routes_model_calls_through_its_proxy_with_no_key() {
+        let none = Model::OpenRouter(None);
+        for url in ["http://127.0.0.1:8081", "http://127.0.0.1:8081/"] {
+            let mut routed = default_url();
+            assert_eq!(routed.provider.base_url, "https://openrouter.ai/api/v1");
+            route_through_fleetd(&mut routed, Some(url));
+            assert_eq!(routed.provider.base_url, "http://127.0.0.1:8081/v1");
+            assert!(none.provider(&routed, "pm", None).is_ok());
+        }
+        let mut kept = default_url();
+        route_through_fleetd(&mut kept, None);
+        assert_eq!(kept.provider.base_url, "https://openrouter.ai/api/v1");
+        let err = none.provider(&kept, "pm", None).err().unwrap();
+        assert!(err.contains(KEY_VAR), "{err}");
     }
 }
