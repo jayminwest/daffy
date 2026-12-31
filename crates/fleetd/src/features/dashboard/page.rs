@@ -29,6 +29,10 @@ pub(crate) const CSS: &str = "/static/daffy.css";
 /// "Live updates"). Only the operator's pages load it.
 pub(crate) const SCRIPT: &str = "/static/dash.js";
 
+/// Cross-project version badge (`<semver>-YYYY-Mon-DD`, `daffy-60985b`).
+pub(crate) const VERSION_BADGE: &str =
+    concat!(env!("CARGO_PKG_VERSION"), "-", env!("DAFFY_BUILD_DATE"));
+
 /// The cookie that holds the theme, and nothing else.
 const THEME_COOKIE: &str = "theme";
 

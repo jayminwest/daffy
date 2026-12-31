@@ -21,10 +21,12 @@
 //! the page's `dash.js` with `POST /chat/<conv>/read`, or from the page's
 //! Mark read form with no script.
 
+mod directory;
 mod form;
 mod pages;
 mod post;
 mod render;
+mod sidebar;
 mod store;
 mod stream;
 
