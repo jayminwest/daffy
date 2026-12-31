@@ -351,8 +351,8 @@ async fn redaction_shows_the_reminder_and_hides_the_text() {
     assert_eq!(done.status, 303, "{}", done.text());
     assert_eq!(done.header("location"), "/chat/dm/pm");
     let page = get_page(addr, "/chat/dm/pm", super::OPERATOR).await.text();
-    assert!(page.contains(&format!("<div id=\"msg-{id}\">")), "{page}");
-    assert!(page.contains("redacted by usr-op at "), "{page}");
+    assert!(page.contains(&format!("<div id=\"msg-{id}\" ")), "{page}");
+    assert!(page.contains("class=\"chat-redacted\">redacted by usr-op at "), "{page}");
     assert!(page.contains("run daffy purge on pm."), "{page}");
     assert!(!page.contains("see file"), "{page}");
     assert!(!page.contains(&hash), "{page}");

@@ -27,7 +27,9 @@
 pub(super) mod block;
 pub(super) mod chart;
 pub(super) mod chat;
+pub(super) mod chat_shell;
 pub(super) mod control;
+pub(super) mod feedback;
 pub(super) mod fields;
 pub(super) mod filters;
 pub(crate) mod frame;

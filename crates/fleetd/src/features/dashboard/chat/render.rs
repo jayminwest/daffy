@@ -25,6 +25,15 @@ pub(super) fn sender(sender: &Sender) -> String {
     }
 }
 
+/// Visual role tag for a message sender (`"operator"`, `"agent"`, `"external"`).
+pub(super) fn role(sender: &Sender) -> &'static str {
+    match sender {
+        Sender::Operator(_) => "operator",
+        Sender::Agent(_) => "agent",
+        Sender::External(_) => "external",
+    }
+}
+
 /// The reminder a redaction of `m` gives: the agents that received it are
 /// `agents` but the message's own sender (`fleetd/chat.md`, O16).
 pub(super) fn reminder_for(m: &Message, agents: &[AgentName]) -> String {
@@ -75,12 +84,14 @@ pub(super) fn message(
     MessageView {
         id: m.id.0,
         sender: sender(&m.sender),
+        role: role(&m.sender),
         short_time,
         full_time,
         body,
         thread,
         redact,
         purge,
+        is_root: false,
     }
 }
 

@@ -84,6 +84,7 @@ mod child;
 mod children;
 mod context;
 pub(crate) mod definition;
+mod feedback;
 mod files;
 mod fleet_page;
 mod forms;
@@ -165,6 +166,7 @@ fn mount(fleet: &Fleet) -> Parts {
         .merge(moved::routes())
         .merge(inbox::routes())
         .merge(chat::routes())
+        .merge(feedback::routes())
         .merge(live::routes())
         .merge(tools::routes())
         .merge(children::routes())

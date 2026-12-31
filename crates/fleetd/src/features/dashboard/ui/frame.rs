@@ -20,8 +20,9 @@ use std::fmt::Write as _;
 
 use daffy_core::timefmt::{self, Zone};
 
-use super::super::page::{CSS, Head, Nav, SCRIPT, query_value};
+use super::super::page::{CSS, Head, Nav, SCRIPT, VERSION_BADGE, query_value};
 use super::Html;
+use super::feedback;
 use super::notice::Line;
 use crate::html::escape;
 
@@ -53,8 +54,12 @@ fn names(dashboard_url: &str) -> (&str, &str) {
 /// the page with `nav`, the user and sign out.
 fn header(head: &Head<'_>, nav: Option<&Nav<'_>>) -> String {
     let (fleet, host) = names(&head.settings.dashboard_url);
-    let mut h =
-        format!("<header id=\"top\" class=\"hd\"><b><a href=\"/\">{}</a></b>\n", escape(fleet));
+    let mut h = format!(
+        "<header id=\"top\" class=\"hd\"><span class=\"hd-brand\"><b><a href=\"/\">{}</a></b>\
+         <span id=\"version\" class=\"ver\" title=\"Daffy version\">{}</span></span>\n",
+        escape(fleet),
+        escape(VERSION_BADGE),
+    );
     if let Some(nav) = nav {
         h.push_str(&menu(nav));
     }
@@ -75,6 +80,10 @@ fn header(head: &Head<'_>, nav: Option<&Nav<'_>>) -> String {
         let _ = write!(href, "&back={}", query_value(nav.path));
     }
     let _ = write!(h, " <span>[<a id=\"theme\" href=\"{}\">{other}</a>]</span>", escape(&href));
+    let read_only = head.user.is_some_and(|u| u.read_only);
+    if nav.is_some() && !read_only {
+        let _ = write!(h, " {}", feedback::button());
+    }
     if let Some(user) = head.user {
         let who = if user.email.is_empty() { &user.id } else { &user.email };
         // A read-only operator is marked beside the name (`fleetd/auth.md`,
@@ -266,11 +275,17 @@ pub(crate) fn login(legend: &str, lead: &str, why: &str) -> Html {
 /// this page.
 pub(crate) fn render(head: &Head<'_>, nav: Option<&Nav<'_>>, title: &str, main: &str) -> String {
     let (fleet, _) = names(&head.settings.dashboard_url);
+    let read_only = head.user.is_some_and(|u| u.read_only);
+    let modal = if read_only {
+        String::new()
+    } else {
+        nav.map_or_else(String::new, |n| feedback::modal(n.path, VERSION_BADGE))
+    };
     format!(
         "<!doctype html>\n<html lang=\"en\" data-theme=\"{}\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <title>{} - daffy {}</title><link rel=\"stylesheet\" href=\"{CSS}\">{}</head>\n<body>\n\
-         {}<main>\n{main}</main>\n</body></html>\n",
+         {}<main>\n{main}</main>\n{modal}</body></html>\n",
         head.theme.as_str(),
         escape(title),
         escape(fleet),
@@ -319,11 +334,15 @@ mod tests {
             "<html lang=\"en\" data-theme=\"dark\">",
             "<title>Fleet &lt;1&gt; - daffy my-fleet</title>",
             "<link rel=\"stylesheet\" href=\"/static/daffy.css\"><script src=\"/static/dash.js\" defer></script></head>",
-            "<header id=\"top\" class=\"hd\"><b><a href=\"/\">my-fleet</a></b>\n\
-             <nav id=\"menu\" class=\"menu\"><span><a href=\"/\">Fleet</a></span>\
-             <span><a href=\"/chat\">Chat</a><span id=\"chat-count\" class=\"count\">2</span></span>\
-             <span><a href=\"/inbox\">Inbox</a><span id=\"inbox-count\" class=\"count\">3</span></span>\
-             <span><a href=\"/alerts\">Alerts</a><span id=\"alert-count\"></span></span>",
+            format!(
+                "<header id=\"top\" class=\"hd\"><span class=\"hd-brand\"><b><a href=\"/\">my-fleet</a></b>\
+                 <span id=\"version\" class=\"ver\" title=\"Daffy version\">{VERSION_BADGE}</span></span>\n\
+                 <nav id=\"menu\" class=\"menu\"><span><a href=\"/\">Fleet</a></span>\
+                 <span><a href=\"/chat\">Chat</a><span id=\"chat-count\" class=\"count\">2</span></span>\
+                 <span><a href=\"/inbox\">Inbox</a><span id=\"inbox-count\" class=\"count\">3</span></span>\
+                 <span><a href=\"/alerts\">Alerts</a><span id=\"alert-count\"></span></span>"
+            )
+            .as_str(),
             "<span><a href=\"/tools\">Tools</a></span>\
              <span><a href=\"/releases\">Releases</a></span></nav>\n<span class=\"meta\">\
              <span class=\"wide\">my-fleet.exe.xyz:8000</span> \
@@ -393,11 +412,19 @@ mod tests {
             ),
             "{page}"
         );
+        let nav = Nav { path: "/events", counts: None, chat: None };
+        let readonly_page = render(&head, Some(&nav), "Events", "<p>hi</p>");
+        assert!(!readonly_page.contains("feedback-open"), "{readonly_page}");
+        assert!(!readonly_page.contains("feedback-modal"), "{readonly_page}");
+        assert_eq!(readonly_page.matches("method=\"post\"").count(), 1, "{readonly_page}");
         let full = User { id: "usr-ro".into(), email: String::new(), read_only: false };
         let head = Head { settings: &s, now: Timestamp(0), theme: Theme::Dark, user: Some(&full) };
         let page = render(&head, None, "Fleet", "<p>hi</p>");
         assert!(page.contains("<span>usr-ro [<form"), "{page}");
         assert!(!page.contains("(read-only)"), "{page}");
+        let writable_page = render(&head, Some(&nav), "Events", "<p>hi</p>");
+        assert!(writable_page.contains("feedback-open"), "{writable_page}");
+        assert!(writable_page.contains("feedback-modal"), "{writable_page}");
     }
 
     #[test]

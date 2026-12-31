@@ -50,7 +50,11 @@ fn project(name: &str) -> Result<Procedure, String> {
 fn each_project_procedure_parses_compiles_and_is_named_as_its_file() {
     let all = files("procedures").unwrap();
     let names: Vec<&str> = all.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(names, ["alert-triage", "ci-failure", "nightly-review"], "M10 done-when 8");
+    assert_eq!(
+        names,
+        ["alert-triage", "ci-failure", "daffy-feedback", "nightly-review"],
+        "M10 done-when 8"
+    );
     for (name, text) in &all {
         let p = checked(&format!("procedures/{name}.js"), text).unwrap();
         assert_eq!(&p.meta.name, name, "procedures/{name}.js: meta.name");

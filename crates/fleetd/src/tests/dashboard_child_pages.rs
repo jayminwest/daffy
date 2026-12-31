@@ -78,7 +78,9 @@ async fn head(w: &World, path: &str) -> (u16, String) {
 
 /// The page's `<main>`.
 fn main_of(page: &str) -> &str {
-    &page[page.find("<main>").unwrap_or(0)..]
+    let start = page.find("<main>").unwrap_or(0);
+    let end = page[start..].find("</main>").map_or(page.len(), |i| start + i + "</main>".len());
+    &page[start..end]
 }
 
 #[tokio::test(flavor = "multi_thread")]

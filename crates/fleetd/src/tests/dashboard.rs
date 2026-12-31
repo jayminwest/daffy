@@ -72,11 +72,10 @@ async fn every_person_gets_the_stylesheet_with_both_themes_and_the_narrow_layout
     let a = get(addr, "/", &[]).await;
     assert_eq!(a.status, 401);
     assert!(a.body.contains("<link rel=\"stylesheet\" href=\"/static/daffy.css\">"), "{}", a.body);
-    assert!(
-        a.body.contains("<header id=\"top\" class=\"hd\"><b><a href=\"/\">fleet</a></b>"),
-        "{}",
-        a.body
-    );
+    let hd = "<header id=\"top\" class=\"hd\"><span class=\"hd-brand\">";
+    assert!(a.body.contains(hd), "{}", a.body);
+    assert!(a.body.contains("<b><a href=\"/\">fleet</a></b>"), "{}", a.body);
+    assert!(a.body.contains("<span id=\"version\" class=\"ver\""), "{}", a.body);
     assert!(!a.body.contains("<nav"), "{}", a.body);
     fleetd.stop().await;
 }

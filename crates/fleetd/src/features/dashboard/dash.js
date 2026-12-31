@@ -32,9 +32,94 @@
   var alls = document.querySelectorAll("input[data-all]");
   for (var a = 0; a < alls.length; a++) alls[a].hidden = false;
 
-  // Chat (/chat/*): the read cursor advances with a POST (a GET changes
-  // nothing), Cmd/Ctrl+Enter sends, a submit does not reload and a pasted
-  // image becomes an attachment. Every part works without this script.
+  // Feedback modal (daffy-6995c2): open/close, backdrop dismiss, async POST.
+  var fbOpen = document.getElementById("feedback-open");
+  var fbDialog = document.getElementById("feedback-modal");
+  if (fbOpen && fbDialog) {
+    var fbForm = document.getElementById("feedback-form");
+    var fbPage = document.getElementById("feedback-page");
+    var fbMsg = document.getElementById("feedback-message");
+    var fbStatus = document.getElementById("feedback-status");
+    var fbSend = document.getElementById("feedback-submit");
+    var fbCat = document.getElementById("feedback-category");
+    var fbClosers = fbDialog.querySelectorAll("[data-fb-close]");
+    var setStatus = function (text, cls) {
+      if (!fbStatus) return;
+      fbStatus.textContent = text;
+      fbStatus.className = cls ? "fb-status " + cls : "fb-status";
+    };
+    fbOpen.addEventListener("click", function () {
+      if (fbPage) fbPage.value = location.pathname;
+      setStatus("", "");
+      if (fbDialog.showModal) fbDialog.showModal();
+      else fbDialog.setAttribute("open", "");
+      if (fbMsg) fbMsg.focus();
+    });
+    for (var fi = 0; fi < fbClosers.length; fi++) {
+      fbClosers[fi].addEventListener("click", function () {
+        if (fbDialog.close) fbDialog.close();
+        else fbDialog.removeAttribute("open");
+      });
+    }
+    fbDialog.addEventListener("click", function (e) {
+      if (e.target === fbDialog && fbDialog.close) fbDialog.close();
+    });
+    if (fbForm) {
+      fbForm.addEventListener("submit", function (e) {
+        if (!window.fetch) return;
+        e.preventDefault();
+        var msg = fbMsg ? fbMsg.value.trim() : "";
+        if (!msg) {
+          setStatus("Please enter a message.", "err");
+          return;
+        }
+        if (fbSend) fbSend.disabled = true;
+        setStatus("Sending…", "");
+        fetch("/feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            page: fbPage ? fbPage.value : location.pathname,
+            category: fbCat ? fbCat.value : "other",
+            message: msg
+          })
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (d) {
+            return { ok: r.ok, data: d };
+          });
+        }).then(function (res) {
+          if (fbSend) fbSend.disabled = false;
+          if (!res.ok) {
+            setStatus((res.data && res.data.error) || "Failed to send feedback.", "err");
+            return;
+          }
+          setStatus("Feedback sent — thank you.", "ok");
+          if (fbMsg) fbMsg.value = "";
+          setTimeout(function () {
+            if (fbDialog.open && fbDialog.close) fbDialog.close();
+          }, 850);
+        }).catch(function () {
+          if (fbSend) fbSend.disabled = false;
+          setStatus("Network error while sending feedback.", "err");
+        });
+      });
+    }
+  }
+
+  // Chat (/chat/*): auto-scroll, auto-grow composer, read cursor, Cmd/Ctrl+Enter,
+  // submit without reload, and pasted image attachments. Works without script.
+  var chatFeed = document.getElementById("messages");
+  var scrollBottom = function () {
+    if (!chatFeed) return;
+    chatFeed.scrollTop = chatFeed.scrollHeight;
+  };
+  var nearBottom = function () {
+    if (!chatFeed) return false;
+    return chatFeed.scrollHeight - chatFeed.scrollTop - chatFeed.clientHeight < 140;
+  };
+  if (chatFeed && !location.hash) scrollBottom();
+
   var marker = document.getElementById("chat-read");
   if (marker) {
     var read = marker.getAttribute("data-read");
@@ -102,6 +187,15 @@
       var area = form.querySelector("textarea[name=text]");
       var blob = form.getAttribute("data-blob");
       if (area) {
+        var wrap = area.parentElement;
+        var ph = wrap && wrap.getAttribute("data-placeholder");
+        if (ph && !area.placeholder) area.placeholder = ph;
+        var fit = function () {
+          area.style.height = "auto";
+          area.style.height = Math.min(Math.max(area.scrollHeight, 44), 220) + "px";
+        };
+        area.addEventListener("input", fit);
+        fit();
         area.addEventListener("keydown", function (e) {
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
             e.preventDefault();
@@ -129,7 +223,10 @@
           credentials: "same-origin"
         }).then(function (r) {
           if (!r.ok) throw new Error("refused");
-          if (area) area.value = "";
+          if (area) {
+            area.value = "";
+            area.style.height = "44px";
+          }
           var hashes = form.querySelectorAll("input[name=blob]");
           for (var i = 0; i < hashes.length; i++) hashes[i].remove();
           var box = document.getElementById("composer-files");
@@ -213,7 +310,9 @@
       var into = el.tBodies && el.tBodies.length ? el.tBodies[0] : el;
       into.insertAdjacentHTML("afterbegin", p.html);
     } else if (p.op === "append") {
+      var stick = el === chatFeed && nearBottom();
       el.insertAdjacentHTML("beforeend", p.html);
+      if (stick) scrollBottom();
     } else if (p.op === "remove") {
       el.remove();
     }

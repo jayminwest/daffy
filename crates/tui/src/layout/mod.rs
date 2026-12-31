@@ -190,12 +190,14 @@ impl Cx {
     }
 }
 
-const BLOCK: [&str; 29] = [
+const BLOCK: [&str; 31] = [
     "html",
     "body",
     "main",
     "header",
     "nav",
+    "aside",
+    "section",
     "div",
     "p",
     "h1",
@@ -288,6 +290,7 @@ impl Lay<'_> {
         NEVER.contains(&el.tag.as_str())
             || el.has("hidden")
             || el.has("data-follow-button")
+            || (el.tag == "dialog" && !el.has("open"))
             || (el.tag == "input" && el.attr("type") == Some("hidden"))
             || el.has_class(if self.wide() { "narrow" } else { "wide" })
     }
