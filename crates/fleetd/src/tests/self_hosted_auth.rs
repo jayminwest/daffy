@@ -10,6 +10,7 @@ use axum::Router;
 use axum::routing::get;
 use daffy_core::Clock;
 use daffy_core::FakeClock;
+use daffy_core::fleet::Schema;
 use daffy_core::fleet::auth::Operators;
 use daffy_core::fleet::auth::proxy::{
     HEADER_OPERATOR_EMAIL, HEADER_OPERATOR_ID, HEADER_SECRET, OperatorAuth, ProxySecrets,
@@ -18,7 +19,6 @@ use daffy_core::fleet::machines::{
     EnrollRequest, HDR_BODY_SHA256, HDR_MACHINE, HDR_NONCE, HDR_SIGNATURE, HDR_TIMESTAMP,
     MachineKind, hex_encode, invite_machine, revoke_machine,
 };
-use daffy_core::fleet::Schema;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::{Value, json};
 use tempfile::TempDir;
