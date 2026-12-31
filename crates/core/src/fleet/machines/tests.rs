@@ -284,3 +284,39 @@ fn kinds_and_standings_serialize_lowercase() {
     assert_eq!(req.join_token, "t");
     assert_eq!(req.public_key, "00");
 }
+
+#[test]
+fn list_machines_orders_by_name_and_hides_join_hashes() {
+    let (_dir, mut db) = open();
+    assert!(list_machines(&db).unwrap().is_empty());
+    invite(&mut db, "agent-b", TOKEN, NOW + 600).unwrap();
+    invite(&mut db, "agent-a", "other", NOW + 600).unwrap();
+    invite_machine(&mut db, "fleet-r7-pass1", MachineKind::Pass, "pass-token", NOW + 60, NOW)
+        .unwrap();
+    let listed = list_machines(&db).unwrap();
+    let names: Vec<&str> = listed.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["agent-a", "agent-b", "fleet-r7-pass1"]);
+    assert_eq!(
+        (listed[0].kind, listed[0].standing, listed[0].join_expires, listed[0].created_at),
+        (MachineKind::Agent, MachineStanding::Invited, Some(NOW + 600), NOW)
+    );
+    assert_eq!(listed[2].kind, MachineKind::Pass);
+    assert!(listed.iter().all(|m| m.join_hash.is_none()), "never the hash");
+    // Enroll and revoke change the standing the list shows.
+    enroll_machine(&mut db, &request("agent-a", "other", KEY_A), NOW + 1).unwrap();
+    assert!(revoke_machine(&mut db, "agent-b", NOW + 2).unwrap());
+    let listed = list_machines(&db).unwrap();
+    assert_eq!(listed[0].standing, MachineStanding::Enrolled);
+    assert_eq!(listed[0].consumed_at, Some(NOW + 1));
+    assert_eq!(listed[0].public_key, Some(hex_decode(KEY_A).unwrap()));
+    assert_eq!(
+        (listed[1].standing, listed[1].revoked_at),
+        (MachineStanding::Revoked, Some(NOW + 2))
+    );
+    assert_eq!(listed[1].join_expires, None);
+    // The names of kinds and standings parse back.
+    assert_eq!(MachineKind::parse("pass"), Some(MachineKind::Pass));
+    assert_eq!(MachineKind::parse("robot"), None);
+    assert_eq!(MachineStanding::parse("revoked"), Some(MachineStanding::Revoked));
+    assert_eq!(MachineStanding::parse("lost"), None);
+}

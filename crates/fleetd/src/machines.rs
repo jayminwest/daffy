@@ -8,7 +8,11 @@
 //! `daffy_core::fleet::machines`'s; this module is their IO.
 //!
 //! The `:8081` router is mounted by the host wiring, not as a feature's
-//! [`Parts`]: it carries no dashboard or public routes.
+//! [`Parts`]: the feature's [`Parts`] carry only the `machine_invite`,
+//! `machine_ls` and `machine_revoke` ops on the control socket
+//! (`daffy machine`).
+
+mod ops;
 
 use axum::Json;
 use axum::body::{Body, Bytes};
@@ -34,12 +38,13 @@ use serde_json::json;
 
 use crate::{Feature, Fleet, Parts, blocking, no_recover};
 
-/// The machines feature: its `machines` and `machine_nonces` tables. The
-/// `:8081` routes are mounted by the host, not by [`Parts`].
+/// The machines feature: its `machines` and `machine_nonces` tables and the
+/// `machine_invite`, `machine_ls` and `machine_revoke` ops. The `:8081`
+/// routes are mounted by the host, not by [`Parts`].
 pub const FEATURE: Feature = Feature { schema: machines::SCHEMA, recover: no_recover, mount };
 
-fn mount(_fleet: &Fleet) -> Parts {
-    Parts::new()
+fn mount(fleet: &Fleet) -> Parts {
+    ops::parts(fleet)
 }
 
 /// The five headers of a signed `:8081` request
@@ -430,6 +435,9 @@ fn reject_response(reject: &AuthReject) -> Response {
     }
     (status, Json(body)).into_response()
 }
+
+#[cfg(test)]
+mod ops_tests;
 
 #[cfg(test)]
 mod tests;
