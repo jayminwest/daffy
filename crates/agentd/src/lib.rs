@@ -364,7 +364,16 @@ fn machine_args(cli: &Cli) -> MachineArgs {
             | Command::ProcCall { machine, .. }
             | Command::GitRelay { machine, .. },
         ) => machine.clone(),
-        _ => cli.machine.clone(),
+        Some(
+            Command::Init { .. }
+            | Command::BgStart { .. }
+            | Command::ToolIo
+            | Command::Codemode
+            | Command::SubStart(_)
+            | Command::Enroll(_)
+            | Command::PassBootstrap(_),
+        )
+        | None => cli.machine.clone(),
     }
 }
 

@@ -45,9 +45,10 @@ impl MachineArgs {
         let Some(path) = &self.machine_key else { return Ok(None) };
         let key =
             MachineKey::load(path).map_err(|e| format!("--machine-key {}: {e}", path.display()))?;
-        let name = match &self.machine_name {
-            Some(name) => name.trim().to_owned(),
-            None => hostname()?,
+        let name = if let Some(name) = self.machine_name.as_deref() {
+            name.trim().to_owned()
+        } else {
+            hostname()?
         };
         check_machine_name(&name)?;
         Ok(Some(MachineSigner::new(Arc::new(key), &name, clock)))

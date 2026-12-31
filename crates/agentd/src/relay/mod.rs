@@ -244,24 +244,21 @@ async fn send_upstream(
     let moved = relay::Progress::default();
     let idle = relay.idle;
     let url = outbound_url(relay, parts);
-    let sent = match relay.signer.as_ref() {
-        Some(signer) => {
-            let bytes = match buffer(body, &journal.up(), relay.upload, &moved).await {
-                Ok(Some(bytes)) => bytes,
-                Ok(None) => return Err(Box::new(too_large(relay, journal))),
-                Err(e) => return Err(Box::new(unreachable(relay, journal, &source_chain(&e)))),
-            };
-            let req = outbound(relay, parts, &url);
-            let req = match machine_auth::sign(Some(signer), req, &parts.method, &url, &bytes) {
-                Ok(req) => req,
-                Err(e) => return Err(Box::new(sign_failed(journal, &e.to_string()))),
-            };
-            req.body(bytes).send()
-        }
-        None => {
-            let upload = Upload::new(body, journal.up(), relay.upload, moved.clone());
-            outbound(relay, parts, &url).body(reqwest::Body::wrap(upload)).send()
-        }
+    let sent = if let Some(signer) = relay.signer.as_ref() {
+        let bytes = match buffer(body, &journal.up(), relay.upload, &moved).await {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return Err(Box::new(too_large(relay, journal))),
+            Err(e) => return Err(Box::new(unreachable(relay, journal, &source_chain(&e)))),
+        };
+        let req = outbound(relay, parts, &url);
+        let req = match machine_auth::sign(Some(signer), req, &parts.method, &url, &bytes) {
+            Ok(req) => req,
+            Err(e) => return Err(Box::new(sign_failed(journal, &e.to_string()))),
+        };
+        req.body(bytes).send()
+    } else {
+        let upload = Upload::new(body, journal.up(), relay.upload, moved.clone());
+        outbound(relay, parts, &url).body(reqwest::Body::wrap(upload)).send()
     };
     match relay::silent(sent, &moved, idle).await {
         Ok(Ok(r)) => Ok(r),
