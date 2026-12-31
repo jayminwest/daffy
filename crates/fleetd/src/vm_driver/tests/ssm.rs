@@ -7,9 +7,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
-use super::super::DriverError;
 use super::super::aws_sigv4::{SignInput, sign_aws_request};
 use super::super::aws_ssm::{json_error, parse_command_id, parse_invocation};
+use super::super::{DriverError, VmDriver};
 use super::{
     AGENT_ID, COMMAND_ID, FakeAws, JSON_TYPE, Recorded, agent_instance, credentials, driver,
     find_header,
