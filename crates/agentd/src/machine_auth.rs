@@ -75,7 +75,7 @@ impl fmt::Debug for MachineKey {
         f.debug_struct("MachineKey")
             .field("public_key", &self.public_key_hex())
             .field("pkcs8", &"<redacted>")
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -281,7 +281,7 @@ impl fmt::Debug for MachineSigner {
         f.debug_struct("MachineSigner")
             .field("machine", &self.machine)
             .field("key", &self.key)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

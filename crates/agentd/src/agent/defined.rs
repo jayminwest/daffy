@@ -64,14 +64,11 @@ impl Model {
             }
             Self::OpenRouter(key) => key.clone(),
         };
-        let client =
+        let mut client =
             OpenRouter::new(def.provider.clone(), key).map_err(|e| format!("provider: {e}"))?;
-        let client = match signer {
-            Some(signer) if !takes_key(&def.provider.base_url) => {
-                client.with_signer(Arc::new(signer.clone()))
-            }
-            _ => client,
-        };
+        if let Some(signer) = signer.filter(|_| !takes_key(&def.provider.base_url)) {
+            client = client.with_signer(Arc::new(signer.clone()));
+        }
         Ok(Arc::new(client.for_agent(agent)) as Arc<dyn Provider>)
     }
 }

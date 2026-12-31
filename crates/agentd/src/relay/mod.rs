@@ -213,7 +213,7 @@ async fn handle(State(relay): State<Arc<Relay>>, req: Request) -> Response {
     let idle = relay.idle;
     let resp = match send_upstream(&relay, &parts, body, &journal).await {
         Ok(resp) => resp,
-        Err(resp) => return resp,
+        Err(resp) => return *resp,
     };
     let status = resp.status();
     let mut back = HeaderMap::new();
@@ -240,7 +240,7 @@ async fn send_upstream(
     parts: &Parts,
     body: Body,
     journal: &Journal,
-) -> Result<reqwest::Response, Response> {
+) -> Result<reqwest::Response, Box<Response>> {
     let moved = relay::Progress::default();
     let idle = relay.idle;
     let url = outbound_url(relay, parts);
@@ -248,13 +248,13 @@ async fn send_upstream(
         Some(signer) => {
             let bytes = match buffer(body, &journal.up(), relay.upload, &moved).await {
                 Ok(Some(bytes)) => bytes,
-                Ok(None) => return Err(too_large(relay, journal)),
-                Err(e) => return Err(unreachable(relay, journal, &source_chain(&e))),
+                Ok(None) => return Err(Box::new(too_large(relay, journal))),
+                Err(e) => return Err(Box::new(unreachable(relay, journal, &source_chain(&e)))),
             };
             let req = outbound(relay, parts, &url);
             let req = match machine_auth::sign(Some(signer), req, &parts.method, &url, &bytes) {
                 Ok(req) => req,
-                Err(e) => return Err(sign_failed(journal, &e.to_string())),
+                Err(e) => return Err(Box::new(sign_failed(journal, &e.to_string()))),
             };
             req.body(bytes).send()
         }
@@ -266,9 +266,9 @@ async fn send_upstream(
     match relay::silent(sent, &moved, idle).await {
         Ok(Ok(r)) => Ok(r),
         // The upload stopped at the cap.
-        Ok(Err(_)) if journal.sent() > relay.upload => Err(too_large(relay, journal)),
-        Ok(Err(e)) => Err(unreachable(relay, journal, &source_chain(&e))),
-        Err(why) => Err(unreachable(relay, journal, &why)),
+        Ok(Err(_)) if journal.sent() > relay.upload => Err(Box::new(too_large(relay, journal))),
+        Ok(Err(e)) => Err(Box::new(unreachable(relay, journal, &source_chain(&e)))),
+        Err(why) => Err(Box::new(unreachable(relay, journal, &why))),
     }
 }
 

@@ -4,7 +4,7 @@
 //! here prints either.
 
 use std::ffi::OsString;
-use std::io::{self, BufRead as _, Write as _};
+use std::io::{self, BufRead, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -94,15 +94,15 @@ pub fn execute(
     mut input: Box<dyn BufRead + Send>,
     ctx: &mut Ctx<'_>,
 ) -> io::Result<u8> {
-    let argv = match args.agentd_args() {
-        Ok(argv) => argv,
+    let flags = match args.agentd_args() {
+        Ok(flags) => flags,
         Err(message) => {
             return ctx.fail(&Failure::usage(&message, "run 'daffy enroll --help'".into()));
         }
     };
     let agentd = find_agentd();
     let mut cmd = Command::new(&agentd);
-    cmd.args(&argv).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args(&flags).stdout(Stdio::piped()).stderr(Stdio::piped());
     let stdin_token = args.join_token_file.as_deref() == Some(Path::new("-"));
     if stdin_token {
         cmd.stdin(Stdio::piped());
