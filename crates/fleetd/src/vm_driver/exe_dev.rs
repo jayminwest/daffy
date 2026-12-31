@@ -156,11 +156,7 @@ impl VmDriver for ExeDevDriver {
 fn safe_name(name: &str) -> Result<&str, DriverError> {
     let ok = !name.is_empty()
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
-    if ok {
-        Ok(name)
-    } else {
-        Err(DriverError::Refused(format!("unsafe VM name {name:?}")))
-    }
+    if ok { Ok(name) } else { Err(DriverError::Refused(format!("unsafe VM name {name:?}"))) }
 }
 
 fn exec_error(error: ExecError) -> DriverError {

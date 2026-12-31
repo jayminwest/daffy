@@ -80,11 +80,12 @@ fn find_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a st
 
 #[test]
 fn amz_dates_and_uri_encoding_follow_sigv4() {
-    assert_eq!(format_amz_date(1_440_938_160), ("20150830T123600Z", "20150830"));
-    assert_eq!(format_amz_date(0), ("19700101T000000Z", "19700101"));
-    assert_eq!(format_amz_date(1_709_164_800), ("20240229T000000Z", "20240229"));
-    assert_eq!(format_amz_date(4_102_444_800), ("21000101T000000Z", "21000101"));
-    assert_eq!(format_amz_date(-1), ("19691231T235959Z", "19691231"));
+    let stamp = |ts: &str, day: &str| (ts.to_owned(), day.to_owned());
+    assert_eq!(format_amz_date(1_440_938_160), stamp("20150830T123600Z", "20150830"));
+    assert_eq!(format_amz_date(0), stamp("19700101T000000Z", "19700101"));
+    assert_eq!(format_amz_date(1_709_164_800), stamp("20240229T000000Z", "20240229"));
+    assert_eq!(format_amz_date(4_102_444_800), stamp("21000101T000000Z", "21000101"));
+    assert_eq!(format_amz_date(-1), stamp("19691231T235959Z", "19691231"));
     assert_eq!(uri_encode("AZaz09-_.~", true), "AZaz09-_.~");
     assert_eq!(uri_encode("a b/c", true), "a%20b%2Fc");
     assert_eq!(uri_encode("a b/c", false), "a%20b/c");
@@ -428,6 +429,18 @@ fn api_failure(code: &str, message: &str) -> Response {
     (StatusCode::BAD_REQUEST, [("content-type", "text/xml")], xml).into_response()
 }
 
+fn assert_hardened_launch_form(form: &BTreeMap<String, String>) {
+    assert_eq!(param(form, "ImageId"), Some(AMI));
+    assert_eq!(param(form, "InstanceType"), Some(DEFAULT_PASS_INSTANCE_TYPE));
+    assert_eq!(param(form, "SubnetId"), Some(SUBNET));
+    assert_eq!(param(form, "SecurityGroupId.1"), Some(SECURITY_GROUP));
+    assert_eq!(param(form, "MetadataOptions.HttpEndpoint"), Some("enabled"));
+    assert_eq!(param(form, "MetadataOptions.HttpTokens"), Some("required"));
+    assert_eq!(param(form, "MetadataOptions.HttpPutResponseHopLimit"), Some("1"));
+    assert_eq!(param(form, "TagSpecification.1.ResourceType"), Some("instance"));
+    assert!(!form.keys().any(|key| key.to_ascii_lowercase().contains("iam")));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn launch_pass_requests_hardened_metadata_and_tags() {
     let aws = FakeAws::default();
@@ -440,15 +453,7 @@ async fn launch_pass_requests_hardened_metadata_and_tags() {
     assert!(launched.tags.contains(&(TAG_FLEET.to_owned(), FLEET.to_owned())));
     let request = aws.last("RunInstances");
     let form = &request.form;
-    assert_eq!(param(form, "ImageId"), Some(AMI));
-    assert_eq!(param(form, "InstanceType"), Some(DEFAULT_PASS_INSTANCE_TYPE));
-    assert_eq!(param(form, "SubnetId"), Some(SUBNET));
-    assert_eq!(param(form, "SecurityGroupId.1"), Some(SECURITY_GROUP));
-    assert_eq!(param(form, "MetadataOptions.HttpEndpoint"), Some("enabled"));
-    assert_eq!(param(form, "MetadataOptions.HttpTokens"), Some("required"));
-    assert_eq!(param(form, "MetadataOptions.HttpPutResponseHopLimit"), Some("1"));
-    assert_eq!(param(form, "TagSpecification.1.ResourceType"), Some("instance"));
-    assert!(!form.keys().any(|key| key.to_ascii_lowercase().contains("iam")));
+    assert_hardened_launch_form(form);
 
     let tags: BTreeMap<String, String> = (1..=5)
         .map(|n| {
@@ -503,7 +508,7 @@ async fn terminate_pass_terminates_a_tagged_pass() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn unit_status_and_files_command_use_ssm_run_command() {
+async fn unit_status_uses_ssm_run_command() {
     let aws = FakeAws::default();
     aws.with(agent_instance());
     let driver = driver(&aws).await;
@@ -527,13 +532,19 @@ async fn unit_status_and_files_command_use_ssm_run_command() {
     let poll = aws.last("GetCommandInvocation");
     assert_eq!(param(&poll.form, "CommandId"), Some("cmd-00000000000000001"));
     assert_eq!(param(&poll.form, "InstanceId"), Some(AGENT_ID));
+}
 
+#[tokio::test(flavor = "multi_thread")]
+async fn files_command_uses_ssm_run_command() {
+    let aws = FakeAws::default();
+    aws.with(agent_instance());
+    let driver = driver(&aws).await;
     *aws.stdout.lock().unwrap() = "{\"success\":true}".into();
     let file_args = ["ls", "--path-b64", "Lw==", "--json"].map(str::to_owned);
     let output = driver.files_command("agent-a", &file_args).await.unwrap();
     assert_eq!(output.code, 0);
     assert_eq!(output.stdout, "{\"success\":true}");
-    let command = aws.sent_commands().remove(1);
+    let command = aws.sent_commands().remove(0);
     assert!(command.contains("daffy files"), "{command}");
     assert!(command.contains("'--path-b64' 'Lw==' '--json'"));
     assert!(command.contains("-u agent"));

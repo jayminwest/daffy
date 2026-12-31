@@ -425,11 +425,7 @@ fn enroll_error_fields(status: u16, text: &str) -> (String, String) {
     let code = field("code").unwrap_or_else(|| format!("http_{status}"));
     let message = field("error").or_else(|| field("message")).unwrap_or_else(|| {
         let trimmed = text.trim();
-        if trimmed.is_empty() {
-            format!("HTTP {status}")
-        } else {
-            trimmed.to_owned()
-        }
+        if trimmed.is_empty() { format!("HTTP {status}") } else { trimmed.to_owned() }
     });
     (code, message)
 }

@@ -112,7 +112,8 @@ fn items(block: &str) -> Vec<&str> {
             depth += 1;
             at = pos + OPEN.len();
         } else if rest.starts_with(CLOSE) {
-            if depth == 1 && let Some(from) = start.take() {
+            let top = if depth == 1 { start.take() } else { None };
+            if let Some(from) = top {
                 out.push(&block[from..pos]);
             }
             depth = depth.saturating_sub(1);

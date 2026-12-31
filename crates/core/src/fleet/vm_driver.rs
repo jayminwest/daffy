@@ -307,24 +307,16 @@ fn check_non_empty(field: &'static str, value: &str) -> Result<(), UserDataError
 }
 
 fn check_fleetd_url(url: &str) -> Result<(), UserDataError> {
-    let parsed = reqwest::Url::parse(url).map_err(|_| UserDataError::Field {
-        field: "fleetd_url",
-        reason: "must be a valid URL",
-    })?;
+    let err = |reason| UserDataError::Field { field: "fleetd_url", reason };
+    let parsed = reqwest::Url::parse(url).map_err(|_| err("must be a valid URL"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        return Err(UserDataError::Field {
-            field: "fleetd_url",
-            reason: "scheme must be http or https",
-        });
+        return Err(err("scheme must be http or https"));
     }
     if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(UserDataError::Field {
-            field: "fleetd_url",
-            reason: "must not contain userinfo",
-        });
+        return Err(err("must not contain userinfo"));
     }
     if parsed.host_str().is_none() {
-        return Err(UserDataError::Field { field: "fleetd_url", reason: "must have a host" });
+        return Err(err("must have a host"));
     }
     Ok(())
 }

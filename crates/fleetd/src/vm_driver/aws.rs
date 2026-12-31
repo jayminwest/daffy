@@ -139,10 +139,9 @@ impl AwsDriver {
         clock: Arc<dyn Clock>,
     ) -> Result<Self, DriverError> {
         config.validate()?;
-        let http = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|e| DriverError::Config(format!("cannot build the HTTP client: {e}")))?;
+        let policy = reqwest::redirect::Policy::none();
+        let built = reqwest::Client::builder().redirect(policy).build();
+        let http = built.map_err(|e| DriverError::Config(format!("HTTP client error: {e}")))?;
         Ok(Self { config: Box::new(config), credentials, http, clock })
     }
 
@@ -254,8 +253,8 @@ impl AwsDriver {
             ("InstanceId".to_owned(), instance_id.to_owned()),
         ];
         let xml = self.post("ssm", &params).await?;
-        let response_code = element_text(&xml, "ResponseCode")
-            .and_then(|text| text.trim().parse::<i64>().ok());
+        let code_text = element_text(&xml, "ResponseCode");
+        let response_code = code_text.and_then(|text| text.trim().parse::<i64>().ok());
         Ok(Invocation {
             status: element_text(&xml, "Status").unwrap_or_default(),
             response_code,

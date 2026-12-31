@@ -320,12 +320,8 @@ async fn signed_client_signs_a_get_with_an_empty_body() {
     let (base, seen) = echo_server().await;
     let key = Arc::new(MachineKey::generate().unwrap());
     let client = signed_client(&base, Arc::clone(&key));
-    let res = client
-        .request(reqwest::Method::GET, "/v1/echo", b"")
-        .unwrap()
-        .send()
-        .await
-        .unwrap();
+    let req = client.request(reqwest::Method::GET, "/v1/echo", b"").unwrap();
+    let res = req.send().await.unwrap();
     assert_eq!(res.status().as_u16(), 200);
     let captured = seen.lock().unwrap().clone();
     assert_eq!(captured.len(), 1);
@@ -351,8 +347,8 @@ async fn bootstrap_pass_enrolls_clears_token_and_removes_user_data() {
     let key_path = dir.path().join("keys").join("machine.key");
     fs::write(&user_data_path, pass_user_data(&base).to_json().unwrap()).unwrap();
     let client = reqwest::Client::new();
-    let (enrolled, pass) =
-        bootstrap_pass(&client, &user_data_path, &key_path, true).await.unwrap();
+    let got = bootstrap_pass(&client, &user_data_path, &key_path, true).await.unwrap();
+    let (enrolled, pass) = got;
     assert_eq!(enrolled.machine, MACHINE);
     assert_eq!(enrolled.kind, MachineKind::Pass);
     assert_eq!(enrolled.enrolled_at, NOW);
