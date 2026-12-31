@@ -58,6 +58,7 @@ impl VmDriver for ExeDevDriver {
         Ok(vms_by_name
             .into_iter()
             .filter(|(name, _)| vms::parse_name(&self.fleet, name).is_none())
+            .filter(|(name, _)| !is_any_pass_name(name))
             .map(|(name, state)| AgentVm { instance_id: name.clone(), name, state })
             .collect())
     }
@@ -136,6 +137,7 @@ impl VmDriver for ExeDevDriver {
         Ok(listed
             .into_iter()
             .filter(vms::Listed::tagged)
+            .filter(|vm| vms::parse_name(&self.fleet, &vm.name).is_some())
             .map(|vm| {
                 let state = vms_by_name.get(&vm.name).cloned().unwrap_or_default();
                 let tags = vm.tags.iter().map(|label| (label.clone(), String::new())).collect();
@@ -146,15 +148,36 @@ impl VmDriver for ExeDevDriver {
 
     async fn terminate_pass(&self, instance_id: &str) -> Result<(), DriverError> {
         let name = safe_name(instance_id)?;
+        if vms::parse_name(&self.fleet, name).is_none() {
+            return Err(DriverError::Refused(format!(
+                "refusing to terminate {name:?}: not a pass VM of fleet {}",
+                self.fleet
+            )));
+        }
         self.proc()?.exec(&vms::rm_command(name)).await.map_err(exec_error)?;
         Ok(())
     }
 }
 
+/// Whether `name` has any fleet's pass-VM shape (`<fleet>-r<digits>-pass<digits>`),
+/// so `list_agents` drops other fleets' pass VMs without hiding exe.dev agent
+/// VMs (which are named `<agent>`, not `<fleet>-<agent>`).
+fn is_any_pass_name(name: &str) -> bool {
+    let Some((prefix, pass)) = name.rsplit_once("-pass") else {
+        return false;
+    };
+    let Some((fleet, run)) = prefix.rsplit_once("-r") else {
+        return false;
+    };
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    !fleet.is_empty() && digits(run) && digits(pass)
+}
+
 /// A VM name safe for exe.dev's `ssh` and `rm`: non-empty ASCII letters,
-/// digits, `-` and `_`.
+/// digits, `-` and `_`, starting with a letter or digit so it is never an
+/// option.
 fn safe_name(name: &str) -> Result<&str, DriverError> {
-    let ok = !name.is_empty()
+    let ok = name.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric())
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
     if ok { Ok(name) } else { Err(DriverError::Refused(format!("unsafe VM name {name:?}"))) }
 }

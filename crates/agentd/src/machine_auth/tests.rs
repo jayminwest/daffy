@@ -2,7 +2,7 @@
 //! fleetd's `:8081`: key storage, signing, enrollment and pass bootstrap.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::sync::{Arc, Mutex};
 
 use axum::Json;
@@ -157,6 +157,18 @@ fn key_round_trip_saves_0600_and_loads() {
     let canonical = canonical_string("POST", "/v1/x", "example-fleet", NOW, &nonce, &digest);
     assert!(verifies(&key, &canonical, &signed.signature));
     assert_eq!(DEFAULT_MACHINE_KEY_PATH, "/var/lib/daffy/machine.key");
+}
+
+#[test]
+fn save_0600_owns_the_key_like_its_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("machine.key");
+    MachineKey::generate().unwrap().save_0600(&path).unwrap();
+    let dir_meta = fs::metadata(dir.path()).unwrap();
+    let key_meta = fs::metadata(&path).unwrap();
+    assert_eq!((key_meta.uid(), key_meta.gid()), (dir_meta.uid(), dir_meta.gid()));
+    let mode = key_meta.permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
 }
 
 #[test]
@@ -368,19 +380,24 @@ async fn bootstrap_pass_enrolls_clears_token_and_removes_user_data() {
 }
 
 #[tokio::test]
-async fn bootstrap_pass_keeps_user_data_when_enroll_fails() {
+async fn bootstrap_pass_keeps_user_data_and_key_when_enroll_fails() {
     let refused = r#"{"error":"join token is invalid","code":"invalid_token"}"#;
     let (base, _) = enroll_server(401, refused).await;
     let dir = tempfile::tempdir().unwrap();
     let user_data_path = dir.path().join("user_data.json");
     let key_path = dir.path().join("machine.key");
     fs::write(&user_data_path, pass_user_data(&base).to_json().unwrap()).unwrap();
+    fs::write(&key_path, b"existing-key").unwrap();
+    fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600)).unwrap();
     let client = reqwest::Client::new();
     let err = bootstrap_pass(&client, &user_data_path, &key_path, true).await.unwrap_err();
     assert_refused(&err, (401, "invalid_token", "join token is invalid"));
     assert!(user_data_path.exists());
-    let mode = fs::metadata(&key_path).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o600);
+    assert_eq!(fs::read(&key_path).unwrap(), b"existing-key");
+    let fresh_path = dir.path().join("fresh.key");
+    let err = bootstrap_pass(&client, &user_data_path, &fresh_path, true).await.unwrap_err();
+    assert_refused(&err, (401, "invalid_token", "join token is invalid"));
+    assert!(!fresh_path.exists(), "a failed enroll writes no key");
 }
 
 #[test]

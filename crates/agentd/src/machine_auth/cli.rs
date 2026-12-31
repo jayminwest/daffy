@@ -153,7 +153,6 @@ impl Enroll {
         check_machine_name(&self.machine).map_err(|e| (exit::USAGE, e))?;
         check_fleet_url(&self.fleet_url).map_err(|e| (exit::USAGE, e))?;
         let key = MachineKey::generate().map_err(|e| (exit::ERROR, e.to_string()))?;
-        key.save_0600(&self.key_path).map_err(|e| (exit::ERROR, e.to_string()))?;
         let mut req = EnrollRequest {
             machine: self.machine.clone(),
             join_token: token,
@@ -167,6 +166,7 @@ impl Enroll {
         req.join_token.clear();
         req.join_token.shrink_to(0);
         let enrolled = result?;
+        key.save_0600(&self.key_path).map_err(|e| (exit::ERROR, e.to_string()))?;
         let _ = writeln!(
             out,
             "enrolled {} ({}) at {}; key written to {}",

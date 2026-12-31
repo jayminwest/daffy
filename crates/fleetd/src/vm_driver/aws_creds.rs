@@ -160,7 +160,8 @@ impl AwsCredentialsProvider {
 
     /// Credentials for `scope`: the cached role credentials while fresh,
     /// else the base credentials assumed into the scope's role (or the base
-    /// credentials themselves when the scope has no role).
+    /// credentials themselves when the scope has no role). The cache lock is
+    /// never held across an `IMDSv2` or STS request.
     ///
     /// # Errors
     ///
@@ -168,42 +169,60 @@ impl AwsCredentialsProvider {
     /// or [`DriverError::Config`] when `IMDSv2` or STS fails or answers
     /// something unexpected. No secret or token appears in the message.
     pub async fn credentials_for(&self, scope: RoleScope) -> Result<AwsCredentials, DriverError> {
-        let mut cache = self.state.lock().await;
         let now_secs = self.clock.now().as_millis().div_euclid(1000);
-        let base = self.base_credentials(&mut cache, now_secs).await?;
+        let base = self.base_credentials(now_secs).await?;
         let Some(role_arn) = self.roles.role_arn(scope) else {
             return Ok(base);
         };
-        let fresh = cached_creds(&cache, scope)
-            .filter(|entry| entry.is_fresh(now_secs))
-            .map(|entry| entry.creds.clone());
-        if let Some(creds) = fresh {
+        if let Some(creds) = self.cached_fresh(Some(scope), now_secs).await {
             return Ok(creds);
         }
         let assumed = self.assume_role(scope, role_arn, &base, now_secs).await?;
         let creds = assumed.creds.clone();
+        let mut cache = self.state.lock().await;
+        let fresher = cached_creds(&cache, scope)
+            .filter(|entry| entry.is_fresh(now_secs))
+            .map(|entry| entry.creds.clone());
+        if let Some(fresher) = fresher {
+            return Ok(fresher);
+        }
         store_creds(&mut cache, scope, assumed);
         Ok(creds)
     }
 
-    async fn base_credentials(
+    /// The cached credentials of `scope` (or the base credentials for `None`)
+    /// while fresh at `now_secs`.
+    async fn cached_fresh(
         &self,
-        cache: &mut CredsCache,
+        scope: Option<RoleScope>,
         now_secs: i64,
-    ) -> Result<AwsCredentials, DriverError> {
+    ) -> Option<AwsCredentials> {
+        let cache = self.state.lock().await;
+        let entry = match scope {
+            Some(scope) => cached_creds(&cache, scope),
+            None => cache.base.as_ref(),
+        };
+        entry.filter(|entry| entry.is_fresh(now_secs)).map(|entry| entry.creds.clone())
+    }
+
+    async fn base_credentials(&self, now_secs: i64) -> Result<AwsCredentials, DriverError> {
         match &self.base_source {
             BaseSource::Static(creds) => Ok(creds.clone()),
             BaseSource::Imds { endpoint } => {
-                let fresh = cache
-                    .base
-                    .as_ref()
-                    .filter(|entry| entry.is_fresh(now_secs))
-                    .map(|entry| entry.creds.clone());
-                if let Some(creds) = fresh {
+                if let Some(creds) = self.cached_fresh(None, now_secs).await {
                     return Ok(creds);
                 }
                 let fetched = self.imds_credentials(endpoint, now_secs).await?;
                 let creds = fetched.creds.clone();
+                let mut cache = self.state.lock().await;
+                let fresher = cache
+                    .base
+                    .as_ref()
+                    .filter(|entry| entry.is_fresh(now_secs))
+                    .map(|entry| entry.creds.clone());
+                if let Some(fresher) = fresher {
+                    return Ok(fresher);
+                }
                 cache.base = Some(fetched);
                 Ok(creds)
             }

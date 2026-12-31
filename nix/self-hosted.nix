@@ -30,15 +30,18 @@
   networking.firewall.enable = lib.mkDefault true;
   networking.firewall.allowedTCPPorts = lib.mkDefault [ ];
 
-  # Note: ephemeral pass VMs restrict 169.254.169.254 for non-root UIDs
-  # through their role config (the cloud role's VM profile, not here), so the
-  # tool user cannot reach cloud metadata. Deployment-specific nftables rules
-  # stay out of this host-agnostic profile.
+  # Note: the daffy module's nftables table (role agent and proc, never
+  # fleet) blocks non-root uids from the cloud metadata addresses
+  # (169.254.169.254 and fd00:ec2::254); on a self-hosted proc (pass) VM
+  # (machineKeyFile set) only root (uid 0) may reach them, so the pass
+  # bootstrap can read IMDSv2 user_data while daffy and the tool user cannot.
+  # The fleet role keeps its IMDS access for IAM/STS credentials.
+  # Deployment-specific nftables rules stay out of this host-agnostic profile.
 
   # Keep the clock in sync: Ed25519 signed requests fail on clock skew
   # (daffy-4f47ad; spec/fleetd/self-hosted.md, "Agent/Pass auth on :8081").
   # NixOS defaults timesyncd to !boot.isContainer, so this makes it explicit.
   services.timesyncd.enable = lib.mkDefault true;
 
-  system.stateVersion = "25.11";
+  system.stateVersion = lib.mkDefault "25.11";
 }
