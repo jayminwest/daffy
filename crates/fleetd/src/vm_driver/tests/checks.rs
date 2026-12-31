@@ -154,6 +154,27 @@ async fn list_passes_asks_for_live_instance_states() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn launch_pass_tags_name_with_spec_machine() {
+    let aws = FakeAws::default();
+    let driver = driver(&aws).await;
+    let machine = format!("{FLEET}-vm-r42-pass1");
+    let spec = PassSpec { machine: machine.clone(), run_id: 42, pass: 1, size: None };
+    let data = PassUserData { machine: machine.clone(), ..user_data() };
+    let launched = driver.launch_pass(&spec, &data).await.unwrap();
+    assert_eq!(launched.machine, machine);
+    let form = aws.last("RunInstances").form;
+    let tags: Vec<(Option<&str>, Option<&str>)> = (1..=5)
+        .map(|n| {
+            let key = format!("TagSpecification.1.Tag.{n}.Key");
+            let val = format!("TagSpecification.1.Tag.{n}.Value");
+            (param(&form, &key), param(&form, &val))
+        })
+        .collect();
+    assert!(tags.contains(&(Some("Name"), Some(machine.as_str()))), "{tags:?}");
+    assert!(tags.contains(&(Some("daffy:fleet"), Some(FLEET))), "{tags:?}");
+}
+
 #[derive(Clone)]
 struct SlowSsm {
     hits: Arc<Mutex<usize>>,

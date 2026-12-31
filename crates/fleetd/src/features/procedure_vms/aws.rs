@@ -9,7 +9,10 @@
 use base64::Engine as _;
 use daffy_core::fleet::FleetError;
 use daffy_core::fleet::machines::{self, DEFAULT_PASS_JOIN_TTL, EnrollError, MachineKind};
-use daffy_core::fleet::vm_driver::{PassSpec, PassUserData, ROLE_PASS, USER_DATA_SCHEMA};
+use daffy_core::fleet::vm_driver::{
+    PassSpec, PassUserData, PassVm, ROLE_PASS, TAG_PASS, TAG_RUN, USER_DATA_SCHEMA,
+};
+use daffy_core::procedure::journal::RunId;
 use daffy_core::procedure::passes::Pass;
 use daffy_core::procedure::vms;
 use ring::rand::{SecureRandom as _, SystemRandom};
@@ -87,7 +90,9 @@ pub(super) async fn launch(proc: &ProcVms, pass: &Pass, size: &str) -> Result<()
 /// `list_passes` or `terminate_pass` failed (an outage counts as one).
 pub(super) async fn terminate(proc: &ProcVms, machine: &str) -> Result<(), String> {
     let passes = proc.driver_call(proc.driver.list_passes().await).await?;
-    let Some(found) = passes.into_iter().find(|vm| vm.machine == machine) else {
+    let fleet_vm = &proc.settings().fleet_vm;
+    let run_pass = vms::parse_name(fleet_vm, machine).map(|(run, pass)| (run.0, pass));
+    let Some(found) = passes.into_iter().find(|vm| matches_pass(vm, machine, run_pass)) else {
         return Ok(());
     };
     let answer = proc.driver.terminate_pass(&found.instance_id).await;
@@ -102,10 +107,32 @@ pub(super) async fn terminate(proc: &ProcVms, machine: &str) -> Result<(), Strin
 /// `list_passes` failed (an outage counts as one).
 pub(super) async fn list(proc: &ProcVms) -> Result<Vec<vms::Listed>, String> {
     let passes = proc.driver_call(proc.driver.list_passes().await).await?;
+    let fleet_vm = &proc.settings().fleet_vm;
     Ok(passes
         .into_iter()
-        .map(|vm| vms::Listed { name: vm.machine, tags: vec![vms::TAG.to_owned()] })
+        .map(|vm| {
+            let name = listed_name(fleet_vm, &vm);
+            vms::Listed { name, tags: vec![vms::TAG.to_owned()] }
+        })
         .collect())
+}
+
+fn run_pass_tags(tags: &[(String, String)]) -> Option<(u64, u32)> {
+    let value = |key| tags.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+    let run = value(TAG_RUN)?.parse::<u64>().ok()?;
+    let pass = value(TAG_PASS)?.parse::<u32>().ok()?;
+    Some((run, pass))
+}
+
+fn matches_pass(vm: &PassVm, machine: &str, run_pass: Option<(u64, u32)>) -> bool {
+    vm.machine == machine || (run_pass.is_some() && run_pass_tags(&vm.tags) == run_pass)
+}
+
+fn listed_name(fleet_vm: &str, vm: &PassVm) -> String {
+    match run_pass_tags(&vm.tags) {
+        Some((run, pass)) => vms::vm_name(fleet_vm, RunId(run), pass),
+        None => vm.machine.clone(),
+    }
 }
 
 /// A fresh single-use join token: 32 random bytes, base64url without
