@@ -29,10 +29,6 @@ const AGENT_ROLE: &str = "arn:aws:iam::123456789012:role/example-agent";
 const PASS_ROLE: &str = "arn:aws:iam::123456789012:role/example-pass";
 const FLEETD_URL: &str = "http://fleet.example.invalid:8081";
 
-fn host() -> Result<String, String> {
-    Ok(HOST.to_owned())
-}
-
 fn credentials() -> AwsCredentials {
     AwsCredentials {
         access_key_id: "AKIAEXAMPLE0000000000".into(),
@@ -86,7 +82,7 @@ fn without(flag: &str) -> Vec<&'static str> {
 
 fn settings_of(args: &[&str]) -> Result<Settings, String> {
     let cli = crate::Cli::try_parse_from(args).unwrap();
-    crate::settings(&cli, host)
+    crate::settings(&cli, || Ok(HOST.to_owned()))
 }
 
 #[test]

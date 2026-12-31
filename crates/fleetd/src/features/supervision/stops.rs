@@ -153,7 +153,7 @@ impl std::fmt::Display for Failed {
 }
 
 impl Failed {
-    fn from_exe_dev(e: ExecError) -> Self {
+    fn from_exe_dev(e: &ExecError) -> Self {
         let outage = matches!(e, ExecError::Api(_));
         Self { error: e.to_string(), outage, kind: DriverKind::ExeDev }
     }
@@ -180,7 +180,7 @@ async fn exec(s: &Sup, agent: &AgentName, verb: &str) -> Result<(), Failed> {
         Driver::ExeDev(_) => {
             let answer = s.exe.exec(&systemctl(agent.as_str(), verb)).await;
             watch::exe_api(s, !matches!(answer, Err(ExecError::Api(_)))).await;
-            answer.map(drop).map_err(Failed::from_exe_dev)
+            answer.map(drop).map_err(|e| Failed::from_exe_dev(&e))
         }
         Driver::Aws(_) => {
             let action = if verb == "stop" { UnitAction::Stop } else { UnitAction::Start };

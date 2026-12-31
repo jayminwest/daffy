@@ -288,7 +288,7 @@ fn kinds_and_standings_serialize_lowercase() {
 #[test]
 fn list_machines_orders_by_name_and_hides_join_hashes() {
     let (_dir, mut db) = open();
-    assert!(list_machines(&db).unwrap().is_empty());
+    assert_eq!(list_machines(&db).unwrap(), []);
     invite(&mut db, "agent-b", TOKEN, NOW + 600).unwrap();
     invite(&mut db, "agent-a", "other", NOW + 600).unwrap();
     invite_machine(&mut db, "fleet-r7-pass1", MachineKind::Pass, "pass-token", NOW + 60, NOW)
@@ -314,7 +314,10 @@ fn list_machines_orders_by_name_and_hides_join_hashes() {
         (MachineStanding::Revoked, Some(NOW + 2))
     );
     assert_eq!(listed[1].join_expires, None);
-    // The names of kinds and standings parse back.
+}
+
+#[test]
+fn kinds_and_standings_parse_back() {
     assert_eq!(MachineKind::parse("pass"), Some(MachineKind::Pass));
     assert_eq!(MachineKind::parse("robot"), None);
     assert_eq!(MachineStanding::parse("revoked"), Some(MachineStanding::Revoked));
