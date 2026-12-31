@@ -14,7 +14,7 @@ use daffy_core::{Clock, FakeClock};
 
 use crate::exit;
 use crate::features::procedure_vms::{ProcVms, Swept};
-use crate::vm_driver::aws_sigv4::AwsCredentials;
+use crate::vm_driver::aws_sigv4::{AwsCredentials, uri_encode};
 use crate::vm_driver::settings::AwsSettings;
 use crate::vm_driver::{Driver, DriverKind};
 use crate::{Fleet, Settings};
@@ -28,6 +28,12 @@ const SECURITY_GROUP: &str = "sg-00000000000000000";
 const AGENT_ROLE: &str = "arn:aws:iam::123456789012:role/example-agent";
 const PASS_ROLE: &str = "arn:aws:iam::123456789012:role/example-pass";
 const FLEETD_URL: &str = "http://fleet.example.invalid:8081";
+const ASSUME_ROLE_XML: &str = "<AssumeRoleResponse><AssumeRoleResult><Credentials>\
+     <AccessKeyId>ASIAEXAMPLE0000000000</AccessKeyId>\
+     <SecretAccessKey>example-assumed-secret-not-real</SecretAccessKey>\
+     <SessionToken>example-assumed-token-not-real</SessionToken>\
+     <Expiration>2026-01-01T01:00:00Z</Expiration>\
+     </Credentials></AssumeRoleResult></AssumeRoleResponse>";
 
 fn credentials() -> AwsCredentials {
     AwsCredentials {
@@ -127,6 +133,9 @@ fn aws_vm_driver_settings_come_from_the_aws_flags() {
     );
     assert_eq!(config.size_map, expected);
     assert_eq!((config.ec2_endpoint, config.ssm_endpoint), (None, None));
+    assert_eq!(config.sts_endpoint, None);
+    assert_eq!(config.agent_role_arn.as_deref(), Some(AGENT_ROLE));
+    assert_eq!(config.pass_role_arn.as_deref(), Some(PASS_ROLE));
     let clock: Arc<dyn Clock> = Arc::new(FakeClock::default());
     let driver = s.aws_driver(clock, credentials()).unwrap();
     assert_eq!(Driver::Aws(driver).kind(), DriverKind::Aws);
@@ -196,6 +205,7 @@ fn an_endpoint_override_must_be_an_http_url() {
         (config.ec2_endpoint.as_deref(), config.ssm_endpoint.as_deref()),
         (Some("http://127.0.0.1:1"), Some("http://127.0.0.1:1"))
     );
+    assert_eq!(config.sts_endpoint.as_deref(), Some("http://127.0.0.1:1"));
 }
 
 #[test]
@@ -209,8 +219,13 @@ fn a_fleet_with_the_exe_dev_driver_reports_exe_dev() {
 }
 
 async fn fake_ec2(State(seen): State<Arc<Mutex<Vec<String>>>>, body: String) -> String {
+    let answer = if body.contains("Action=AssumeRole") {
+        ASSUME_ROLE_XML
+    } else {
+        "<DescribeInstancesResponse><reservationSet/></DescribeInstancesResponse>"
+    };
     seen.lock().unwrap().push(body);
-    "<DescribeInstancesResponse><reservationSet/></DescribeInstancesResponse>".to_owned()
+    answer.to_owned()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -248,8 +263,12 @@ async fn a_fleet_with_the_aws_driver_sweeps_through_the_driver() {
     let swept = ProcVms::new(&fleet).sweep().await.unwrap();
     assert_eq!(swept, Swept::default());
     let bodies = seen.lock().unwrap().clone();
-    assert_eq!(bodies.len(), 1);
-    assert!(bodies[0].contains("Action=DescribeInstances"), "{}", bodies[0]);
-    assert!(bodies[0].contains("Filter.2.Value.1=pass"), "{}", bodies[0]);
-    assert!(bodies[0].contains("tag%3Adaffy%3Arole"), "{}", bodies[0]);
+    assert_eq!(bodies.len(), 2);
+    let assume = format!("RoleArn={}", uri_encode(PASS_ROLE, true));
+    assert!(bodies[0].contains("Action=AssumeRole"), "{}", bodies[0]);
+    assert!(bodies[0].contains("RoleSessionName=daffy-fleetd-pass"), "{}", bodies[0]);
+    assert!(bodies[0].contains(&assume), "{}", bodies[0]);
+    assert!(bodies[1].contains("Action=DescribeInstances"), "{}", bodies[1]);
+    assert!(bodies[1].contains("Filter.2.Value.1=pass"), "{}", bodies[1]);
+    assert!(bodies[1].contains("tag%3Adaffy%3Arole"), "{}", bodies[1]);
 }
