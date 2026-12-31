@@ -172,6 +172,7 @@ High level. Exact payload types live with the module that writes them.
 | `subsession_started` | core/children (parent's log) | step_id, context, model, tools, worktree, unit (M7) |
 | `subsession_seeded` | core/children (subsession's log, its first event) | parent, step_id, task, prefix blob (M7) |
 | `subagent_started` / `subagent_ended` | core/children (parent's log) | name, definition version, reason (M7) |
+| `app_event` | an app's own log, replicated into fleetd (`plans/self-hosted`, "The app bus") | app, app_version, event_type, thread, causation, data ("App events") |
 
 Each kind names its group where it is defined (`kinds!`, `in Steps`;
 `log::KindGroup`), for the dashboard log's filter (`fleetd/dashboard.md`,
@@ -180,11 +181,63 @@ Each kind names its group where it is defined (`kinds!`, `in Steps`;
 (`step_*`, `hook_verdict`), Gateway (`gateway_call_*`), Trigger
 (`inbox_*`, `wake_decided`, `timer_*`), Context (`compaction_*`,
 `state_changed`, `archive_added`, `file_changed`), Children
-(`subsession_*`, `subagent_*`). A kind that names none is in Other.
+(`subsession_*`, `subagent_*`), App (`app_event`). A kind that names none
+is in Other.
 
 The M7 kinds ship by "Schema rollout": a binary reads them one release
 before any binary writes them. No kind holds a child's step: the parent's
 log holds no step of a child (`core/children.md`, invariant 5).
+
+### App events (`app_event` v1)
+
+An app that uses daffy as its backend keeps its own log in this file's
+schema and replicates it to fleetd as a replica (`plans/self-hosted`,
+"The app bus"). One kind covers every app, so a new app never needs a new
+`daffy-core`: the app's own names live in the payload.
+
+| field | type | in the index | meaning |
+|---|---|---|---|
+| `app` | string | no | the app's name, as the platform team added it |
+| `app_version` | string | no | the app's release that wrote the event (`vN`), so a digest can compare `vN` with `vN+1` |
+| `event_type` | string | yes | the app's own name for the event (`verify_release`, `page_view`), namespaced by the app |
+| `thread` | string, optional | yes | ties the events of one conversation, release or check together |
+| `causation` | object, optional | no | `{from?, depth}`: the seq of the daffy event or the task that caused this one, and how far it is from a person's ask |
+| `data` | JSON | its strings | the app's own fields. At most `limits.app_event_bytes` |
+
+Rules:
+
+1. **The only kind an app writes.** A row of any other kind needs a newer
+   `daffy-core` to read it, so fleetd refuses the push (`unknown_kind`) and
+   `check_versions` never meets a kind it does not know.
+2. **Two releases.** Release N decodes, upcasts and indexes `app_event` v1
+   and writes none; release N+1 writes it ("Schema rollout"). CI runs
+   binary N against a log that N+1 wrote, and binary N+1 against one that N
+   wrote.
+3. **Index.** `event_type`, `thread` and each string value of `data`, in
+   the order the JSON holds them, joined by newlines and cut at
+   `limits.app_event_index_bytes`. Numbers and booleans are not indexed: a
+   search for `1` would match every event. The app's `data` as a whole is
+   not indexed either, so a search for a key does not match every event.
+4. **Size.** One payload is at most `limits.app_event_bytes`. A bigger one
+   is refused (`too_large`), never cut: the replica's row hash must equal
+   the app's row (`agentd/replication.md`), so fleetd may not rewrite it.
+5. **No blobs.** An app's `data` stays in the event. A push that carries a
+   blob is refused (`no_blobs`): the "Blobs" rules serve the model's
+   context, and an app's log has no context.
+6. **One `agent` row.** An app's replica has the schema above, with one
+   `agent` row whose `name` is the app's name and whose `epoch` starts at
+   1. A restore increments it as it does for an agent, so
+   `Replica::accept` runs as it does for an agent.
+7. **Retention.** fleetd keeps an app's replica as it keeps an agent's:
+   nothing is deleted by default. The app's own `events_purged` is the only
+   way a row leaves, and fleetd applies it as `agentd/replication.md`,
+   "Purge", does. fleetd refuses a push that would take the replica over
+   `replica.app_bytes` (`full`) and raises an alert; it never purges an
+   app's rows on its own.
+8. **Purge and the head.** An app's replica has no context to keep, so
+   `purge` on it may rewrite an event at or after the head. An agent's may
+   not (invariant 12), because its cached context would change. Whether
+   this holds is not decided yet (`plans/self-hosted`, `open!`).
 
 ### Transactions
 
@@ -396,6 +449,22 @@ Two limits, by design:
 - Given a subsession's DB, then its `agent` row has the subsession's path
   as `name` and the parent's path as `parent`, and its first event is
   `subsession_seeded`.
+- Given a log with an `app_event` v1 row that binary N+1 wrote, when binary
+  N starts, then it decodes, upcasts and indexes the row, and
+  `check_versions` does not exit 6.
+- Given a release-N binary, then it writes no `app_event`, and a release-N+1
+  binary reads every event release N wrote.
+- Given an `app_event` whose `data` holds a 10 KB string, when it is
+  indexed, then `search` finds a word in it and the indexed text is at most
+  `limits.app_event_index_bytes`.
+- Given an `app_event` payload over `limits.app_event_bytes`, when an app
+  pushes it, then fleetd answers `too_large` and the replica does not change.
+- Given a push with a `blobs` entry, then fleetd answers `no_blobs`.
+- Given an app's `events_purged` with a `rewrite` for a seq at or after the
+  head, then the replica's row and its FTS row change, and the event is
+  appended.
+- Given a replica at `replica.app_bytes`, when an app pushes, then fleetd
+  answers `full` and raises one alert.
 
 ## Config
 
@@ -406,9 +475,15 @@ Two limits, by design:
 | `limits.blob_threshold` | `4KB` | output over this size goes in `blobs` |
 | `limits.disk_alert` | 10% | free space on the `<data>` filesystem under which agentd raises `disk_low` |
 
+App-replica bounds (`limits.app_event_bytes` = `64KB`,
+`limits.app_event_index_bytes` = `8KB`) are fleetd/core settings rather
+than per-agent definition fields (`plans/self-hosted`, "The app bus").
+
 ## Not in scope
 
 - Replication to fleetd: `agentd/replication.md`.
+- An app's replica on fleetd, its auth and its bounds: `plans/self-hosted`,
+  "The app bus".
 - Which events become context: `core/context.md`.
 - Shared memory across agents.
 - Search over blob content. `search` indexes events only.

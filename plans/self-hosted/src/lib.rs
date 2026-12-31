@@ -3,7 +3,7 @@
 //! Every declaration is specified (`djinn!`), delegated (`delegate!`) or
 //! open (`open!`). `fern todo` says what is owed, and by whom.
 
-use fern_macros::delegate;
+use fern_macros::{delegate, open};
 
 mod delegated;
 
@@ -258,6 +258,329 @@ pub fn through_app(app: &App, person: &Person) -> Option<Access> {
         | (PersonProof::Vouched, Person::Verified(_) | Person::Nobody)
         | (PersonProof::Itself, Person::Verified(_) | Person::Named) => None,
     }
+}
+
+// -- The app bus --
+//
+// 2026-12-29: an app keeps a log in the shape of `daffy-core::log` and pushes it to fleetd as a
+// replica. fleetd reads it as it reads an agent's: the same upcast, the same FTS5 index, the same
+// dashboard. One kind for every app, so a new app never recompiles `daffy-core`
+
+/// One thing that happened inside an app. Kind `app_event`, `v` 1 (`core/log.md`, "App events")
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct AppEvent {
+    pub app: AppName,
+    /// The app's release that wrote it, so a digest can compare `vN` with `vN+1`
+    pub app_version: String,
+    /// The app's own name for the event (`verify_release`, `page_view`), never daffy's
+    pub event_type: String,
+    /// Ties the events of one conversation, release or check together
+    pub thread: Option<Thread>,
+    /// Which event or task in daffy caused this one. `None`: the app acted on its own
+    pub causation: Option<Causation>,
+    /// The app's own fields, at most `limits.app_event_bytes`
+    pub data: Data,
+}
+
+/// The only kind an app's log holds. Another kind would need a newer `daffy-core` to read it, and
+/// `check_versions` would exit 6
+pub const APP_KINDS: [&str; 1] = ["app_event"];
+
+/// Which daffy event or task caused this one, and how far it is from a person's ask
+///
+/// The cap is `plans/factory`'s `MAX_DEPTH`: a wake past it reports and starts nothing
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Causation {
+    /// The seq of the event in daffy's log, or the task. `None`: a person, or the app's own clock
+    pub from: Option<Seq>,
+    /// A person's ask is 0
+    pub depth: u8,
+}
+
+/// Every way fleetd refuses an app's request. `agentd/replication.md`'s `Reject` says the same for
+/// an agent, with `WrongAgent` in place of `WrongApp`
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ReplicaRefusal {
+    /// No app has this secret
+    UnknownApp,
+    /// The secret is this app's, the name in the path is another app's
+    WrongApp,
+    /// A kind that is not in `APP_KINDS`
+    UnknownKind,
+    /// fleetd has rows the app does not: send the whole log, as an agent does
+    Behind,
+    /// The app sends a row that fleetd has with other bytes
+    Diverged,
+    /// The app's epoch is older than the replica's (`agentd/replication.md`, "Restore")
+    StaleEpoch,
+    TooLarge,
+    /// The replica is at `REPLICA_BUDGET.replica_bytes`
+    Full,
+    /// A push that carries a blob, which an app's log has none of
+    NoBlobs,
+    RateLimited,
+    /// A read for a person, and the app may not prove one (`PersonProof`)
+    NoPerson,
+}
+
+/// What one release of daffy does with a new `(kind, v)`: it ships in two (`core/log.md`, "Schema
+/// rollout")
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AppEventRelease {
+    /// Release N: decodes, upcasts and indexes `app_event`, writes none
+    Reads,
+    /// Release N+1: reads it and writes it
+    Writes,
+}
+
+/// Why a release of a new kind is refused
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NotRolledOut {
+    /// Release N must read the kind before any release writes it, or a rollback of one release
+    /// stops at `check_versions`
+    CannotRead,
+}
+
+/// The two-release rule. A reader always ships first, so release N reads a log N+1 wrote
+pub fn app_event_release(reads: bool, writes: bool) -> Result<AppEventRelease, NotRolledOut> {
+    match (reads, writes) {
+        (true, false) => Ok(AppEventRelease::Reads),
+        (true, true) => Ok(AppEventRelease::Writes),
+        (false, _) => Err(NotRolledOut::CannotRead),
+    }
+}
+
+/// The whole rule for a kind an app sends
+pub fn app_kind(kind: &str) -> Result<(), ReplicaRefusal> {
+    if APP_KINDS.contains(&kind) {
+        Ok(())
+    } else {
+        Err(ReplicaRefusal::UnknownKind)
+    }
+}
+
+/// The paths an app may call. `<app>` is the app's name, and it must be the app the secret names.
+/// They mount on fleetd's public port, or behind the auth proxy's app path (`open!`, `app_port`)
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExtPath {
+    /// `POST /ext/replica/<app>`
+    Push,
+    /// `GET /ext/replica/<app>/state`
+    State,
+    /// `GET /ext/replica/<app>/summary`, for an embedded `/agent/` view
+    Summary,
+    /// `GET /ext/replica/<app>/events?after=<seq>`
+    Events,
+}
+
+/// What a path checks before any handler runs
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Gate {
+    /// The app's secret only
+    Secret,
+    /// The app's secret and a person, and no more than `Look` (`may_look`)
+    SecretAndLook,
+}
+
+pub fn gate(path: ExtPath) -> Gate {
+    match path {
+        ExtPath::Push | ExtPath::State => Gate::Secret,
+        ExtPath::Summary | ExtPath::Events => Gate::SecretAndLook,
+    }
+}
+
+/// One push of an app's log: the request an agentd sends, with the app's secret in place of the
+/// VM's header, and no `agent.parent` (`agentd/replication.md`, "Push")
+pub struct ReplicaPush;
+
+/// What fleetd answers to a push: the seq it stored and that row's hash
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ReplicaAnswer {
+    pub replicated_seq: Seq,
+    pub last_hash: Hash,
+}
+
+/// What an app's replica has, as `GET /v1/replica/state` gives it for an agent
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ReplicaState {
+    pub epoch: u64,
+    pub replicated_seq: Seq,
+    pub last_hash: Hash,
+}
+
+/// What fleetd's bounds look at, before `Replica::accept` checks the rest
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PushSize {
+    pub bytes: u64,
+    pub events: u32,
+    /// The replica's `events` table, as it is now
+    pub stored_bytes: u64,
+}
+
+/// What one app's replica may take. fleetd keeps an app's replica as it keeps an agent's
+pub struct ReplicaBudget {
+    /// Bytes in one push
+    pub push_bytes: u64,
+    /// Events in one push
+    pub push_events: u32,
+    /// Bytes of the replica's events. Over it fleetd refuses and alerts
+    pub replica_bytes: u64,
+}
+
+pub const REPLICA_BUDGET: ReplicaBudget = ReplicaBudget {
+    push_bytes: 1024 * 1024,
+    push_events: 500,
+    replica_bytes: 2 * 1024 * 1024 * 1024,
+};
+
+/// How many of a `Call` an app has made in the windows a `RateLimit` counts
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Counts {
+    pub pushes_this_minute: u32,
+    pub pushes_today: u32,
+    pub reads_this_minute: u32,
+}
+
+/// What one app may do, so a broken app fills neither the fleet's disk nor its CPU
+pub struct RateLimit {
+    pub pushes_per_minute: u32,
+    pub pushes_per_day: u32,
+    pub reads_per_minute: u32,
+}
+
+pub const RATE_LIMIT: RateLimit = RateLimit {
+    pushes_per_minute: 60,
+    pushes_per_day: 20_000,
+    reads_per_minute: 600,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Call {
+    Push,
+    Read,
+}
+
+/// The whole rule for one push's size
+pub fn within(budget: &ReplicaBudget, size: PushSize) -> Result<(), ReplicaRefusal> {
+    if size.bytes > budget.push_bytes || size.events > budget.push_events {
+        return Err(ReplicaRefusal::TooLarge);
+    }
+    if size.stored_bytes >= budget.replica_bytes {
+        return Err(ReplicaRefusal::Full);
+    }
+    Ok(())
+}
+
+/// The whole rule for one rate limit
+pub fn allowed(call: Call, counts: Counts, limit: &RateLimit) -> Result<(), ReplicaRefusal> {
+    match call {
+        Call::Push if counts.pushes_this_minute >= limit.pushes_per_minute => {
+            Err(ReplicaRefusal::RateLimited)
+        }
+        Call::Push if counts.pushes_today >= limit.pushes_per_day => {
+            Err(ReplicaRefusal::RateLimited)
+        }
+        Call::Read if counts.reads_this_minute >= limit.reads_per_minute => {
+            Err(ReplicaRefusal::RateLimited)
+        }
+        Call::Push | Call::Read => Ok(()),
+    }
+}
+
+/// Which of an app's two secrets a request presented. Two work at once, so a swap has no downtime
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SecretSlot {
+    Current,
+    Next,
+}
+
+/// `None`: no secret of this app matches
+pub fn slot(secrets: &AppSecrets, presented: &AppSecret) -> Option<SecretSlot> {
+    if opens(&secrets.current, presented) {
+        return Some(SecretSlot::Current);
+    }
+    match &secrets.next {
+        Some(next) if opens(next, presented) => Some(SecretSlot::Next),
+        Some(_) | None => None,
+    }
+}
+
+/// Promote `next` to `current` and forget the one it replaces
+pub fn rotate(secrets: AppSecrets) -> AppSecrets {
+    AppSecrets { current: secrets.next.unwrap_or(secrets.current), next: None }
+}
+
+/// Only the platform team: an app cannot replace its own secret
+pub fn may_rotate(who: Access) -> bool {
+    who == Access::Govern
+}
+
+/// What an embedded `/agent/` view may read from an app's replica
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LookRead {
+    /// Versions, counts, the last event, lag
+    Summary,
+    /// Events after a seq, at most `LOOK_EVENTS` of them
+    Events { after: Seq, limit: u16 },
+}
+
+/// How many events one `LookRead::Events` gives
+pub const LOOK_EVENTS: u16 = 200;
+
+/// What a `LookRead` answers
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum LookAnswer {
+    Summary(LookSummary),
+    /// Oldest first, at most `LOOK_EVENTS`
+    Events(Vec<AppEvent>),
+}
+
+/// What a summary says about an app's replica
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LookSummary {
+    pub app: AppName,
+    /// The app's newest release, from its last `app_event`
+    pub app_version: Option<String>,
+    pub replicated_seq: Seq,
+    pub last_hash: Hash,
+    /// `now` minus the last event's `ts`
+    pub lag_ms: u64,
+}
+
+/// A read never does more than look, whatever the app's ceiling. `Err`: no person, or no app
+pub fn may_look(app: &App, person: &Person) -> Result<Access, ReplicaRefusal> {
+    through_app(app, person)
+        .map(|access| access.min(Access::Look))
+        .ok_or(ReplicaRefusal::NoPerson)
+}
+
+/// Everything fleetd knows before it writes a push
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ExtPush {
+    /// The app the secret named
+    pub sent: AppName,
+    /// The app in the path
+    pub named: AppName,
+    /// `None`: no secret of any app matches
+    pub secret: Option<SecretSlot>,
+    pub counts: Counts,
+    pub size: PushSize,
+}
+
+/// One app cannot read or write another's replica
+pub fn scoped(sent: &AppName, named: &AppName) -> Result<(), ReplicaRefusal> {
+    if sent == named { Ok(()) } else { Err(ReplicaRefusal::WrongApp) }
+}
+
+/// The app's own checks, then `Replica::accept` does the rest as for an agent: epoch, `after` and
+/// contiguous seqs (`agentd/replication.md`, "Push")
+pub fn ext_accept(facts: &ExtPush) -> Result<(), ReplicaRefusal> {
+    if facts.secret.is_none() {
+        return Err(ReplicaRefusal::UnknownApp);
+    }
+    scoped(&facts.sent, &facts.named)?;
+    allowed(Call::Push, facts.counts, &RATE_LIMIT)?;
+    within(&REPLICA_BUDGET, facts.size)
 }
 
 // -- Interfaces --
@@ -1103,6 +1426,21 @@ pub struct Request;
 /// An agent's name
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Agent;
+/// An app's name, as the platform team added it and as the path and the secret both say it
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct AppName;
+/// A position in a log
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Seq;
+/// A row hash, as the wire holds it (`sha256:` and 64 hex characters)
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Hash;
+/// Ties the events of one conversation, release or check together
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Thread;
+/// The app's own JSON, never decoded by daffy
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Data;
 /// What the team calls an interface
 pub struct InterfaceName;
 /// Where a conversation happens, in the interface's own terms (a Slack thread)
@@ -1162,6 +1500,20 @@ delegate! {
     /// `None`: refuse the request
     pub fn app(request: &Request) -> Option<App>;
 
+    /// Whether `presented` is `kept`'s secret. A hash, compared in constant time, never the secret
+    pub fn opens(kept: &SecretHash, presented: &AppSecret) -> bool;
+
+    /// Write one push of an app's log into its replica: `ext_accept`, then
+    /// `Replicas::find_or_create` opens `replicas/<app>.db` and `Replica::accept` checks and writes
+    /// it, as for an agent
+    pub fn push(app: &App, push: ReplicaPush) -> Result<ReplicaAnswer, ReplicaRefusal>;
+
+    /// What an app's replica has, as `GET /v1/replica/state` gives it for an agent
+    pub fn state(app: &App) -> Result<ReplicaState, ReplicaRefusal>;
+
+    /// A `Ceiling::Look` read for an embedded `/agent/` view. `may_look` first
+    pub fn look(app: &App, person: &Person, read: LookRead) -> Result<LookAnswer, ReplicaRefusal>;
+
     /// Make two identities one person, for good
     pub fn link(a: Identity, b: Identity, proof: LinkProof) -> Result<Member, Refused>;
 
@@ -1210,4 +1562,54 @@ delegate! {
 
     /// Open the store on a new fleet machine, then lock the master key to that machine
     pub fn recover(key: RecoveryKey) -> Result<MasterLock, Refused>;
+}
+
+// ----------------------------------------------------------------
+// open
+// ----------------------------------------------------------------
+
+open! {
+    // -- The app bus -------------------------------------------------------
+
+    /// Which port serves an app's replica push and read?
+    ///
+    /// proposed:
+    ///     the public port, where a procedure's trigger URL already arrives; on a self-hosted
+    ///     fleet the auth proxy passes an app through (`Arrival::App`)
+    ///     this widens the public port's charter, which today is Slack's alone (`fleetd/auth.md`)
+    decision app_port;
+
+    /// How long does fleetd keep one app's events?
+    ///
+    /// proposed:
+    ///     until the app purges them, and never past `REPLICA_BUDGET.replica_bytes`
+    ///     fleetd deletes no app's row on its own
+    decision app_retention;
+
+    /// May an app purge an event at or after its head?
+    ///
+    /// proposed:
+    ///     yes. An agent may not, because its cached context would change (`core/log.md`,
+    ///     invariant 12); an app's replica has no context
+    decision app_purge_after_head;
+
+    /// Are these the right bounds?
+    ///
+    /// proposed:
+    ///     one push of 1 MB and 500 events, 60 pushes a minute, 2 GB a replica
+    decision replica_budget;
+
+    /// Who promotes `next` to `current`, and when?
+    ///
+    /// proposed:
+    ///     the platform team, on the dashboard, once the app runs with the new secret
+    ///     no clock: a swap that depends on a timer fails at the worst moment
+    decision secret_rotation;
+
+    /// Does an embedded `/agent/` view read fleetd, or the app's own store?
+    ///
+    /// proposed:
+    ///     fleetd, scoped by `Ceiling::Look`, so the view shows what the dashboard shows and the
+    ///     app keeps no second copy of its log
+    decision embedded_reads;
 }
