@@ -18,7 +18,7 @@ use daffy_core::fleet::machines::{
     EnrollRequest, HDR_BODY_SHA256, HDR_MACHINE, HDR_NONCE, HDR_SIGNATURE, HDR_TIMESTAMP,
     MachineKind, hex_encode, invite_machine, revoke_machine,
 };
-use daffy_core::log::Schema;
+use daffy_core::fleet::Schema;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -27,22 +27,25 @@ use super::{PROBE, SUPERVISION_TABLES, dashboard_reads, options};
 use crate::feature::{Feature, Parts};
 use crate::http::Run;
 use crate::machines::{self, sign_request};
-use crate::{Fleetd, features};
+use crate::{Fleet, Fleetd, features};
 
 const CUR_SECRET: &str = "0123456789abcdef0123456789abcdef";
 const PREV_SECRET: &str = "fedcba9876543210fedcba9876543210";
 const DASH_ORIGIN: &str = "https://fleet.exe.xyz:8000";
 const JOIN_TOKEN: &str = "join-token-for-self-hosted-test";
 
+async fn pass_ping(r: Run) -> String {
+    format!("r{}-pass{}", r.run, r.pass)
+}
+
+fn pass_probe_mount(_: &Fleet) -> Parts {
+    Parts::new().agent(Router::new().route("/proc/ping", get(pass_ping)))
+}
+
 const PASS_PROBE: Feature = Feature {
     schema: Schema { feature: "pass_probe", migrations: &[] },
     recover: crate::no_recover,
-    mount: |_| {
-        Parts::new().agent(Router::new().route(
-            "/proc/ping",
-            get(|r: Run| async move { format!("r{}-pass{}", r.run, r.pass) }),
-        ))
-    },
+    mount: pass_probe_mount,
 };
 
 const SELF_HOSTED_FEATURES: &[Feature] = &[
@@ -118,7 +121,7 @@ fn signed_headers(
     ]
 }
 
-fn as_pairs(headers: &[(&'static str, String)]) -> Vec<(&str, &str)> {
+fn as_pairs<'a>(headers: &'a [(&'static str, String)]) -> Vec<(&'a str, &'a str)> {
     headers.iter().map(|(k, v)| (*k, v.as_str())).collect()
 }
 

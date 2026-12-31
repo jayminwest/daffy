@@ -22,10 +22,10 @@ use axum::response::{IntoResponse, Response};
 use daffy_core::control::ErrorBody;
 use daffy_core::fleet::auth::{self, Refusal};
 use daffy_core::fleet::machines::{
-    self, AuthReject, EnrollError, EnrollRequest, Enrolled, HDR_BODY_SHA256, HDR_MACHINE, HDR_NONCE,
-    HDR_SIGNATURE, HDR_TIMESTAMP, MachineKind, MachineRecord, MachineStanding, canonical_string,
-    check_and_record_nonce, constant_time_eq, enroll_machine, get_machine, hex_decode, hex_encode,
-    sha256_bytes, sha256_hex,
+    self, AuthReject, EnrollError, EnrollRequest, Enrolled, HDR_BODY_SHA256, HDR_MACHINE,
+    HDR_NONCE, HDR_SIGNATURE, HDR_TIMESTAMP, MachineKind, MachineRecord, MachineStanding,
+    canonical_string, check_and_record_nonce, constant_time_eq, enroll_machine, get_machine,
+    hex_decode, hex_encode, sha256_bytes, sha256_hex,
 };
 use daffy_core::fleet::{AgentName, FleetDb};
 use daffy_core::procedure::vms;

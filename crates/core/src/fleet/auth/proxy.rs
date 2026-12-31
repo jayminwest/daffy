@@ -275,11 +275,8 @@ pub fn verify_proxy_operator(
         return Err(ProxyAuthError::MissingOperator);
     };
     let email = one(&headers.operator_email).unwrap_or("");
-    let user = User {
-        id: id.to_owned(),
-        email: email.to_owned(),
-        read_only: operators.read_only(id),
-    };
+    let user =
+        User { id: id.to_owned(), email: email.to_owned(), read_only: operators.read_only(id) };
     if operators.contains(id) { Ok(user) } else { Err(ProxyAuthError::NotOperator(user)) }
 }
 

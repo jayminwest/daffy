@@ -241,10 +241,8 @@ async fn serve(state: MachineAuthState) -> String {
     let signed = Router::new()
         .route("/v1/echo", post(echo))
         .layer(middleware::from_fn_with_state(state.clone(), verify_middleware));
-    let app = Router::new()
-        .route("/v1/enroll", post(enroll_handler))
-        .merge(signed)
-        .with_state(state);
+    let app = Router::new().route("/v1/enroll", post(enroll_handler)).merge(signed);
+    let app = app.with_state(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
