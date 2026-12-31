@@ -252,8 +252,8 @@ pub fn parse_systemctl_show(stdout: &str) -> UnitState {
     for line in stdout.lines() {
         let Some((key, value)) = line.trim().split_once('=') else { continue };
         match key {
-            "ActiveState" => active = value.to_owned(),
-            "SubState" => sub = value.to_owned(),
+            "ActiveState" => value.clone_into(&mut active),
+            "SubState" => value.clone_into(&mut sub),
             "NRestarts" => restarts = value.trim().parse::<u32>().ok(),
             "Result" => result = if value.is_empty() { None } else { Some(value.to_owned()) },
             _ => {}

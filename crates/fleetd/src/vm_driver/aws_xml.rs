@@ -138,15 +138,12 @@ fn unescape(text: &str) -> String {
         let decoded = ENTITIES
             .iter()
             .find_map(|&(entity, ch)| tail.strip_prefix(entity).map(|after| (after, ch)));
-        match decoded {
-            Some((after, ch)) => {
-                out.push(ch);
-                rest = after;
-            }
-            None => {
-                out.push('&');
-                rest = &tail[1..];
-            }
+        if let Some((after, ch)) = decoded {
+            out.push(ch);
+            rest = after;
+        } else {
+            out.push('&');
+            rest = &tail[1..];
         }
     }
     out.push_str(rest);

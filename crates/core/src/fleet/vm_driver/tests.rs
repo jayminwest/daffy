@@ -96,5 +96,5 @@ fn user_data_rejects_bad_schema_role_url_and_size() {
 fn clear_join_token_empties_token() {
     let mut data = sample_user_data();
     data.clear_join_token();
-    assert!(data.join_token.is_empty());
+    assert_eq!(data.join_token, "");
 }

@@ -174,7 +174,7 @@ fn parse_instances_reads_items_and_tags() {
     assert_eq!(parsed[1].state, "stopped");
     assert_eq!(parsed[1].tags, vec![("note".to_owned(), "a & b <c> \"d\" 'e'".to_owned())]);
     let empty = "<DescribeInstancesResponse><reservationSet/></DescribeInstancesResponse>";
-    assert!(parse_instances(empty).unwrap().is_empty());
+    assert_eq!(parse_instances(empty).unwrap(), []);
     assert!(parse_instances("<html>not xml</html>").is_err());
 }
 

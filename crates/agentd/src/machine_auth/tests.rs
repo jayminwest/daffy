@@ -65,9 +65,10 @@ async fn enroll_mock(State(mock): State<EnrollMock>, body: Bytes) -> Response {
         mock.seen.lock().unwrap().push(req);
     }
     let status = StatusCode::from_u16(mock.status).unwrap();
-    match serde_json::from_str::<Value>(mock.body) {
-        Ok(value) => (status, Json(value)).into_response(),
-        Err(_) => (status, mock.body).into_response(),
+    if let Ok(value) = serde_json::from_str::<Value>(mock.body) {
+        (status, Json(value)).into_response()
+    } else {
+        (status, mock.body).into_response()
     }
 }
 
@@ -328,7 +329,7 @@ async fn signed_client_signs_a_get_with_an_empty_body() {
     let echo = &captured[0];
     assert_eq!(echo.method, "GET");
     assert_eq!(echo.path_and_query, "/v1/echo");
-    assert!(echo.body.is_empty());
+    assert_eq!(echo.body, []);
     let get = |name: &str| echo.headers.get(name).unwrap().to_str().unwrap().to_owned();
     assert_eq!(get(HDR_TIMESTAMP), NOW.to_string());
     let digest = sha256_hex(b"");
@@ -354,7 +355,7 @@ async fn bootstrap_pass_enrolls_clears_token_and_removes_user_data() {
     assert_eq!(enrolled.enrolled_at, NOW);
     assert_eq!(pass.machine, MACHINE);
     assert_eq!(pass.fleet, "example-fleet");
-    assert!(pass.join_token.is_empty());
+    assert_eq!(pass.join_token, "");
     assert!(!user_data_path.exists());
     let mode = fs::metadata(&key_path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);

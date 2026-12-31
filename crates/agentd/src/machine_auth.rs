@@ -100,7 +100,7 @@ impl MachineKey {
     /// [`MachineAuthError::Key`] when it is not a regular file, is readable
     /// by group or others, or is not an Ed25519 PKCS#8 key.
     pub fn load(path: &Path) -> Result<Self, MachineAuthError> {
-        let meta = fs::metadata(path).map_err(|e| io_error(path, "stat", e))?;
+        let meta = fs::metadata(path).map_err(|e| io_error(path, "stat", &e))?;
         if !meta.is_file() {
             return Err(MachineAuthError::Key(format!("{} is not a regular file", path.display())));
         }
@@ -111,7 +111,7 @@ impl MachineKey {
                 path.display()
             )));
         }
-        let bytes = fs::read(path).map_err(|e| io_error(path, "read", e))?;
+        let bytes = fs::read(path).map_err(|e| io_error(path, "read", &e))?;
         Self::from_pkcs8(bytes)
     }
 
@@ -124,7 +124,7 @@ impl MachineKey {
     /// [`MachineAuthError::Io`] on any filesystem failure.
     pub fn save_0600(&self, path: &Path) -> Result<(), MachineAuthError> {
         let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        fs::create_dir_all(dir).map_err(|e| io_error(dir, "make", e))?;
+        fs::create_dir_all(dir).map_err(|e| io_error(dir, "make", &e))?;
         let Some(name) = path.file_name() else {
             return Err(MachineAuthError::Io(format!("{} has no file name", path.display())));
         };
@@ -137,12 +137,12 @@ impl MachineKey {
             .truncate(true)
             .mode(0o600)
             .open(&tmp)
-            .map_err(|e| io_error(&tmp, "write", e))?;
-        file.write_all(&self.pkcs8).map_err(|e| io_error(&tmp, "write", e))?;
-        file.sync_all().map_err(|e| io_error(&tmp, "sync", e))?;
+            .map_err(|e| io_error(&tmp, "write", &e))?;
+        file.write_all(&self.pkcs8).map_err(|e| io_error(&tmp, "write", &e))?;
+        file.sync_all().map_err(|e| io_error(&tmp, "sync", &e))?;
         drop(file);
         fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))
-            .map_err(|e| io_error(&tmp, "chmod", e))?;
+            .map_err(|e| io_error(&tmp, "chmod", &e))?;
         if let Err(e) = fs::rename(&tmp, path) {
             let _ = fs::remove_file(&tmp);
             return Err(MachineAuthError::Io(format!(
@@ -231,7 +231,6 @@ impl SignatureHeaders {
     }
 
     /// Adds the five headers to `builder`.
-    #[must_use]
     pub fn apply(&self, mut builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         for (name, value) in self.header_pairs() {
             builder = builder.header(name, value);
@@ -413,7 +412,7 @@ pub async fn bootstrap_pass(
         && let Err(e) = fs::remove_file(user_data_path)
         && e.kind() != ErrorKind::NotFound
     {
-        return Err(io_error(user_data_path, "remove", e));
+        return Err(io_error(user_data_path, "remove", &e));
     }
     Ok((enrolled, user_data))
 }
@@ -431,7 +430,7 @@ fn enroll_error_fields(status: u16, text: &str) -> (String, String) {
 }
 
 /// [`MachineAuthError::Io`] naming the `path` and what failed on it.
-fn io_error(path: &Path, what: &str, e: std::io::Error) -> MachineAuthError {
+fn io_error(path: &Path, what: &str, e: &std::io::Error) -> MachineAuthError {
     MachineAuthError::Io(format!("cannot {what} {}: {e}", path.display()))
 }
 

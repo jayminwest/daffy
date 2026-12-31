@@ -135,7 +135,7 @@ impl VmDriver for ExeDevDriver {
         let vms_by_name = status::vms(&text).unwrap_or_default();
         Ok(listed
             .into_iter()
-            .filter(|vm| vm.tagged())
+            .filter(vms::Listed::tagged)
             .map(|vm| {
                 let state = vms_by_name.get(&vm.name).cloned().unwrap_or_default();
                 let tags = vm.tags.iter().map(|label| (label.clone(), String::new())).collect();
