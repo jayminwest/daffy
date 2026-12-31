@@ -19,6 +19,7 @@ pub mod html;
 pub mod http;
 pub mod model_key;
 pub mod notify;
+pub mod proxy_auth;
 mod serve;
 mod socket;
 pub mod start;
