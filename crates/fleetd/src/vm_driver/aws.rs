@@ -412,7 +412,10 @@ impl VmDriver for AwsDriver {
             ("UserData".to_owned(), encoded),
             ("TagSpecification.1.ResourceType".to_owned(), "instance".to_owned()),
         ];
-        let tags = pass_tags(&self.config.fleet, spec.run_id, spec.pass);
+        let mut tags = pass_tags(&self.config.fleet, spec.run_id, spec.pass);
+        if let Some((_, name)) = tags.iter_mut().find(|(key, _)| key == TAG_NAME) {
+            spec.machine.clone_into(name);
+        }
         for (idx, (key, value)) in tags.into_iter().enumerate() {
             let n = idx + 1;
             params.push((format!("TagSpecification.1.Tag.{n}.Key"), key));

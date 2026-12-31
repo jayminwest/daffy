@@ -272,3 +272,100 @@ async fn a_fleet_with_the_aws_driver_sweeps_through_the_driver() {
     assert!(bodies[1].contains("Filter.2.Value.1=pass"), "{}", bodies[1]);
     assert!(bodies[1].contains("tag%3Adaffy%3Arole"), "{}", bodies[1]);
 }
+
+fn pass_xml(id: &str, name: &str, run: u64, pass: u32) -> String {
+    format!(
+        "<item><instanceId>{id}</instanceId><instanceState><name>running</name></instanceState>\
+         <tagSet>\
+         <item><key>daffy:fleet</key><value>{FLEET}</value></item>\
+         <item><key>daffy:role</key><value>pass</value></item>\
+         <item><key>daffy:run</key><value>{run}</value></item>\
+         <item><key>daffy:pass</key><value>{pass}</value></item>\
+         <item><key>Name</key><value>{name}</value></item>\
+         </tagSet></item>"
+    )
+}
+
+fn describe_passes_xml(items: &[String]) -> String {
+    format!(
+        "<DescribeInstancesResponse><reservationSet><item><instancesSet>{}</instancesSet>\
+         </item></reservationSet></DescribeInstancesResponse>",
+        items.join("")
+    )
+}
+
+async fn fake_ec2_passes(State(seen): State<Arc<Mutex<Vec<String>>>>, body: String) -> String {
+    seen.lock().unwrap().push(body.clone());
+    if body.contains("Action=AssumeRole") {
+        return ASSUME_ROLE_XML.to_owned();
+    }
+    if body.contains("Action=TerminateInstances") {
+        let xml = "<TerminateInstancesResponse><instancesSet/></TerminateInstancesResponse>";
+        return xml.to_owned();
+    }
+    let legacy = pass_xml("i-00000000000000007", "example-fleet-r7-pass1", 7, 1);
+    let named = pass_xml("i-00000000000000008", "example-fleet-vm-r8-pass1", 8, 1);
+    if body.contains("InstanceId.1=i-00000000000000007") {
+        describe_passes_xml(&[legacy])
+    } else if body.contains("InstanceId.1=i-00000000000000008") {
+        describe_passes_xml(&[named])
+    } else {
+        describe_passes_xml(&[legacy, named])
+    }
+}
+
+fn fleet_with_distinct_tag(addr: std::net::SocketAddr, dir: &std::path::Path) -> Fleet {
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::default());
+    let mut db = FleetDb::open(&dir.join(DB), Arc::clone(&clock)).unwrap();
+    db.migrate(&[
+        daffy_core::fleet::machines::SCHEMA,
+        daffy_core::fleet::supervision::SCHEMA,
+        daffy_core::procedure::passes::SCHEMA,
+    ])
+    .unwrap();
+    let mut settings = Settings::new(HOST);
+    settings.proc.enable = true;
+    settings.proc.fleet_vm = "example-fleet-vm".into();
+    settings.vm_driver.kind = DriverKind::Aws;
+    settings.vm_driver.aws = AwsSettings {
+        region: REGION.into(),
+        fleet_tag: FLEET.into(),
+        agent_role_arn: AGENT_ROLE.into(),
+        pass_role_arn: PASS_ROLE.into(),
+        pass_ami: AMI.into(),
+        pass_subnet: SUBNET.into(),
+        pass_security_groups: vec![SECURITY_GROUP.into()],
+        size_map: BTreeMap::from([("s".into(), "t4g.small".into())]),
+        fleetd_url: FLEETD_URL.into(),
+        endpoint_override: Some(format!("http://{addr}")),
+    };
+    let settings = Arc::new(settings);
+    let driver = settings.aws_driver(clock.clone(), credentials()).unwrap();
+    Fleet::new_with_driver(db, clock, dir.to_owned(), settings, Driver::Aws(driver))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn aws_terminates_passes_when_fleet_tag_differs_from_fleet_vm() {
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let router = Router::new().route("/", post(fake_ec2_passes)).with_state(seen.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let tmp = tempfile::tempdir().unwrap();
+    let fleet = fleet_with_distinct_tag(addr, tmp.path());
+    let proc = ProcVms::new(&fleet);
+    let run = daffy_core::procedure::journal::RunId(7);
+    let removed = proc.remove_ended(run, 1, "example-fleet-vm-r7-pass1").await.unwrap();
+    assert!(removed);
+    let swept = proc.sweep().await.unwrap();
+    assert_eq!(swept.removed, ["example-fleet-vm-r7-pass1", "example-fleet-vm-r8-pass1"]);
+    let terms: Vec<String> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|body| body.contains("Action=TerminateInstances"))
+        .cloned()
+        .collect();
+    assert!(terms.iter().any(|b| b.contains("InstanceId.1=i-00000000000000007")), "{terms:?}");
+    assert!(terms.iter().any(|b| b.contains("InstanceId.1=i-00000000000000008")), "{terms:?}");
+}
