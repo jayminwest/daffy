@@ -1,8 +1,9 @@
 //! The command-line side of machine auth: `--machine-key` and
-//! `--machine-name` on agentd, `agentd enroll` and `agentd pass-bootstrap`
-//! (`fleetd/self-hosted.md`, "One-time enrollment" and "Ephemeral pass
-//! `user_data` schema (v1)"). No command here ever prints the join token or
-//! private key bytes.
+//! `--machine-name` on agentd, `agentd enroll`, `agentd pass-bootstrap` and
+//! `agentd signed-get` (`fleetd/self-hosted.md`, "One-time enrollment",
+//! "Ephemeral pass `user_data` schema (v1)" and "Agent/Pass auth on
+//! `:8081`"). No command here ever prints the join token or private key
+//! bytes.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -13,8 +14,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clap::Args;
-use daffy_core::Clock;
 use daffy_core::fleet::machines::EnrollRequest;
+use daffy_core::{Clock, SystemClock};
 
 use super::{DEFAULT_MACHINE_KEY_PATH, MachineKey, MachineSigner, bootstrap_pass, enroll};
 use crate::exit;
@@ -84,13 +85,20 @@ fn check_machine_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn check_fleet_url(url: &str) -> Result<(), String> {
-    let parsed =
-        reqwest::Url::parse(url).map_err(|e| format!("--fleet-url {url}: not a URL: {e}"))?;
+fn check_url(flag: &str, url: &str) -> Result<reqwest::Url, String> {
+    let parsed = reqwest::Url::parse(url).map_err(|e| format!("{flag} {url}: not a URL: {e}"))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host().is_none() {
-        return Err(format!("--fleet-url {url}: give an http(s) URL with a host"));
+        return Err(format!("{flag} {url}: give an http(s) URL with a host"));
     }
-    Ok(())
+    Ok(parsed)
+}
+
+fn check_fleet_url(url: &str) -> Result<(), String> {
+    check_url("--fleet-url", url).map(drop)
+}
+
+fn check_signed_url(url: &str) -> Result<reqwest::Url, String> {
+    check_url("--url", url)
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime, String> {
@@ -238,6 +246,90 @@ impl PassBootstrap {
                 exit::ERROR
             }
         }
+    }
+}
+
+/// `agentd signed-get`: fetch a fleetd `:8081` URL with Ed25519
+/// machine-key signing (`fleetd/self-hosted.md`, "Agent/Pass auth on
+/// `:8081`").
+#[derive(Debug, Args)]
+pub struct SignedGet {
+    /// The machine key and name that sign the request
+    #[command(flatten)]
+    pub machine: MachineArgs,
+    /// The fleetd `:8081` URL to fetch
+    #[arg(long, value_name = "URL")]
+    pub url: String,
+    /// Write the response body to this file instead of stdout
+    #[arg(short = 'o', long, value_name = "PATH")]
+    pub output: Option<PathBuf>,
+    /// The request timeout in seconds
+    #[arg(long, value_name = "SECS", default_value_t = 30)]
+    pub max_time: u64,
+}
+
+impl SignedGet {
+    /// Runs `agentd signed-get`; its exit code.
+    pub fn run(&self, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+        match self.fetch(out) {
+            Ok(()) => exit::OK,
+            Err((code, text)) => {
+                let _ = writeln!(err, "agentd: signed-get: {text}");
+                code
+            }
+        }
+    }
+
+    fn fetch(&self, out: &mut dyn Write) -> Result<(), (u8, String)> {
+        if self.machine.machine_key.is_none() {
+            return Err((exit::USAGE, "--machine-key is required".to_owned()));
+        }
+        if self.max_time == 0 {
+            return Err((exit::USAGE, "--max-time must be over 0".to_owned()));
+        }
+        let parsed = check_signed_url(&self.url).map_err(|e| (exit::USAGE, e))?;
+        let signer = self.machine.load(Arc::new(SystemClock)).map_err(|e| (exit::USAGE, e))?;
+        let Some(signer) = signer else {
+            return Err((exit::USAGE, "--machine-key is required".to_owned()));
+        };
+        let rt = runtime().map_err(|e| (exit::ERROR, e))?;
+        rt.block_on(self.send(&parsed, &signer, out))
+    }
+
+    async fn send(
+        &self,
+        url: &reqwest::Url,
+        signer: &MachineSigner,
+        out: &mut dyn Write,
+    ) -> Result<(), (u8, String)> {
+        let target = &self.url;
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(self.max_time))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|e| (exit::ERROR, format!("cannot build the HTTP client: {e}")))?;
+        let request = signer
+            .apply(http.get(url.clone()), &reqwest::Method::GET, url, b"")
+            .map_err(|e| (exit::ERROR, e.to_string()))?;
+        let response = request
+            .send()
+            .await
+            .map_err(|e| (exit::ERROR, format!("cannot reach {target}: {}", e.without_url())))?;
+        let status = response.status();
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| (exit::ERROR, format!("cannot read {target}: {}", e.without_url())))?;
+        if status != reqwest::StatusCode::OK {
+            let text = String::from_utf8_lossy(&bytes);
+            let snippet: String = text.trim().chars().take(500).collect();
+            return Err((exit::ERROR, format!("{target} answered {status}: {snippet}")));
+        }
+        if let Some(path) = &self.output {
+            return fs::write(path, &bytes)
+                .map_err(|e| (exit::ERROR, format!("cannot write {}: {e}", path.display())));
+        }
+        out.write_all(&bytes).map_err(|e| (exit::ERROR, format!("cannot write output: {e}")))
     }
 }
 

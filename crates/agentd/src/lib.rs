@@ -193,6 +193,9 @@ enum Command {
     /// Enroll an ephemeral pass from its EC2 `user_data` (`fleetd/self-hosted.md`)
     #[command(name = "pass-bootstrap")]
     PassBootstrap(machine_auth::cli::PassBootstrap),
+    /// Fetch a fleetd `:8081` URL with Ed25519 machine-key signing (`fleetd/self-hosted.md`)
+    #[command(name = "signed-get")]
+    SignedGet(machine_auth::cli::SignedGet),
 }
 
 /// Runs agentd with `args` (argv, program name first) and returns the exit
@@ -221,6 +224,7 @@ where
         Some(Command::Codemode) => return codemode_child(err),
         Some(Command::Enroll(args)) => return args.run(out, err),
         Some(Command::PassBootstrap(args)) => return args.run(out, err),
+        Some(Command::SignedGet(args)) => return args.run(out, err),
         Some(Command::GitRelay { listen, upstream, machine }) => {
             return git_relay(listen, &upstream, &machine, err);
         }
@@ -344,7 +348,8 @@ where
                 | Command::GitRelay { .. }
                 | Command::SubStart(_)
                 | Command::Enroll(_)
-                | Command::PassBootstrap(_),
+                | Command::PassBootstrap(_)
+                | Command::SignedGet(_),
             ),
             _,
         ) => exit::ERROR,
@@ -371,7 +376,8 @@ fn machine_args(cli: &Cli) -> MachineArgs {
             | Command::Codemode
             | Command::SubStart(_)
             | Command::Enroll(_)
-            | Command::PassBootstrap(_),
+            | Command::PassBootstrap(_)
+            | Command::SignedGet(_),
         )
         | None => cli.machine.clone(),
     }
@@ -393,7 +399,8 @@ fn env_of(cli: &Cli, err: &mut dyn Write) -> Option<Env> {
             | Command::GitRelay { .. }
             | Command::SubStart(_)
             | Command::Enroll(_)
-            | Command::PassBootstrap(_),
+            | Command::PassBootstrap(_)
+            | Command::SignedGet(_),
         )
         | None => cli.tool_user.as_deref(),
     };
