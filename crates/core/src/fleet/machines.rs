@@ -94,13 +94,13 @@ pub fn hex_encode(bytes: &[u8]) -> String {
 /// of lowercase hex characters.
 #[must_use]
 pub fn hex_decode(s: &str) -> Option<Vec<u8>> {
-    let bytes = s.as_bytes();
-    if !bytes.len().is_multiple_of(2) {
+    let (pairs, rest) = s.as_bytes().as_chunks::<2>();
+    if !rest.is_empty() {
         return None;
     }
-    let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks_exact(2) {
-        out.push((hex_digit(pair[0])? << 4) | hex_digit(pair[1])?);
+    let mut out = Vec::with_capacity(pairs.len());
+    for &[hi, lo] in pairs {
+        out.push((hex_digit(hi)? << 4) | hex_digit(lo)?);
     }
     Some(out)
 }

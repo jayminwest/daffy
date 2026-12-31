@@ -435,7 +435,14 @@ async fn a_signed_request_reaches_the_handler_and_refusals_are_401() {
     let res = w.signed_post(&kp, "agent-a", "/v1/echo", NOW, 4, body).send().await.unwrap();
     let (status, got) = reply(res).await;
     assert_eq!((status, got["code"].as_str()), (401, Some("revoked")));
-    // A body over the 64-byte cap: 413 before verification.
+}
+
+#[tokio::test]
+async fn an_oversized_signed_body_is_413_before_verification() {
+    let w = world().await;
+    let kp = keypair();
+    w.invite("agent-a", MachineKind::Agent, JOIN, NOW + 600);
+    assert_eq!(w.enroll(&enroll_request("agent-a", JOIN, &kp)).await.0, 200);
     let big = [b'x'; 65];
     let res = w.signed_post(&kp, "agent-a", "/v1/echo", NOW, 5, &big).send().await.unwrap();
     let (status, got) = reply(res).await;

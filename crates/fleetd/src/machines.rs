@@ -305,17 +305,21 @@ fn too_large() -> Response {
     )
 }
 
+/// Body size cap for `POST /v1/enroll` (independent of the signed-route cap
+/// so tests can exercise a tight signed-route cap alongside real enrollment).
+const ENROLL_MAX_BODY_BYTES: usize = 4096;
+
 /// `POST /v1/enroll` (`fleetd/self-hosted.md`, "One-time enrollment"): the
 /// sole unauthenticated `:8081` route. `200` with [`Enrolled`], `400`
 /// (`invalid_request`, `invalid_key`), `401` (`invalid_token`,
 /// `expired_token`), `409` (`already_enrolled`, `revoked`), `413` for an
 /// oversized body, `500` on a DB failure.
 pub async fn enroll_handler(
-    State(MachineAuthState { fleet, max_body_bytes, .. }): State<MachineAuthState>,
+    State(MachineAuthState { fleet, .. }): State<MachineAuthState>,
     req: Request,
 ) -> Response {
     let (parts, body) = req.into_parts();
-    let bytes = match read_body(&parts.headers, body, max_body_bytes).await {
+    let bytes = match read_body(&parts.headers, body, ENROLL_MAX_BODY_BYTES).await {
         Ok(bytes) => bytes,
         Err(res) => return res,
     };

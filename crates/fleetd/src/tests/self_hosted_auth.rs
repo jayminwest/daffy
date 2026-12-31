@@ -149,6 +149,45 @@ async fn proxy_mode_refuses_non_loopback_listen_or_missing_secret() {
     assert!(err.error.contains("proxy secret"), "{}", err.error);
 }
 
+async fn enroll_http(addr: SocketAddr, machine: &str, kp: &Ed25519KeyPair) -> (u16, String) {
+    let req = serde_json::to_string(&EnrollRequest {
+        machine: machine.into(),
+        join_token: JOIN_TOKEN.into(),
+        public_key: hex_encode(kp.public_key().as_ref()),
+    })
+    .unwrap();
+    let ct = [("content-type", "application/json")];
+    send(addr, "POST", "/v1/enroll", &ct, &req).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn proxy_auth_rejects_bad_secret_and_unlisted_operator() {
+    let dir = TempDir::new().unwrap();
+    let (fleetd, _) = start_proxy(&dir, "myfleet").await;
+    let op_addr = fleetd.agent_addr();
+
+    // Missing or wrong proxy secret fails closed with 401 before static/route/allowlist checks.
+    for path in ["/", "/static/daffy.css", "/v1/whoami"] {
+        let (st, body) = send(op_addr, "GET", path, &[], "").await;
+        assert_eq!((st, code_of(&body)), (401, "unauthorized".into()), "{path}: {body}");
+    }
+    let bad = [(HEADER_SECRET, "wrong-secret"), (HEADER_OPERATOR_ID, "op-rw")];
+    let (st, body) = send(op_addr, "GET", "/", &bad, "").await;
+    assert_eq!((st, code_of(&body)), (401, "unauthorized".into()), "{body}");
+
+    // X-Exedev-* headers are ignored in proxy mode.
+    let exedev = [("x-exedev-userid", "op-rw"), ("x-exedev-source-vm", "alpha")];
+    assert_eq!(send(op_addr, "GET", "/", &exedev, "").await.0, 401);
+
+    // Unlisted operator gets 403 not_operator.
+    let stranger = [(HEADER_SECRET, CUR_SECRET), (HEADER_OPERATOR_ID, "op-unknown")];
+    let (st, body) = send(op_addr, "GET", "/", &stranger, "").await;
+    assert_eq!(st, 403, "{body}");
+    assert!(body.contains("op-unknown"), "{body}");
+
+    fleetd.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn proxy_auth_and_dual_listener_isolation() {
     let dir = TempDir::new().unwrap();
@@ -157,58 +196,33 @@ async fn proxy_auth_and_dual_listener_isolation() {
     let pub_addr = fleetd.public_addr();
     let agent_addr = fleetd.agent_api_addr().unwrap();
 
-    // Missing or wrong proxy secret fails closed with 401 before static/route/allowlist checks.
-    for path in ["/", "/static/daffy.css", "/v1/whoami"] {
-        let (st, body) = send(op_addr, "GET", path, &[], "").await;
-        assert_eq!(st, 401, "{path}: {body}");
-        assert_eq!(code_of(&body), "unauthorized", "{path}: {body}");
-    }
-    let bad = [(HEADER_SECRET, "wrong-secret"), (HEADER_OPERATOR_ID, "op-rw")];
-    let (st, body) = send(op_addr, "GET", "/", &bad, "").await;
-    assert_eq!(st, 401, "{body}");
-    assert_eq!(code_of(&body), "unauthorized", "{body}");
-
-    // X-Exedev-* headers are ignored in proxy mode.
-    let exedev = [("x-exedev-userid", "op-rw"), ("x-exedev-source-vm", "alpha")];
-    let (st, _) = send(op_addr, "GET", "/", &exedev, "").await;
-    assert_eq!(st, 401);
-
-    // Unlisted operator gets 403 not_operator.
-    let stranger = [(HEADER_SECRET, CUR_SECRET), (HEADER_OPERATOR_ID, "op-unknown")];
-    let (st, body) = send(op_addr, "GET", "/", &stranger, "").await;
-    assert_eq!(st, 403, "{body}");
-    assert!(body.contains("op-unknown"), "{body}");
-
-    // Current and previous secrets both allowlisted operators on `/`.
+    // Current and previous secrets both allow listed operators on `/`.
     let rw = [
         (HEADER_SECRET, CUR_SECRET),
         (HEADER_OPERATOR_ID, "op-rw"),
         (HEADER_OPERATOR_EMAIL, "op@example.com"),
     ];
-    let (st, _) = send(op_addr, "GET", "/", &rw, "").await;
-    assert_eq!(st, 200);
     let prev = [(HEADER_SECRET, PREV_SECRET), (HEADER_OPERATOR_ID, "op-rw")];
-    let (st, _) = send(op_addr, "GET", "/", &prev, "").await;
-    assert_eq!(st, 200);
+    assert_eq!(send(op_addr, "GET", "/", &rw, "").await.0, 200);
+    assert_eq!(send(op_addr, "GET", "/", &prev, "").await.0, 200);
 
     // `/v1/*` is unmounted on `:8000` in proxy mode even for an authenticated operator.
-    let (st, _) = send(op_addr, "GET", "/v1/whoami", &rw, "").await;
-    assert_eq!(st, 404);
+    assert_eq!(send(op_addr, "GET", "/v1/whoami", &rw, "").await.0, 404);
 
     // Read-only operator gets 200 on GET, 403 on POST; RW needs matching Origin.
     let ro = [(HEADER_SECRET, CUR_SECRET), (HEADER_OPERATOR_ID, "op-ro")];
-    assert_eq!(send(op_addr, "GET", "/", &ro, "").await.0, 200);
     let ro_post =
         [(HEADER_SECRET, CUR_SECRET), (HEADER_OPERATOR_ID, "op-ro"), ("origin", DASH_ORIGIN)];
-    assert_eq!(send(op_addr, "POST", "/probe", &ro_post, "").await.0, 403);
     let cross = [
         (HEADER_SECRET, CUR_SECRET),
         (HEADER_OPERATOR_ID, "op-rw"),
         ("origin", "https://evil.example"),
     ];
-    assert_eq!(send(op_addr, "POST", "/probe", &cross, "").await.0, 403);
     let ok_post =
         [(HEADER_SECRET, CUR_SECRET), (HEADER_OPERATOR_ID, "op-rw"), ("origin", DASH_ORIGIN)];
+    assert_eq!(send(op_addr, "GET", "/", &ro, "").await.0, 200);
+    assert_eq!(send(op_addr, "POST", "/probe", &ro_post, "").await.0, 403);
+    assert_eq!(send(op_addr, "POST", "/probe", &cross, "").await.0, 403);
     assert_eq!(send(op_addr, "POST", "/probe", &ok_post, "").await.0, 200);
 
     // `:8081` serves no dashboard or `/chat`, and ignores proxy headers on `/v1/*`.
@@ -224,12 +238,55 @@ async fn proxy_auth_and_dual_listener_isolation() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn agent_listener_enrolls_verifies_ed25519_and_enforces_pass_paths() {
+async fn agent_listener_enrolls_and_verifies_ed25519() {
     let dir = TempDir::new().unwrap();
     let (fleetd, clock) = start_proxy(&dir, "myfleet").await;
     let agent_addr = fleetd.agent_api_addr().unwrap();
     let now = clock.now().as_millis() / 1000;
+    let agent_kp = keypair();
+    fleetd
+        .fleet()
+        .write(|db| {
+            invite_machine(db, "alpha", MachineKind::Agent, JOIN_TOKEN, now + 600, now).unwrap();
+            Ok(())
+        })
+        .unwrap();
 
+    // Unauthenticated POST /v1/enroll succeeds once; second enroll is 409 already_enrolled.
+    let (st, body) = enroll_http(agent_addr, "alpha", &agent_kp).await;
+    assert_eq!(st, 200, "{body}");
+    let (st, body) = enroll_http(agent_addr, "alpha", &agent_kp).await;
+    assert_eq!((st, code_of(&body)), (409, "already_enrolled".into()), "{body}");
+
+    // Full `/v1/whoami?wait=1` URI is verified outside `.nest("/v1", ...)`.
+    let hdrs = signed_headers(&agent_kp, "GET", "/v1/whoami?wait=1", "alpha", now, 1, b"");
+    let (st, body) = send(agent_addr, "GET", "/v1/whoami?wait=1", &as_pairs(&hdrs), "").await;
+    assert_eq!((st, body.as_str()), (200, "alpha"));
+
+    // Replay returns 401 replayed.
+    let (st, body) = send(agent_addr, "GET", "/v1/whoami?wait=1", &as_pairs(&hdrs), "").await;
+    assert_eq!((st, code_of(&body)), (401, "replayed".into()), "{body}");
+
+    // Stale timestamp returns 401 stale with server_time.
+    let stale = signed_headers(&agent_kp, "GET", "/v1/whoami", "alpha", now - 301, 2, b"");
+    let (st, body) = send(agent_addr, "GET", "/v1/whoami", &as_pairs(&stale), "").await;
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!((st, v["code"].as_str(), &v["server_time"]), (401, Some("stale"), &json!(now)));
+
+    // Tampered body returns 401 bad_signature.
+    let tam = signed_headers(&agent_kp, "POST", "/v1/whoami", "alpha", now, 3, b"orig");
+    let (st, body) = send(agent_addr, "POST", "/v1/whoami", &as_pairs(&tam), "tampered").await;
+    assert_eq!((st, code_of(&body)), (401, "bad_signature".into()), "{body}");
+
+    fleetd.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn agent_listener_enforces_pass_paths_and_revocation() {
+    let dir = TempDir::new().unwrap();
+    let (fleetd, clock) = start_proxy(&dir, "myfleet").await;
+    let agent_addr = fleetd.agent_api_addr().unwrap();
+    let now = clock.now().as_millis() / 1000;
     let agent_kp = keypair();
     let pass_kp = keypair();
     fleetd
@@ -242,68 +299,21 @@ async fn agent_listener_enrolls_verifies_ed25519_and_enforces_pass_paths() {
         })
         .unwrap();
 
-    // Unauthenticated POST /v1/enroll succeeds once; second enroll is 409 already_enrolled.
-    let req = serde_json::to_string(&EnrollRequest {
-        machine: "alpha".into(),
-        join_token: JOIN_TOKEN.into(),
-        public_key: hex_encode(agent_kp.public_key().as_ref()),
-    })
-    .unwrap();
-    let ct = [("content-type", "application/json")];
-    let (st, body) = send(agent_addr, "POST", "/v1/enroll", &ct, &req).await;
-    assert_eq!(st, 200, "{body}");
-    let (st, body) = send(agent_addr, "POST", "/v1/enroll", &ct, &req).await;
-    assert_eq!(st, 409, "{body}");
-    assert_eq!(code_of(&body), "already_enrolled");
-
-    // Full `/v1/whoami?wait=1` URI is verified outside `.nest("/v1", ...)`.
-    let hdrs = signed_headers(&agent_kp, "GET", "/v1/whoami?wait=1", "alpha", now, 1, b"");
-    let (st, body) = send(agent_addr, "GET", "/v1/whoami?wait=1", &as_pairs(&hdrs), "").await;
-    assert_eq!(st, 200, "{body}");
-    assert_eq!(body, "alpha");
-
-    // Replay returns 401 replayed.
-    let (st, body) = send(agent_addr, "GET", "/v1/whoami?wait=1", &as_pairs(&hdrs), "").await;
-    assert_eq!(st, 401, "{body}");
-    assert_eq!(code_of(&body), "replayed");
-
-    // Stale timestamp returns 401 stale with server_time.
-    let stale = signed_headers(&agent_kp, "GET", "/v1/whoami", "alpha", now - 301, 2, b"");
-    let (st, body) = send(agent_addr, "GET", "/v1/whoami", &as_pairs(&stale), "").await;
-    assert_eq!(st, 401, "{body}");
-    let v: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(v["code"], "stale");
-    assert_eq!(v["server_time"], json!(now));
-
-    // Tampered body returns 401 bad_signature.
-    let tam = signed_headers(&agent_kp, "POST", "/v1/whoami", "alpha", now, 3, b"orig");
-    let (st, body) = send(agent_addr, "POST", "/v1/whoami", &as_pairs(&tam), "tampered").await;
-    assert_eq!(st, 401, "{body}");
-    assert_eq!(code_of(&body), "bad_signature");
-
     // Enrolled pass can call `/v1/proc/ping` (extracts `Run`), refused on `/v1/whoami`.
-    let pass_req = serde_json::to_string(&EnrollRequest {
-        machine: "myfleet-r7-pass1".into(),
-        join_token: JOIN_TOKEN.into(),
-        public_key: hex_encode(pass_kp.public_key().as_ref()),
-    })
-    .unwrap();
-    assert_eq!(send(agent_addr, "POST", "/v1/enroll", &ct, &pass_req).await.0, 200);
+    assert_eq!(enroll_http(agent_addr, "myfleet-r7-pass1", &pass_kp).await.0, 200);
     let p_ok = signed_headers(&pass_kp, "GET", "/v1/proc/ping", "myfleet-r7-pass1", now, 4, b"");
     let (st, body) = send(agent_addr, "GET", "/v1/proc/ping", &as_pairs(&p_ok), "").await;
-    assert_eq!(st, 200, "{body}");
-    assert_eq!(body, "r7-pass1");
+    assert_eq!((st, body.as_str()), (200, "r7-pass1"));
     let p_no = signed_headers(&pass_kp, "GET", "/v1/whoami", "myfleet-r7-pass1", now, 5, b"");
     let (st, body) = send(agent_addr, "GET", "/v1/whoami", &as_pairs(&p_no), "").await;
-    assert_eq!(st, 403, "{body}");
-    assert_eq!(code_of(&body), "run_not_allowed");
+    assert_eq!((st, code_of(&body)), (403, "run_not_allowed".into()), "{body}");
 
     // Revoking immediately rejects requests with 401 revoked.
+    assert_eq!(enroll_http(agent_addr, "alpha", &agent_kp).await.0, 200);
     fleetd.fleet().write(|db| revoke_machine(db, "alpha", now)).unwrap();
     let rev = signed_headers(&agent_kp, "GET", "/v1/whoami", "alpha", now, 6, b"");
     let (st, body) = send(agent_addr, "GET", "/v1/whoami", &as_pairs(&rev), "").await;
-    assert_eq!(st, 401, "{body}");
-    assert_eq!(code_of(&body), "revoked");
+    assert_eq!((st, code_of(&body)), (401, "revoked".into()), "{body}");
 
     fleetd.stop().await;
 }

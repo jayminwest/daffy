@@ -163,10 +163,7 @@ pub async fn start(o: Options) -> Result<Fleetd, Exit> {
         Some(addr) => Some(listen(addr).await?),
         None => None,
     };
-    let agent_api_addr = match agent_api.as_ref() {
-        Some(l) => Some(local(l)?),
-        None => None,
-    };
+    let agent_api_addr = agent_api.as_ref().map(local).transpose()?;
 
     let mut tasks = JoinSet::new();
     let server = socket::Server::new(mounted.ops, o.operator_uid);

@@ -102,27 +102,31 @@ fn invite_stores_only_the_hash_of_the_token() {
     let (dir, mut db) = open();
     invite(&mut db, "agent-a", TOKEN, NOW + 600).unwrap();
     let m = get_machine(&db, "agent-a").unwrap().unwrap();
-    assert_eq!(m.kind, MachineKind::Agent);
-    assert_eq!(m.standing, MachineStanding::Invited);
-    assert_eq!(m.public_key, None);
+    assert_eq!(
+        (m.kind, m.standing, m.public_key, m.join_expires),
+        (MachineKind::Agent, MachineStanding::Invited, None, Some(NOW + 600))
+    );
+    assert_eq!((m.consumed_at, m.created_at, m.revoked_at), (None, NOW, None));
     assert_eq!(m.join_hash, Some(sha256_bytes(TOKEN.as_bytes()).to_vec()));
     assert_ne!(m.join_hash.as_deref(), Some(TOKEN.as_bytes()), "never the raw token");
-    assert_eq!(m.join_expires, Some(NOW + 600));
-    assert_eq!(m.consumed_at, None);
-    assert_eq!(m.created_at, NOW);
-    assert_eq!(m.revoked_at, None);
     // The raw token is nowhere in the DB file.
     let bytes = std::fs::read(dir.path().join(DB)).unwrap();
     assert!(!bytes.windows(TOKEN.len()).any(|w| w == TOKEN.as_bytes()));
-    // A pass is `pass`; re-inviting an invited machine replaces its token.
+}
+
+#[test]
+fn reinvite_replaces_token_and_rejects_blank_fields() {
+    let (_dir, mut db) = open();
+    invite(&mut db, "agent-a", TOKEN, NOW + 600).unwrap();
     let pass = "fleet-r42-pass1";
     invite_machine(&mut db, pass, MachineKind::Pass, "other", NOW + 600, NOW).unwrap();
     assert_eq!(get_machine(&db, pass).unwrap().unwrap().kind, MachineKind::Pass);
     invite(&mut db, "agent-a", "second", NOW + 900).unwrap();
     let m = get_machine(&db, "agent-a").unwrap().unwrap();
-    assert_eq!(m.join_hash, Some(sha256_bytes(b"second").to_vec()));
-    assert_eq!(m.join_expires, Some(NOW + 900));
-    assert_eq!(m.created_at, NOW);
+    assert_eq!(
+        (m.join_hash, m.join_expires, m.created_at),
+        (Some(sha256_bytes(b"second").to_vec()), Some(NOW + 900), NOW)
+    );
     assert_eq!(get_machine(&db, "nobody").unwrap(), None);
     let err = invite(&mut db, "", TOKEN, NOW + 600).unwrap_err();
     assert_eq!((err.status(), err.code()), (400, "invalid_request"));
