@@ -190,8 +190,14 @@ pub(super) async fn exec(
     let url = build_url(base_url, &["v1", "agents", agent, "exec"])?;
     let timeout_secs = timeout_secs_ceil(timeout);
     let body = ExecRequest { command, timeout_secs };
+    let payload = serde_json::to_vec(&body)
+        .map_err(|e| DriverError::Config(format!("bad agent-pool exec payload: {e}")))?;
     let http_timeout = timeout.saturating_add(HTTP_TIMEOUT_GRACE);
-    let mut request = http.post(url).timeout(http_timeout).json(&body);
+    let mut request = http
+        .post(url)
+        .header("content-type", "application/json")
+        .timeout(http_timeout)
+        .body(payload);
     if let Some(tok) = token {
         request = request.bearer_auth(tok.expose());
     }
@@ -238,8 +244,9 @@ async fn send_pool_text(request: reqwest::RequestBuilder) -> Result<String, Driv
 }
 
 fn transport_error(error: reqwest::Error) -> DriverError {
+    let is_timeout = error.is_timeout();
     let detail = format!("agent-pool request failed: {}", error.without_url());
-    if error.is_timeout() { DriverError::Timeout(detail) } else { DriverError::Transport(detail) }
+    if is_timeout { DriverError::Timeout(detail) } else { DriverError::Transport(detail) }
 }
 
 #[derive(Deserialize)]

@@ -207,10 +207,7 @@ impl VmDriverArgs {
     /// `--aws-endpoint-override` or `--aws-agent-pool-url`, or an unreadable
     /// or empty pool token file. The text names the flags and never a secret
     /// value.
-    pub(crate) fn settings(
-        &self,
-        credentials: Option<&Path>,
-    ) -> Result<VmDriverSettings, String> {
+    pub(crate) fn settings(&self, credentials: Option<&Path>) -> Result<VmDriverSettings, String> {
         let agent_pool_url = non_empty(self.aws_agent_pool_url.as_deref());
         let agent_pool_token = self.pool_token(agent_pool_url.is_some(), credentials)?;
         let aws = AwsSettings {
@@ -256,12 +253,11 @@ impl VmDriverArgs {
         }
         if !has_pool_url {
             if self.aws_agent_pool_token_file.is_some() {
-                return Err(
+                return Err(String::from(
                     "fleetd: --vm-driver aws: --aws-agent-pool-token-file requires \
                      --aws-agent-pool-url\nhint: set --aws-agent-pool-url or omit \
-                     --aws-agent-pool-token-file"
-                        .to_owned(),
-                );
+                     --aws-agent-pool-token-file",
+                ));
             }
             return Ok(None);
         }
