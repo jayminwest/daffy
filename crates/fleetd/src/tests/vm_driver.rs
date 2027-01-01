@@ -254,6 +254,7 @@ async fn a_fleet_with_the_aws_driver_sweeps_through_the_driver() {
         size_map: BTreeMap::from([("s".into(), "t4g.small".into())]),
         fleetd_url: FLEETD_URL.into(),
         endpoint_override: Some(format!("http://{addr}")),
+        ..AwsSettings::default()
     };
     let settings = Arc::new(settings);
     let driver = settings.aws_driver(clock.clone(), credentials()).unwrap();
@@ -339,6 +340,7 @@ fn fleet_with_distinct_tag(addr: std::net::SocketAddr, dir: &std::path::Path) ->
         size_map: BTreeMap::from([("s".into(), "t4g.small".into())]),
         fleetd_url: FLEETD_URL.into(),
         endpoint_override: Some(format!("http://{addr}")),
+        ..AwsSettings::default()
     };
     let settings = Arc::new(settings);
     let driver = settings.aws_driver(clock.clone(), credentials()).unwrap();
@@ -369,4 +371,33 @@ async fn aws_terminates_passes_when_fleet_tag_differs_from_fleet_vm() {
         .collect();
     assert!(terms.iter().any(|b| b.contains("InstanceId.1=i-00000000000000007")), "{terms:?}");
     assert!(terms.iter().any(|b| b.contains("InstanceId.1=i-00000000000000008")), "{terms:?}");
+}
+
+#[test]
+fn aws_agent_pool_allows_omitting_role_arn_and_validates_token_and_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let token_path = dir.path().join("pool-token");
+    std::fs::write(&token_path, "  example-pool-token\n").unwrap();
+    let mut args = without("--aws-agent-role-arn");
+    args.extend(["--aws-agent-pool-url", "http://pool.example.invalid:8082"]);
+    args.extend(["--aws-agent-pool-token-file", token_path.to_str().unwrap()]);
+    let config = settings_of(&args).unwrap().vm_driver.aws.config().unwrap();
+    assert_eq!(config.agent_role_arn, None);
+    assert_eq!(config.agent_pool_url.as_deref(), Some("http://pool.example.invalid:8082"));
+    let tok = config.agent_pool_token.as_ref().unwrap();
+    assert_eq!(tok.expose(), "example-pool-token");
+    assert_eq!(format!("{tok:?}"), "PoolToken(<redacted>)");
+
+    let mut orphan = aws_args();
+    orphan.extend(["--aws-agent-pool-token-file", token_path.to_str().unwrap()]);
+    let err = settings_of(&orphan).unwrap_err();
+    assert!(err.contains("--aws-agent-pool-token-file requires --aws-agent-pool-url"), "{err}");
+
+    let mut bad_url = without("--aws-agent-role-arn");
+    bad_url.extend(["--aws-agent-pool-url", "ftp://pool.example.invalid:8082"]);
+    assert!(settings_of(&bad_url).unwrap_err().contains("--aws-agent-pool-url"));
+
+    std::fs::write(&token_path, "\n").unwrap();
+    let err = settings_of(&args).unwrap_err();
+    assert!(err.contains("empty") && !err.contains("example-pool-token"), "{err}");
 }

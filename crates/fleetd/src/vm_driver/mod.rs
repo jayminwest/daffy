@@ -4,6 +4,7 @@
 //! `list_passes`, `terminate_pass`) over [`Driver::ExeDev`] (migration
 //! only) or [`Driver::Aws`].
 
+pub mod agent_pool;
 pub mod aws;
 pub mod aws_creds;
 pub mod aws_launch;
@@ -28,6 +29,7 @@ use self::exe_dev::ExeDevDriver;
 const NON_OUTAGE_CODES: &[&str] = &[
     "InvalidInstanceID.NotFound",
     "AgentNotFound",
+    "AgentStopped",
     "AccessDenied",
     "UnauthorizedOperation",
     "InvalidClientTokenId",

@@ -3,6 +3,7 @@
 //! `SendCommand` and `GetCommandInvocation`, their answers, and the JSON
 //! 1.1 error shape.
 
+use daffy_core::fleet::vm_driver::CommandOutput;
 use serde_json::{Value, json};
 
 use super::DriverError;
@@ -83,6 +84,18 @@ pub(super) fn json_error(text: &str) -> Option<(String, String)> {
         .and_then(Value::as_str)
         .unwrap_or_default();
     Some((code.to_owned(), message.to_owned()))
+}
+
+/// Turns a finished `GetCommandInvocation` into [`CommandOutput`]; returns
+/// `Ok(None)` while the command is still running.
+pub(super) fn finished(invocation: Invocation) -> Result<Option<CommandOutput>, DriverError> {
+    let code = match invocation.status.as_str() {
+        "Pending" | "InProgress" | "Delayed" | "Cancelling" => return Ok(None),
+        "Success" => invocation.response_code.unwrap_or(0),
+        "Failed" | "Cancelled" | "TimedOut" => invocation.response_code.unwrap_or(1),
+        other => return Err(DriverError::Parse(format!("unknown SSM status {other:?}"))),
+    };
+    Ok(Some(CommandOutput { code, stdout: invocation.stdout, stderr: invocation.stderr }))
 }
 
 fn parse_json(text: &str, what: &str) -> Result<Value, DriverError> {

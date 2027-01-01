@@ -253,7 +253,11 @@ in
         fleetTag = fleetOption (types.nullOr (types.strMatching "[a-z0-9-]+")) null
           "The value of the `daffy:fleet` EC2 tag (fleetd --aws-fleet-tag); required when vmDriver = \"aws\".";
         agentRoleArn = fleetOption (types.nullOr (types.strMatching "arn:[^[:space:]]+")) null
-          "The IAM role ARN fleetd assumes for durable-agent supervision (DescribeInstances, SSM SendCommand; fleetd --aws-agent-role-arn); required when vmDriver = \"aws\".";
+          "The IAM role ARN fleetd assumes for durable-agent supervision (DescribeInstances, SSM SendCommand; fleetd --aws-agent-role-arn); required when vmDriver = \"aws\" unless agentPoolUrl is set.";
+        agentPoolUrl = fleetOption (types.nullOr url) null
+          "Optional HTTP base URL of an agent pool daemon for durable-agent supervision (fleetd --aws-agent-pool-url). When set, agentRoleArn becomes optional; if both are set, fleetd queries the pool first and falls back to EC2/SSM on AgentNotFound. Ephemeral passes remain on EC2. null: EC2/SSM only.";
+        agentPoolTokenFile = fleetOption (types.nullOr (types.strMatching "/[^[:space:]]+")) null
+          "The file with the agent pool bearer token, root's, 0600: the LoadCredential source of pool-token, which fleetd reads as $CREDENTIALS_DIRECTORY/pool-token. No SetCredential fallback (fail closed). Never in the store. null: no pool token credential.";
         passRoleArn = fleetOption (types.nullOr (types.strMatching "arn:[^[:space:]]+")) null
           "The IAM role ARN fleetd assumes for ephemeral passes (RunInstances, CreateTags, DescribeInstances, TerminateInstances; fleetd --aws-pass-role-arn); required when vmDriver = \"aws\".";
         passAmi = fleetOption (types.nullOr (types.strMatching "ami-[A-Za-z0-9]+")) null
@@ -761,8 +765,12 @@ in
           message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.fleetTag";
         }
         {
-          assertion = fleet.vmDriver != "aws" || fleet.aws.agentRoleArn != null;
-          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.agentRoleArn";
+          assertion = fleet.vmDriver != "aws" || fleet.aws.agentRoleArn != null || fleet.aws.agentPoolUrl != null;
+          message = "daffy: daffy.fleet.vmDriver = \"aws\" needs daffy.fleet.aws.agentRoleArn or daffy.fleet.aws.agentPoolUrl";
+        }
+        {
+          assertion = fleet.aws.agentPoolTokenFile == null || fleet.aws.agentPoolUrl != null;
+          message = "daffy: daffy.fleet.aws.agentPoolTokenFile needs daffy.fleet.aws.agentPoolUrl";
         }
         {
           assertion = fleet.vmDriver != "aws" || fleet.aws.passRoleArn != null;
@@ -871,6 +879,7 @@ in
               ++ lib.optionals (fleet.aws.region != null) [ "--aws-region" fleet.aws.region ]
               ++ lib.optionals (fleet.aws.fleetTag != null) [ "--aws-fleet-tag" fleet.aws.fleetTag ]
               ++ lib.optionals (fleet.aws.agentRoleArn != null) [ "--aws-agent-role-arn" fleet.aws.agentRoleArn ]
+              ++ lib.optionals (fleet.aws.agentPoolUrl != null) [ "--aws-agent-pool-url" fleet.aws.agentPoolUrl ]
               ++ lib.optionals (fleet.aws.passRoleArn != null) [ "--aws-pass-role-arn" fleet.aws.passRoleArn ]
               ++ lib.optionals (fleet.aws.passAmi != null) [ "--aws-pass-ami" fleet.aws.passAmi ]
               ++ lib.optionals (fleet.aws.passSubnet != null) [ "--aws-pass-subnet" fleet.aws.passSubnet ]
@@ -900,11 +909,15 @@ in
           # on :8000"): fleetd reads $CREDENTIALS_DIRECTORY/proxy-secret and
           # proxy-secret.previous. No SetCredential fallback: in proxy mode a
           # missing or empty secret must fail the start (fail closed).
+          # The agent pool bearer token (pool-token) is also fail-closed with
+          # no SetCredential fallback.
           LoadCredential = lib.optionals (fleet.githubApp.appId != null) [ "github-app.pem:${fleet.githubApp.keyFile}" ]
             ++ lib.optionals (fleet.proc.registryAuth != null) [ "registry-auth:${fleet.proc.registryAuth}" ]
             ++ lib.optionals (fleet.modelKeyFile != null) [ "model-key:${fleet.modelKeyFile}" ]
             ++ lib.optionals (fleet.proxySecretFile != null) [ "proxy-secret:${fleet.proxySecretFile}" ]
             ++ lib.optionals (fleet.proxySecretPreviousFile != null) [ "proxy-secret.previous:${fleet.proxySecretPreviousFile}" ]
+            ++ lib.optionals (fleet.vmDriver == "aws" && fleet.aws.agentPoolTokenFile != null)
+              [ "pool-token:${fleet.aws.agentPoolTokenFile}" ]
             ++ [ "edge-secret:/etc/daffy/edge-secret" "edge-secret.previous:/etc/daffy/edge-secret.previous" ];
           # The same for registry-auth and model-key: fleetd reads them as a public
           # image and a keyless upstream. The value is one newline (\n, unescaped by

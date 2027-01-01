@@ -5,11 +5,13 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::env::VarError;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clap::Args;
 use daffy_core::Clock;
 
+use super::agent_pool::{self, PoolToken};
 use super::aws::{AwsConfig, AwsDriver};
 use super::aws_creds::{BaseSource, DEFAULT_IMDS_ENDPOINT};
 use super::aws_sigv4::AwsCredentials;
@@ -33,6 +35,12 @@ pub(crate) struct VmDriverArgs {
     /// The IAM role ARN for durable-agent supervision (`--vm-driver aws`)
     #[arg(long, value_name = "ARN")]
     aws_agent_role_arn: Option<String>,
+    /// Optional HTTP agent-pool base URL for durable agents (`--vm-driver aws`)
+    #[arg(long, value_name = "URL")]
+    aws_agent_pool_url: Option<String>,
+    /// File holding the agent-pool bearer token; default: `$CREDENTIALS_DIRECTORY/pool-token`
+    #[arg(long, value_name = "FILE")]
+    aws_agent_pool_token_file: Option<PathBuf>,
     /// The IAM role ARN for ephemeral pass launch (`--vm-driver aws`)
     #[arg(long, value_name = "ARN")]
     aws_pass_role_arn: Option<String>,
@@ -82,6 +90,10 @@ pub struct AwsSettings {
     pub fleet_tag: String,
     /// IAM role ARN of the durable-agent supervision role.
     pub agent_role_arn: String,
+    /// Optional HTTP agent-pool base URL for durable-agent supervision.
+    pub agent_pool_url: Option<String>,
+    /// Optional bearer token for the agent pool. Its `Debug` is redacted.
+    pub agent_pool_token: Option<PoolToken>,
     /// IAM role ARN of the ephemeral-pass launcher role.
     pub pass_role_arn: String,
     /// AMI id of ephemeral pass VMs.
@@ -107,15 +119,17 @@ impl AwsSettings {
     /// `--aws-endpoint-override` is not an `http` or `https` URL. The text
     /// names the flag and never a secret value.
     pub fn config(&self) -> Result<AwsConfig, String> {
-        let required = [
+        let mut required = vec![
             ("--aws-region", self.region.as_str()),
             ("--aws-fleet-tag", self.fleet_tag.as_str()),
-            ("--aws-agent-role-arn", self.agent_role_arn.as_str()),
             ("--aws-pass-role-arn", self.pass_role_arn.as_str()),
             ("--aws-pass-ami", self.pass_ami.as_str()),
             ("--aws-pass-subnet", self.pass_subnet.as_str()),
             ("--aws-fleetd-url", self.fleetd_url.as_str()),
         ];
+        if self.agent_pool_url.is_none() {
+            required.insert(2, ("--aws-agent-role-arn", self.agent_role_arn.as_str()));
+        }
         let missing: Vec<&str> = required
             .into_iter()
             .filter(|(_, value)| value.trim().is_empty())
@@ -140,6 +154,15 @@ impl AwsSettings {
                 ));
             }
         };
+        let agent_pool_url = match self.agent_pool_url.as_deref() {
+            Some(url) => {
+                agent_pool::check_url(url, "--aws-agent-pool-url")?;
+                Some(url.to_owned())
+            }
+            None => None,
+        };
+        let agent_role_arn =
+            (!self.agent_role_arn.trim().is_empty()).then(|| self.agent_role_arn.clone());
         let mut config = AwsConfig {
             fleet: self.fleet_tag.clone(),
             region: self.region.clone(),
@@ -147,7 +170,9 @@ impl AwsSettings {
             pass_subnet: self.pass_subnet.clone(),
             pass_security_group: security_group,
             size_map: self.size_map.clone(),
-            agent_role_arn: Some(self.agent_role_arn.clone()),
+            agent_role_arn,
+            agent_pool_url,
+            agent_pool_token: self.agent_pool_token.clone(),
             pass_role_arn: Some(self.pass_role_arn.clone()),
             ..AwsConfig::default()
         };
@@ -178,14 +203,22 @@ impl VmDriverArgs {
     /// # Errors
     ///
     /// A missing or invalid `--aws-*` flag when `--vm-driver aws` is
-    /// selected, a malformed or duplicate `--aws-pass-size-map` entry, or a
-    /// bad `--aws-endpoint-override`. The text names the flags and never a
-    /// secret value.
-    pub(crate) fn settings(&self) -> Result<VmDriverSettings, String> {
+    /// selected, a malformed or duplicate `--aws-pass-size-map` entry, a bad
+    /// `--aws-endpoint-override` or `--aws-agent-pool-url`, or an unreadable
+    /// or empty pool token file. The text names the flags and never a secret
+    /// value.
+    pub(crate) fn settings(
+        &self,
+        credentials: Option<&Path>,
+    ) -> Result<VmDriverSettings, String> {
+        let agent_pool_url = non_empty(self.aws_agent_pool_url.as_deref());
+        let agent_pool_token = self.pool_token(agent_pool_url.is_some(), credentials)?;
         let aws = AwsSettings {
             region: trimmed(self.aws_region.as_deref()),
             fleet_tag: trimmed(self.aws_fleet_tag.as_deref()),
             agent_role_arn: trimmed(self.aws_agent_role_arn.as_deref()),
+            agent_pool_url,
+            agent_pool_token,
             pass_role_arn: trimmed(self.aws_pass_role_arn.as_deref()),
             pass_ami: trimmed(self.aws_pass_ami.as_deref()),
             pass_subnet: trimmed(self.aws_pass_subnet.as_deref()),
@@ -205,12 +238,34 @@ impl VmDriverArgs {
         {
             return Err(format!(
                 "fleetd: --vm-driver aws: {e}\nhint: give --aws-region, --aws-fleet-tag, \
-                 --aws-agent-role-arn, --aws-pass-role-arn, --aws-pass-ami, --aws-pass-subnet, \
-                 --aws-pass-sg and --aws-fleetd-url (the AWS driver attaches one pass security \
-                 group)"
+                 --aws-agent-role-arn (or --aws-agent-pool-url), --aws-pass-role-arn, \
+                 --aws-pass-ami, --aws-pass-subnet, --aws-pass-sg and --aws-fleetd-url (the AWS \
+                 driver attaches one pass security group)"
             ));
         }
         Ok(settings)
+    }
+
+    fn pool_token(
+        &self,
+        has_pool_url: bool,
+        credentials: Option<&Path>,
+    ) -> Result<Option<PoolToken>, String> {
+        if self.vm_driver != DriverKind::Aws {
+            return Ok(None);
+        }
+        if !has_pool_url {
+            if self.aws_agent_pool_token_file.is_some() {
+                return Err(
+                    "fleetd: --vm-driver aws: --aws-agent-pool-token-file requires \
+                     --aws-agent-pool-url\nhint: set --aws-agent-pool-url or omit \
+                     --aws-agent-pool-token-file"
+                        .to_owned(),
+                );
+            }
+            return Ok(None);
+        }
+        agent_pool::load_token(self.aws_agent_pool_token_file.as_deref(), credentials)
     }
 }
 
@@ -356,6 +411,11 @@ fn endpoint_of(value: Option<&str>) -> Result<Option<String>, String> {
     }
     check_endpoint(&endpoint)?;
     Ok(Some(endpoint))
+}
+
+fn non_empty(value: Option<&str>) -> Option<String> {
+    let text = trimmed(value);
+    if text.is_empty() { None } else { Some(text) }
 }
 
 fn trimmed(value: Option<&str>) -> String {
