@@ -222,6 +222,7 @@ fn outage_classification_excludes_not_found_auth_and_validation_codes() {
     for code in [
         "InvalidInstanceID.NotFound",
         "AgentNotFound",
+        "AgentStopped",
         "AccessDenied",
         "UnauthorizedOperation",
         "InvalidClientTokenId",

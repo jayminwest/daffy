@@ -536,7 +536,7 @@ fn settings(cli: &Cli, host: impl FnOnce() -> Result<String, String>) -> Result<
         proxy: cli.proxy.config(cli.listen, credentials.as_deref())?,
         fleet_tools_max_rows: cli.fleet_tools_max_rows,
         proc: cli.proc.settings(credentials.as_deref(), host_name)?,
-        vm_driver: cli.vm.settings()?,
+        vm_driver: cli.vm.settings(credentials.as_deref())?,
         ..Settings::new(public_url)
     })
 }

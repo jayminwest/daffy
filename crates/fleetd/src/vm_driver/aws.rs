@@ -10,19 +10,19 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use base64::Engine as _;
 use daffy_core::Clock;
 use daffy_core::fleet::vm_driver::{
     AgentVm, CommandOutput, DEFAULT_PASS_INSTANCE_TYPE, PassSpec, PassUserData, PassVm, ROLE_AGENT,
     ROLE_PASS, TAG_AGENT, TAG_FLEET, TAG_NAME, TAG_ROLE, UnitAction, UnitState,
-    is_terminatable_pass, pass_tags,
+    is_terminatable_pass,
 };
 
+use super::agent_pool::{self, PoolToken, is_agent_not_found};
 use super::aws_creds::{AwsCredentialsProvider, BaseSource, RoleConfig, RoleScope};
-use super::aws_launch::{client_token, validate_launch};
+use super::aws_launch::run_instances_params;
 use super::aws_sigv4::{AwsCredentials, SignInput, encode_form, host_header, sign_aws_request};
 use super::aws_ssm::{
-    CONTENT_TYPE, GET_TARGET, Invocation, SEND_TARGET, invocation_body, json_error,
+    CONTENT_TYPE, GET_TARGET, Invocation, SEND_TARGET, finished, invocation_body, json_error,
     parse_command_id, parse_invocation, send_command_body,
 };
 use super::aws_xml::{AwsInstance, parse_error, parse_instances};
@@ -30,7 +30,7 @@ use super::{DriverError, VmDriver, parse_systemctl_show, shell_quote};
 use crate::exe_api::{SUDO, SW};
 
 /// EC2 Query API version.
-const EC2_VERSION: &str = "2016-11-15";
+pub(super) const EC2_VERSION: &str = "2016-11-15";
 /// EC2 states of a live durable agent or ephemeral pass VM.
 const LIVE_STATES: &[&str] = &["pending", "running", "stopping", "stopped"];
 /// The `systemctl show` properties of a unit probe.
@@ -61,8 +61,12 @@ pub struct AwsConfig {
     /// Logical pass size name to EC2 instance type.
     pub size_map: BTreeMap<String, String>,
     /// IAM role ARN assumed for durable-agent calls; `None` uses the base
-    /// credentials.
+    /// credentials (or the agent pool when [`AwsConfig::agent_pool_url`] is set).
     pub agent_role_arn: Option<String>,
+    /// Optional HTTP agent-pool base URL for durable-agent supervision.
+    pub agent_pool_url: Option<String>,
+    /// Optional bearer token sent to [`AwsConfig::agent_pool_url`].
+    pub agent_pool_token: Option<PoolToken>,
     /// IAM role ARN assumed for ephemeral-pass calls; `None` uses the base
     /// credentials.
     pub pass_role_arn: Option<String>,
@@ -91,6 +95,8 @@ impl Default for AwsConfig {
             pass_instance_type: DEFAULT_PASS_INSTANCE_TYPE.to_owned(),
             size_map: BTreeMap::new(),
             agent_role_arn: None,
+            agent_pool_url: None,
+            agent_pool_token: None,
             pass_role_arn: None,
             ec2_endpoint: None,
             ssm_endpoint: None,
@@ -115,7 +121,7 @@ impl AwsConfig {
         match fields.into_iter().find(|(_, value)| value.trim().is_empty()) {
             Some((name, _)) => Err(DriverError::Config(format!("{name} is empty"))),
             None if zero => Err(DriverError::Config("SSM durations must be over zero".into())),
-            None => Ok(()),
+            None => agent_pool::validate_config(self.agent_pool_url.as_deref()),
         }
     }
 }
@@ -277,8 +283,31 @@ impl AwsDriver {
         parse_instances(&xml).map_err(DriverError::Parse)
     }
 
+    async fn list_ec2_agents(&self) -> Result<Vec<AgentVm>, DriverError> {
+        let instances = self.describe_by_tags(RoleScope::Agent, ROLE_AGENT, LIVE_STATES).await?;
+        Ok(instances.into_iter().filter_map(agent_vm).collect())
+    }
+
     async fn run_command(&self, agent: &str, command: &str) -> Result<CommandOutput, DriverError> {
-        let listed = self.list_agents().await?;
+        if let Some(url) = self.config.agent_pool_url.as_deref() {
+            let tok = self.config.agent_pool_token.as_ref();
+            let wait = self.config.ssm_timeout;
+            let res = agent_pool::exec(&self.http, url, tok, agent, command, wait).await;
+            let fallback =
+                self.config.agent_role_arn.is_some() && res.as_ref().is_err_and(is_agent_not_found);
+            if !fallback {
+                return res;
+            }
+        }
+        self.run_ssm_command(agent, command).await
+    }
+
+    async fn run_ssm_command(
+        &self,
+        agent: &str,
+        command: &str,
+    ) -> Result<CommandOutput, DriverError> {
+        let listed = self.list_ec2_agents().await?;
         let Some(vm) = listed.into_iter().find(|vm| vm.name == agent) else {
             return Err(DriverError::Api {
                 code: "AgentNotFound".to_owned(),
@@ -343,8 +372,16 @@ impl AwsDriver {
 
 impl VmDriver for AwsDriver {
     async fn list_agents(&self) -> Result<Vec<AgentVm>, DriverError> {
-        let instances = self.describe_by_tags(RoleScope::Agent, ROLE_AGENT, LIVE_STATES).await?;
-        Ok(instances.into_iter().filter_map(agent_vm).collect())
+        let Some(url) = self.config.agent_pool_url.as_deref() else {
+            return self.list_ec2_agents().await;
+        };
+        let tok = self.config.agent_pool_token.as_ref();
+        let pool = agent_pool::list_agents(&self.http, url, tok).await?;
+        if self.config.agent_role_arn.is_none() {
+            return Ok(pool);
+        }
+        let ec2 = self.list_ec2_agents().await?;
+        Ok(agent_pool::merge_agents(pool, ec2))
     }
 
     async fn unit_status(&self, agent: &str, unit: &str) -> Result<UnitState, DriverError> {
@@ -391,36 +428,8 @@ impl VmDriver for AwsDriver {
         spec: &PassSpec,
         user_data: &PassUserData,
     ) -> Result<PassVm, DriverError> {
-        validate_launch(&self.config.fleet, spec, user_data)?;
-        let json = user_data
-            .to_json()
-            .map_err(|e| DriverError::Config(format!("invalid pass user_data: {e}")))?;
-        let encoded = base64::engine::general_purpose::STANDARD.encode(json.as_bytes());
-        let mut params = vec![
-            ("Action".to_owned(), "RunInstances".to_owned()),
-            ("Version".to_owned(), EC2_VERSION.to_owned()),
-            ("ClientToken".to_owned(), client_token(&spec.machine)),
-            ("ImageId".to_owned(), self.config.pass_ami.clone()),
-            ("InstanceType".to_owned(), self.instance_type(spec)),
-            ("MinCount".to_owned(), "1".to_owned()),
-            ("MaxCount".to_owned(), "1".to_owned()),
-            ("SubnetId".to_owned(), self.config.pass_subnet.clone()),
-            ("SecurityGroupId.1".to_owned(), self.config.pass_security_group.clone()),
-            ("MetadataOptions.HttpEndpoint".to_owned(), "enabled".to_owned()),
-            ("MetadataOptions.HttpTokens".to_owned(), "required".to_owned()),
-            ("MetadataOptions.HttpPutResponseHopLimit".to_owned(), "1".to_owned()),
-            ("UserData".to_owned(), encoded),
-            ("TagSpecification.1.ResourceType".to_owned(), "instance".to_owned()),
-        ];
-        let mut tags = pass_tags(&self.config.fleet, spec.run_id, spec.pass);
-        if let Some((_, name)) = tags.iter_mut().find(|(key, _)| key == TAG_NAME) {
-            spec.machine.clone_into(name);
-        }
-        for (idx, (key, value)) in tags.into_iter().enumerate() {
-            let n = idx + 1;
-            params.push((format!("TagSpecification.1.Tag.{n}.Key"), key));
-            params.push((format!("TagSpecification.1.Tag.{n}.Value"), value));
-        }
+        let instance_type = self.instance_type(spec);
+        let params = run_instances_params(&self.config, &instance_type, spec, user_data)?;
         let xml = self.post(RoleScope::Pass, "ec2", &params).await?;
         let mut created = parse_instances(&xml).map_err(DriverError::Parse)?;
         let Some(instance) = created.pop() else {
@@ -510,14 +519,4 @@ fn pass_vm(instance: AwsInstance) -> Option<PassVm> {
 
 fn tag_value<'a>(tags: &'a [(String, String)], key: &str) -> Option<&'a str> {
     tags.iter().find(|(name, _)| name.as_str() == key).map(|(_, v)| v.as_str())
-}
-
-fn finished(invocation: Invocation) -> Result<Option<CommandOutput>, DriverError> {
-    let code = match invocation.status.as_str() {
-        "Pending" | "InProgress" | "Delayed" | "Cancelling" => return Ok(None),
-        "Success" => invocation.response_code.unwrap_or(0),
-        "Failed" | "Cancelled" | "TimedOut" => invocation.response_code.unwrap_or(1),
-        other => return Err(DriverError::Parse(format!("unknown SSM status {other:?}"))),
-    };
-    Ok(Some(CommandOutput { code, stdout: invocation.stdout, stderr: invocation.stderr }))
 }
